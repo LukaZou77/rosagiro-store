@@ -162,10 +162,12 @@ export default async function ProductPage({ params }: PageProps) {
       <section className="product-detail">
         <div className="product-media">
           <ProductGallery images={gallery} productName={product.name} />
-          <div className="product-media-standard">
-            <strong>{galleryState.label}</strong>
-            <span>{galleryState.isRich ? siteConfig.productConversion.galleryRichHint : siteConfig.productConversion.galleryLeanHint}</span>
-          </div>
+          {galleryState.count > 0 ? (
+            <div className="product-media-standard">
+              <strong>{galleryState.label}</strong>
+              <span>{galleryState.isRich ? siteConfig.productConversion.galleryRichHint : siteConfig.productConversion.galleryLeanHint}</span>
+            </div>
+          ) : null}
         </div>
         <div className="product-info">
           <Link className="back-link" href={`/categoria/${product.category.slug}`}>

@@ -135,7 +135,7 @@ test("builds truthful merchant product data without invented reviews", () => {
     data.offers.hasMerchantReturnPolicy["@id"],
     "http://localhost:3000/trocas-e-devolucoes#policy"
   );
-  assert.ok(data.image.includes("http://localhost:3000/uploads/products/batom-rose.jpg"));
+  assert.ok(data.image?.includes("http://localhost:3000/uploads/products/batom-rose.jpg"));
   assert.equal("aggregateRating" in data, false);
   assert.equal("review" in data, false);
   assert.equal(data.sku, "HB-L6203");
@@ -148,6 +148,13 @@ test("builds truthful merchant product data without invented reviews", () => {
   });
   assert.ok(availablePackageData);
   assert.equal(availablePackageData.offers.availability, "https://schema.org/InStock");
+});
+
+test("omits the product image when the catalog has no item photography", () => {
+  const data = productJsonLd({ ...sampleProduct, image: "", gallery: [] });
+  assert.ok(data);
+  assert.equal(Object.hasOwn(data, "image"), false);
+  assert.equal(data.offers.price, "9.75");
 });
 
 test("omits Product structured data for source products that require consultation", () => {

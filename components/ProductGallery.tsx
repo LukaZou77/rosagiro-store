@@ -254,7 +254,11 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
   }
 
   if (!activeImage) {
-    return <div className="product-gallery-main placeholder" aria-label="Produto sem imagem cadastrada" />;
+    return (
+      <div className="product-gallery-main placeholder">
+        <span className="product-image-unavailable">Imagem indisponível</span>
+      </div>
+    );
   }
 
   return (

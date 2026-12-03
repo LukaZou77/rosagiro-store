@@ -336,7 +336,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     url,
     name: productDisplayName(product.name, product.brand.name),
     description: compactText(productEditorialDescription(product.descriptionPt) || productMetaDescription(product), 300),
-    image: images.length ? images : [absoluteImageUrl(product.image)],
+    ...(images.length ? { image: images } : {}),
     brand: shouldDisplayProductBrand(product.brand.name) ? {
       "@type": "Brand",
       name: product.brand.name
