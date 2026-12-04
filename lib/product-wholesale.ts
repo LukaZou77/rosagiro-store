@@ -7,6 +7,7 @@ import {
   parseStandardWholesaleDescription,
   wholesalePackageConsultText
 } from "@/lib/product-price-adjustment";
+import { resolveProductPromotionPricing, type ProductPromotionFields } from "@/lib/product-promotion";
 import {
   isSourceCatalogConsultationProduct,
   isProductStockConsultationRequired,
@@ -30,7 +31,7 @@ type WholesalePackageInput = Pick<WholesaleProductDetails, "baseBoxPieces" | "wh
   descriptionPt?: string | null;
 };
 
-type WholesalePackagePriceInput = WholesalePackageInput & SourceCatalogMarker & {
+type WholesalePackagePriceInput = WholesalePackageInput & ProductPromotionFields & {
   priceCents: number;
   baseBoxPriceCents?: number | null;
 };
@@ -80,7 +81,7 @@ export function productWholesalePackageLabel(product: WholesalePackageInput) {
     : "Embalagem fechada sob consulta";
 }
 
-export function productWholesalePackagePriceCents(product: WholesalePackagePriceInput) {
+export function productWholesaleRegularPackagePriceCents(product: WholesalePackagePriceInput) {
   if (isSourceCatalogConsultationProduct(product)) {
     const verifiedSourcePrice = Math.floor(Number(product.baseBoxPriceCents) || 0);
     return verifiedSourcePrice > 0 ? verifiedSourcePrice : null;
@@ -102,6 +103,22 @@ export function productWholesalePackagePriceCents(product: WholesalePackagePrice
   if (storedPrice > 0) return storedPrice;
 
   return Math.max(0, Math.floor(Number(product.priceCents) || 0)) * pieces;
+}
+
+export function productPromotionPricing(product: WholesalePackagePriceInput) {
+  if (product.promotionEnabled !== true || isSourceCatalogConsultationProduct(product)) return null;
+
+  const pieces = productWholesalePackagePieces(product);
+  if (!pieces || !Number.isSafeInteger(pieces)) return null;
+
+  return resolveProductPromotionPricing(
+    product.promotionPackagePriceCents,
+    productWholesaleRegularPackagePriceCents(product)
+  );
+}
+
+export function productWholesalePackagePriceCents(product: WholesalePackagePriceInput) {
+  return productPromotionPricing(product)?.promotionPackagePriceCents ?? productWholesaleRegularPackagePriceCents(product);
 }
 
 /**

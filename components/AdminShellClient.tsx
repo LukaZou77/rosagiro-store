@@ -156,6 +156,7 @@ export function AdminShellClient({
         moduleKey: "catalog",
         matchPaths: [
           "/admin/produtos",
+          "/admin/ofertas",
           "/admin/marcas",
           "/admin/categorias",
           "/admin/importar-produtos",

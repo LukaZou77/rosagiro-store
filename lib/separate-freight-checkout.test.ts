@@ -244,6 +244,7 @@ function checkoutPayload(paymentMethod: "PIX" | "CREDIT_CARD" = "PIX") {
   return {
     checkoutAttemptId: "00000000-0000-4000-8000-000000000001",
     items: [{ slug: "produto-teste", quantity: 200 }],
+    reviewedSubtotalCents: 50_000,
     customer: {
       name: "Cliente Teste",
       email: "cliente@example.test",
@@ -369,6 +370,7 @@ test("createOrder rejects a wholesale subtotal below R$ 500", async () => {
   products = [orderableProduct({ baseBoxPieces: 100, baseBoxPriceCents: 40_000, priceCents: 400 })];
   const payload = checkoutPayload();
   payload.items[0].quantity = 100;
+  payload.reviewedSubtotalCents = 40_000;
 
   await assert.rejects(createOrderForPayload(payload), /pedido mínimo.*R\$\s*500,00/i);
   assert.equal(orderCreateCalls, 0);

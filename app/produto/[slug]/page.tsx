@@ -26,6 +26,7 @@ import {
   productEditorialDescription,
   productWholesalePackagePieces,
   productWholesalePackagePriceCents,
+  productPromotionPricing,
   productWholesaleLines
 } from "@/lib/product-wholesale";
 import { breadcrumbJsonLd, noIndexMetadata, productJsonLd, productMetaDescription, storefrontMetadata } from "@/lib/seo";
@@ -122,9 +123,14 @@ export default async function ProductPage({ params }: PageProps) {
   const gallery = orderProductDetailImages(product.image, product.gallery, skuImages);
   const galleryState = productDetailGalleryState(gallery);
   const serviceCards = productDetailServiceCards();
-  const wholesaleLines = productWholesaleLines(product);
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
+  const promotion = productPromotionPricing(product);
+  const wholesaleLines = productWholesaleLines(product).map((line) =>
+    promotion && line.key === "wholesalePackage" && packagePieces
+      ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
+      : line
+  );
   const available = Boolean(!consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
   const purchaseNotice = productDetailPurchaseNotice({ consultationOnly, packagePieces, packagePriceCents });
   const packageOrderable = available;
@@ -185,6 +191,7 @@ export default async function ProductPage({ params }: PageProps) {
             {product.subcategory}
           </p>
           <h1>{product.name}</h1>
+          {promotion ? <p className={buyingStyles.promotionDetail}>Oferta · de <del>{money(promotion.regularPackagePriceCents)}</del> por embalagem</p> : null}
           {!packagePieces || !packagePriceCents ? (
             <>
               <p className="description product-commercial-summary">{productCommercialSummary(product)}</p>

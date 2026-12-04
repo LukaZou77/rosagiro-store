@@ -10,8 +10,9 @@ import { prisma } from "@/lib/db";
 import { BODY_AREA_CATEGORY_ORDER } from "@/lib/category-taxonomy";
 import { customerDisplayText, productDisplayName } from "@/lib/display-text";
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
-import { matchesCatalogPriceRange, type CatalogPriceRange } from "@/lib/catalog-price-range";
-import { productCardDisplayUnitPriceCents } from "@/lib/product-wholesale";
+import { type CatalogPriceRange } from "@/lib/catalog-price-range";
+import { catalogPriceOrderedIds } from "@/lib/catalog-price-order";
+import { productPromotionPricing } from "@/lib/product-wholesale";
 
 export type CatalogProduct = {
   id: string;
@@ -21,6 +22,8 @@ export type CatalogProduct = {
   priceCents: number;
   baseBoxPriceCents: number | null;
   baseBoxPieces: number | null;
+  promotionEnabled?: boolean;
+  promotionPackagePriceCents?: number | null;
   compareAtPriceCents: number | null;
   weightGrams: number | null;
   suggestedQuantity: number | null;
@@ -66,6 +69,9 @@ const productCardSelect = {
   priceCents: true,
   baseBoxPriceCents: true,
   baseBoxPieces: true,
+  promotionEnabled: true,
+  promotionPackagePriceCents: true,
+  descriptionPt: true,
   suggestedQuantity: true,
   kitRecommendation: true,
   wholesalePackage: true,
@@ -96,7 +102,12 @@ const productCardSelect = {
   }
 } satisfies Prisma.ProductSelect;
 
-export type CatalogCardProduct = Prisma.ProductGetPayload<{ select: typeof productCardSelect }>;
+type SelectedCardProduct = Prisma.ProductGetPayload<{ select: typeof productCardSelect }>;
+export type CatalogCardProduct = Omit<SelectedCardProduct, "promotionEnabled" | "promotionPackagePriceCents" | "descriptionPt"> & {
+  promotionEnabled?: boolean;
+  promotionPackagePriceCents?: number | null;
+  descriptionPt?: string;
+};
 
 type ProductQueryOptions = {
   categorySlug?: string;
@@ -160,6 +171,8 @@ const catalogPriceCandidateSelect = {
   priceCents: true,
   baseBoxPriceCents: true,
   baseBoxPieces: true,
+  promotionEnabled: true,
+  promotionPackagePriceCents: true,
   wholesalePackage: true,
   stockStatus: true,
   descriptionPt: true
@@ -325,6 +338,22 @@ export async function getProducts(options: ProductListOptions = {}) {
   return products.map(withProductCardDisplayText);
 }
 
+export async function getPromotionPage(page = 1, query = "") {
+  const candidates = await prisma.product.findMany({
+    where: { ...productWhere({ query }), promotionEnabled: true },
+    select: productCardSelect,
+    orderBy: [{ featuredRank: "asc" }, { id: "asc" }]
+  });
+  const valid = candidates.filter((product) => productPromotionPricing(product));
+  const total = valid.length;
+  const totalPages = Math.max(1, Math.ceil(total / CATALOG_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, Math.floor(page) || 1), totalPages);
+  return {
+    products: valid.slice((safePage - 1) * CATALOG_PAGE_SIZE, safePage * CATALOG_PAGE_SIZE).map(withProductCardDisplayText),
+    total, totalPages, page: safePage
+  };
+}
+
 export async function getHomeProducts() {
   const products = await prisma.product.findMany({
     where: {
@@ -354,24 +383,14 @@ export async function getProductPage(options: ProductQueryOptions & {
   const requestedPage = Math.max(1, Math.floor(options.page || 1));
   const where = productWhere(options);
   const { priceRange } = options;
-  if (priceRange && priceRange !== "all") {
+  if ((priceRange && priceRange !== "all") || options.sort === "price-asc" || options.sort === "price-desc") {
     return prisma.$transaction(async (tx) => {
       const candidates = await tx.product.findMany({
         where,
         select: catalogPriceCandidateSelect,
         orderBy: [productOrderBy(options.sort), { id: "asc" }]
       });
-      const filteredProducts = candidates.flatMap((product) => {
-        const priceCents = productCardDisplayUnitPriceCents(product);
-        return priceCents !== null && matchesCatalogPriceRange(priceCents, priceRange)
-          ? [{ id: product.id, priceCents }]
-          : [];
-      });
-      if (options.sort === "price-asc" || options.sort === "price-desc") {
-        const direction = options.sort === "price-asc" ? 1 : -1;
-        filteredProducts.sort((a, b) => direction * (a.priceCents - b.priceCents) || a.id.localeCompare(b.id));
-      }
-      const filteredIds = filteredProducts.map((product) => product.id);
+      const filteredIds = catalogPriceOrderedIds(candidates, priceRange || "all", options.sort);
       const total = filteredIds.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
       const page = Math.min(requestedPage, totalPages);

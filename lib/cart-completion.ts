@@ -13,6 +13,8 @@ export type CartCompletionProduct = {
   priceCents: number;
   baseBoxPriceCents?: number | null;
   baseBoxPieces?: number | null;
+  promotionEnabled?: boolean;
+  promotionPackagePriceCents?: number | null;
   wholesalePackage?: string | null;
   descriptionPt?: string | null;
   stockStatus?: string | null;

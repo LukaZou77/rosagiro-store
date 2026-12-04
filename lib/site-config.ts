@@ -105,7 +105,7 @@ export const siteConfig = {
     ],
     quickActions: [
       {
-        label: "Destaques",
+        label: "Ofertas",
         description: "Produtos selecionados, disponibilidade e oportunidades para revenda.",
         href: "/promocoes"
       },
@@ -251,7 +251,7 @@ export const siteConfig = {
 export const storefrontLinks = [
   { href: "/categoria/all", label: "Categorias" },
   { href: "/marcas", label: "Marcas" },
-  { href: "/promocoes", label: "Destaques" },
+  { href: "/promocoes", label: "Ofertas" },
   { href: "/guias", label: "Guias" },
   { href: "/entrega", label: "Entrega" },
   { href: "/trocas-e-devolucoes", label: "Trocas" },

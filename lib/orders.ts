@@ -34,6 +34,7 @@ import { siteConfig } from "@/lib/site-config";
 import {
   MAX_WHOLESALE_LINE_QUANTITY,
   MAX_WHOLESALE_ORDER_TOTAL_CENTS,
+  checkoutPriceChangedNotice,
   wholesaleMinimumRemainingCents,
   wholesaleOrderTotalLimitNotice,
   wholesaleReferenceUnitPriceCents
@@ -48,6 +49,7 @@ export type CartInput = {
 
 export type CheckoutInput = {
   items: CartInput[];
+  reviewedSubtotalCents: number;
   customer: {
     name: string;
     email: string;
@@ -170,7 +172,12 @@ export function parseCheckoutPayload(payload: unknown): CheckoutInput {
   if (!address.state || !address.city || !address.district || !address.street || !address.number) {
     throw new OrderError("Preencha todos os dados de endereço.");
   }
-  return { items, customer: { ...customer, cpf: document.number }, address, freightSeparateAccepted: true, paymentMethod, attribution };
+  const { reviewedSubtotalCents } = data;
+  if (typeof reviewedSubtotalCents !== "number" || !Number.isSafeInteger(reviewedSubtotalCents) ||
+      reviewedSubtotalCents <= 0 || reviewedSubtotalCents > MAX_WHOLESALE_ORDER_TOTAL_CENTS) {
+    throw new OrderError("Atualize a página do checkout e confira o total antes de finalizar.");
+  }
+  return { items, reviewedSubtotalCents, customer: { ...customer, cpf: document.number }, address, freightSeparateAccepted: true, paymentMethod, attribution };
 }
 
 function makeOrderNumber() {
@@ -235,6 +242,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
 
   const subtotal = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
   if (subtotal > MAX_WHOLESALE_ORDER_TOTAL_CENTS) throw new OrderError(wholesaleOrderTotalLimitNotice);
+  if (subtotal !== input.reviewedSubtotalCents) throw new OrderError(checkoutPriceChangedNotice, 422);
   const remainingToMinimum = wholesaleMinimumRemainingCents(subtotal, siteConfig.wholesale.minimumOrderCents);
   if (remainingToMinimum > 0) {
     throw new OrderError(

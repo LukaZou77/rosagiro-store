@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test";
 import type { Prisma } from "@/src/generated/prisma/client";
 import { orderAccessCookieName, verifyOrderAccessGrant } from "./order-access-core";
-import { MAX_WHOLESALE_LINE_QUANTITY } from "./wholesale-order";
+import { MAX_WHOLESALE_LINE_QUANTITY, checkoutPriceChangedNotice } from "./wholesale-order";
 
 const checkoutOrigin = "https://checkout.example.test";
 const preferenceEndpoint = "https://api.mercadopago.com/checkout/preferences";
@@ -19,9 +19,9 @@ function requireLocalCheckoutDatabase() {
   }
   assert.ok(
     database.protocol === "postgresql:" && database.hostname === "127.0.0.1" &&
-    database.port === "55480" && database.pathname === "/rg_checkout_test" &&
+    database.port === "55480" && ["/rg_checkout_test", "/rg_offers_test"].includes(database.pathname) &&
     database.username === "rg_checkout_test" && !database.search && !database.hash,
-    "Checkout DB tests require 127.0.0.1:55480/rg_checkout_test without connection options."
+    "Checkout DB tests require 127.0.0.1:55480 with rg_checkout_test or rg_offers_test without connection options."
   );
 }
 
@@ -202,7 +202,7 @@ describe("checkout API with isolated PostgreSQL", {
 
   async function withFixture(run: (fixture: {
     productId: string;
-    payload: (quantity?: number) => ReturnType<typeof buildPayload>;
+    payload: (quantity?: number, reviewedSubtotalCents?: number) => ReturnType<typeof buildPayload>;
     orders: () => Promise<SavedOrder[]>;
   }) => Promise<void>) {
     const prefix = `rg-checkout-test-${randomUUID()}`;
@@ -243,10 +243,10 @@ describe("checkout API with isolated PostgreSQL", {
       });
       await run({
         productId,
-        payload(quantity = 200) {
+        payload(quantity = 200, reviewedSubtotalCents = 50_000) {
           const checkoutAttemptId = randomUUID();
           attempts.add(checkoutAttemptId);
-          return buildPayload({ checkoutAttemptId, prefix, customerEmail, phone, quantity });
+          return buildPayload({ checkoutAttemptId, prefix, customerEmail, phone, quantity, reviewedSubtotalCents });
         },
         orders: readOrders
       });
@@ -266,11 +266,12 @@ describe("checkout API with isolated PostgreSQL", {
   }
 
   function buildPayload({
-    checkoutAttemptId, prefix, customerEmail, phone, quantity
-  }: { checkoutAttemptId: string; prefix: string; customerEmail: string; phone: string; quantity: number }) {
+    checkoutAttemptId, prefix, customerEmail, phone, quantity, reviewedSubtotalCents
+  }: { checkoutAttemptId: string; prefix: string; customerEmail: string; phone: string; quantity: number; reviewedSubtotalCents: number }) {
     return {
       checkoutAttemptId,
       items: [{ slug: prefix, quantity }],
+      reviewedSubtotalCents,
       customer: { name: prefix, email: customerEmail, phone, cpf: "28001238938" },
       address: {
         cep: "01001000",
@@ -500,7 +501,7 @@ describe("checkout API with isolated PostgreSQL", {
   test("the R$500 minimum is terminal for an attempt even after correcting the price", async () => {
     await withFixture(async ({ productId, payload, orders }) => {
       await prisma.product.update({ where: { id: productId }, data: { baseBoxPriceCents: 49_999 } });
-      const request = payload();
+      const request = payload(200, 49_999);
       const message = /pedido mínimo.*R\$\s*500,00/i;
       const first = await assertBusinessRejection(request, message);
       await prisma.product.update({ where: { id: productId }, data: { baseBoxPriceCents: 50_000 } });
@@ -539,7 +540,7 @@ describe("checkout API with isolated PostgreSQL", {
   test("summary and checkout agree on complete packages above 999 units and preserve the sale terms", async () => {
     await withFixture(async ({ productId, payload, orders }) => {
       await prisma.product.update({ where: { id: productId }, data: { baseBoxPriceCents: 50_001 } });
-      const request = payload(1_000);
+      const request = payload(1_000, 250_005);
       const { POST: summarizeCart } = await import("../app/api/cart/summary/route");
       const summaryResponse = await summarizeCart(new Request(`${checkoutOrigin}/api/cart/summary`, {
         method: "POST",
@@ -556,7 +557,12 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(summary.lines[0].priceCents, 250);
       assert.equal(summary.totalCents, 250_005);
 
-      await assertBusinessRejection(payload(1_200), /não tem estoque suficiente/i);
+      const aboveStoredStock = await post(payload(1_200, 300_006));
+      assert.equal(aboveStoredStock.status, 200);
+      const largeOrder = (await orders()).find(({ orderNumber }) => orderNumber === aboveStoredStock.body.orderNumber);
+      assert.ok(largeOrder);
+      assert.equal(largeOrder.items[0].quantity, 1_200);
+      assert.equal(largeOrder.totalCents, 300_006);
       const result = await post(request);
       assert.equal(result.status, 200);
       assertGrantedOrder(result);
@@ -564,7 +570,8 @@ describe("checkout API with isolated PostgreSQL", {
         where: { id: productId },
         data: { baseBoxPieces: 100, baseBoxPriceCents: 35_000 }
       });
-      const [order] = await orders();
+      const order = (await orders()).find(({ orderNumber }) => orderNumber === result.body.orderNumber);
+      assert.ok(order);
       assert.equal(order.totalCents, summary.totalCents);
       assert.equal(order.payment?.amountCents, summary.totalCents);
       assert.equal(order.items[0].quantity, 1_000);
@@ -574,6 +581,130 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(order.items[0].unitPriceCents, 250);
       assert.equal(order.items[0].lineTotalCents, summary.totalCents);
       assert.equal((await prisma.inventory.findUnique({ where: { productId } }))?.quantity, 1_000);
+    });
+  });
+
+  test("promotion checkout recalculates stale browser prices and preserves the saved package and payment amount after pause", async () => {
+    await withFixture(async ({ productId, payload, orders }) => {
+      await prisma.product.update({ where: { id: productId }, data: {
+        priceCents: 1_000,
+        baseBoxPieces: 6,
+        baseBoxPriceCents: 6_000,
+        wholesalePackage: "Embalagem fechada com 6 unidades; preço da embalagem: R$ 60,00.",
+        promotionEnabled: false,
+        promotionPackagePriceCents: 5_500
+      } });
+      const original = payload(60, 55_000);
+      const request = { ...original, totalCents: 1, items: [{
+        ...original.items[0], priceCents: 1, packagePriceCents: 1, lineTotalCents: 1,
+        promotionEnabled: false, promotionPackagePriceCents: 1
+      }] };
+      const { POST: summarizeCart } = await import("../app/api/cart/summary/route");
+      const summarize = async () => {
+        const response = await summarizeCart(new Request(`${checkoutOrigin}/api/cart/summary`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ items: request.items })
+        }));
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      assert.equal((await summarize()).totalCents, 60_000);
+      await prisma.product.update({ where: { id: productId }, data: { promotionEnabled: true } });
+      const promoted = await summarize();
+      assert.equal(promoted.lines[0].packagePriceCents, 5_500);
+      assert.equal(promoted.lines[0].priceCents, 917);
+      assert.equal(promoted.totalCents, 55_000);
+
+      // Persist first; initialize payment only after the promotion is paused.
+      const { createOrder, parseCheckoutPayload } = await import("./orders");
+      const { checkoutAttemptFromPayload } = await import("./checkout-attempt");
+      await createOrder(parseCheckoutPayload(request), checkoutAttemptFromPayload(request));
+      assert.equal(preferences.length, 0);
+      await prisma.product.update({ where: { id: productId }, data: { promotionEnabled: false } });
+      assert.equal((await summarize()).totalCents, 60_000);
+      const resumed = await post(request);
+      assert.equal(resumed.status, 200);
+      const [saved] = await orders();
+      assert.equal(assertGrantedOrder(resumed), saved.orderNumber);
+      assert.equal(saved.subtotalCents, 55_000);
+      assert.equal(saved.totalCents, 55_000);
+      assert.equal(saved.payment?.amountCents, 55_000);
+      assert.equal(saved.items[0].quantity, 60);
+      assert.equal(saved.items[0].packagePieces, 6);
+      assert.equal(saved.items[0].packageCount, 10);
+      assert.equal(saved.items[0].packagePriceCents, 5_500);
+      assert.equal(saved.items[0].unitPriceCents, 917);
+      assert.equal(saved.items[0].lineTotalCents, 55_000);
+      assert.notEqual(saved.items[0].lineTotalCents, saved.items[0].unitPriceCents * saved.items[0].quantity);
+      assert.equal(preferences.length, 1);
+      assert.equal(preferences[0].item.unit_price, 550);
+      assert.equal(preferences[0].item.quantity, 1);
+
+      const fresh = await post(payload(60, 60_000));
+      assert.equal(fresh.status, 200);
+      const refreshedOrder = (await orders()).find(({ orderNumber }) => orderNumber === fresh.body.orderNumber);
+      assert.ok(refreshedOrder);
+      assert.equal(refreshedOrder.totalCents, 60_000);
+      assert.equal(refreshedOrder.items[0].packagePriceCents, 6_000);
+      assert.equal(refreshedOrder.payment?.amountCents, 60_000);
+      assert.equal(preferences[1].item.unit_price, 600);
+    });
+  });
+
+  test("a paused promotion requires confirming the new subtotal before creating an order or starting payment", async () => {
+    await withFixture(async ({ productId, payload, orders }) => {
+      await prisma.product.update({ where: { id: productId }, data: {
+        baseBoxPriceCents: 60_000, promotionEnabled: true, promotionPackagePriceCents: 55_000
+      } });
+      const request = payload(200, 55_000);
+      const { POST: summarizeCart } = await import("../app/api/cart/summary/route");
+      const summarize = async () => (await summarizeCart(new Request(`${checkoutOrigin}/api/cart/summary`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ items: request.items })
+      }))).json();
+      assert.equal((await summarize()).subtotalCents, request.reviewedSubtotalCents);
+      await prisma.product.update({ where: { id: productId }, data: { promotionEnabled: false } });
+      const rejection = await post(request);
+      assert.equal(rejection.status, 422);
+      assertNoAccess(rejection);
+      assert.deepEqual(rejection.body, { error: checkoutPriceChangedNotice, orderCreated: false });
+      assert.deepEqual((await post(request)).body, rejection.body);
+      assert.equal((await orders()).length, 0);
+      assert.equal(preferences.length, 0);
+
+      const refreshed = await summarize();
+      assert.equal(refreshed.subtotalCents, 60_000);
+      assertConflict(await post({ ...request, reviewedSubtotalCents: refreshed.subtotalCents }));
+      const confirmed = await post(payload(200, refreshed.subtotalCents));
+      assert.equal(confirmed.status, 200);
+      assertGrantedOrder(confirmed);
+      const [saved] = await orders();
+      assert.equal(saved.totalCents, 60_000);
+      assert.equal(saved.items[0].packagePriceCents, 60_000);
+      assert.equal(saved.payment?.amountCents, 60_000);
+      assert.equal(preferences[0].item.unit_price, 600);
+    });
+  });
+
+  test("clients without a reviewed subtotal must refresh, and already created legacy orders keep their amount", async () => {
+    await withFixture(async ({ productId, payload, orders }) => {
+      const quoted = payload();
+      const legacy = { ...quoted, reviewedSubtotalCents: undefined };
+      for (const reviewedSubtotalCents of [undefined, "50000", 0, 50_000.5]) {
+        await assertBusinessRejection({ ...legacy, reviewedSubtotalCents }, /atualize a página do checkout/i);
+      }
+      assert.equal((await orders()).length, 0);
+      assert.equal(preferences.length, 0);
+
+      const { createOrder, parseCheckoutPayload } = await import("./orders");
+      const { checkoutAttemptFromPayload } = await import("./checkout-attempt");
+      const saved = await createOrder(parseCheckoutPayload(quoted), checkoutAttemptFromPayload(legacy));
+      await prisma.product.update({ where: { id: productId }, data: { baseBoxPriceCents: 60_000 } });
+      const resumed = await post(legacy);
+      assert.equal(resumed.status, 200);
+      assert.equal(assertGrantedOrder(resumed), saved.orderNumber);
+      assert.equal((await orders()).length, 1);
+      assert.equal(preferences[0].item.unit_price, 500);
     });
   });
 
@@ -611,22 +742,23 @@ describe("checkout API with isolated PostgreSQL", {
     });
   });
 
-  test("restocking cannot convert a rejected attempt into an order", async () => {
+  test("unmanaged inventory permits complete packages without changing the stock or the saved order", async () => {
     await withFixture(async ({ productId, payload, orders }) => {
       await prisma.inventory.update({ where: { productId }, data: { quantity: 199 } });
       const request = payload();
-      const message = /não tem estoque suficiente/i;
-      const first = await assertBusinessRejection(request, message);
+      const first = await post(request);
+      assert.equal(first.status, 200);
+      const orderNumber = assertGrantedOrder(first);
+      assert.equal((await prisma.inventory.findUniqueOrThrow({ where: { productId } })).quantity, 199);
       await prisma.inventory.update({ where: { productId }, data: { quantity: 1_000 } });
-      assert.deepEqual((await assertBusinessRejection(request, message)).body, first.body);
+      const replay = await post(request);
+      assert.equal(replay.status, 200);
+      assert.equal(assertGrantedOrder(replay), orderNumber);
       const attempt = await prisma.checkoutAttempt.findUniqueOrThrow({ where: { id: request.checkoutAttemptId } });
-      assert.equal(attempt.status, "REJECTED");
-      assert.equal((await orders()).length, 0);
-      assert.equal(preferences.length, 0);
-      const corrected = await post(payload());
-      assert.equal(corrected.status, 200);
-      assertGrantedOrder(corrected);
+      assert.equal(attempt.status, "CREATED");
       assert.equal((await orders()).length, 1);
+      assert.equal(preferences.length, 1);
+      assert.equal((await prisma.inventory.findUniqueOrThrow({ where: { productId } })).quantity, 1_000);
     });
   });
 

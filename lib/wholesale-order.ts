@@ -3,6 +3,8 @@ export const MAX_WHOLESALE_LINE_QUANTITY = 2_147_483_647;
 export const MAX_WHOLESALE_ORDER_TOTAL_CENTS = 2_147_483_647;
 export const wholesaleOrderTotalLimitNotice =
   "O valor deste pedido ultrapassa o limite aceito no site. Reduza a quantidade ou fale com o atendimento.";
+export const checkoutPriceChangedNotice =
+  "O valor dos produtos mudou. Confira o novo total no resumo e confirme o pedido novamente.";
 
 export function normalizeWholesaleLineQuantity(value: unknown) {
   const quantity = Math.floor(Number(value));

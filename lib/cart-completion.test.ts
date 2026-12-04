@@ -77,3 +77,19 @@ test("excludes inactive, current-cart and malformed-package products", () => {
 
   assert.deepEqual(recommendations, []);
 });
+
+test("recommends the exact promotion package total without multiplying a rounded reference unit price", () => {
+  const promoted = product({
+    baseBoxPieces: 6,
+    baseBoxPriceCents: 6_000,
+    wholesalePackage: "Embalagem fechada com 6 unidades; preço da embalagem: R$ 60,00.",
+    promotionEnabled: true,
+    promotionPackagePriceCents: 5_500
+  });
+  const [recommendation] = getCartCompletionRecommendations([promoted], [], {
+    minimumOrderCents: 5_500, cartSubtotalCents: 0
+  });
+  assert.equal(recommendation.packagePieces, 6);
+  assert.equal(recommendation.packagePriceCents, 5_500);
+  assert.equal(recommendation.reason, "Ajuda a fechar o mínimo");
+});

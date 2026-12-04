@@ -76,7 +76,7 @@ export default async function HomePage() {
               {siteConfig.hero.primaryCta}
             </Link>
             <Link className="button secondary" href="/promocoes">
-              Ver destaques
+              Ver ofertas
             </Link>
           </div>
           <div className="home-quick-links" aria-label="Atalhos para comprar por categoria">

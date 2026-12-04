@@ -14,7 +14,7 @@ const navItems = [
   },
   {
     href: "/promocoes",
-    label: "Destaques",
+    label: "Ofertas",
     icon: Sparkles,
     isActive: (pathname: string) => pathname.startsWith("/promocoes")
   },

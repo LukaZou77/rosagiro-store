@@ -28,6 +28,7 @@ import { paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/paymen
 import { separateFreightNotice } from "@/lib/freight-policy";
 import { siteConfig } from "@/lib/site-config";
 import { buildCartWhatsAppHref, buildGeneralWhatsAppHref } from "@/lib/whatsapp";
+import { checkoutPriceChangedNotice } from "@/lib/wholesale-order";
 import { readAttribution, trackCommerceOnce } from "@/lib/commerce-analytics";
 
 const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
@@ -786,6 +787,11 @@ export function CheckoutClient({
         if (result.message === invalidBrazilianDocumentMessage) {
           failStep("contact", result.message, "cpf");
         } else {
+          if (result.message === checkoutPriceChangedNotice) {
+            setSummaryState(null);
+            setSummaryError(null);
+            setSummaryRetry((current) => current + 1);
+          }
           setActiveStep("payment");
           setError(result.message);
         }
@@ -861,6 +867,7 @@ export function CheckoutClient({
     void submitAttempt({
       checkoutAttemptId,
       items: cart,
+      reviewedSubtotalCents: subtotal,
       customer: {
         name: String(formData.get("name") || ""),
         email: String(formData.get("email") || ""),

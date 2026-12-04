@@ -10,7 +10,8 @@ import { money } from "@/lib/money";
 import {
   productWholesalePackageLabel,
   productWholesalePackagePieces,
-  productWholesalePackagePriceCents
+  productWholesalePackagePriceCents,
+  productPromotionPricing
 } from "@/lib/product-wholesale";
 import {
   productOrderQuantityLimit,
@@ -58,6 +59,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
   const infoTags = productCardTags(product);
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
+  const promotion = productPromotionPricing(product);
   const available = Boolean(!consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
   const packageOrderable = available;
   const displayPrice = !consultationOnly && packagePieces && packagePriceCents
@@ -75,7 +77,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
         className={product.image ? "product-image" : "product-image has-no-photo"}
         aria-label={product.image ? undefined : [product.name, product.volume].filter(Boolean).join(", ")}
       >
-        {heroBadge ? <span className="product-badge">{heroBadge}</span> : null}
+        {promotion || heroBadge ? <span className="product-badge">{promotion ? "Oferta" : heroBadge}</span> : null}
         {product.image ? (
           <OptimizedProductImage
             src={product.image}
@@ -108,6 +110,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
               <strong>{money(displayPrice)}</strong>
               <span>{!consultationOnly && packagePieces && packagePriceCents ? "/ un. (aprox.)" : priceLabel}</span>
             </div>
+            {promotion ? <small>De <del>{money(promotion.regularPackagePriceCents)}</del> / embalagem</small> : null}
             <small>
               {!consultationOnly && packagePieces && packagePriceCents
                 ? `${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(packagePriceCents)} por embalagem`

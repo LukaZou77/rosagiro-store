@@ -167,6 +167,8 @@ model Product {
   baseBoxPriceCents   Int?
   baseBoxPieces       Int?
   compareAtPriceCents Int?
+  promotionEnabled    Boolean     @default(false)
+  promotionPackagePriceCents Int?
   weightGrams         Int?
   suggestedQuantity   Int?
   kitRecommendation   String?

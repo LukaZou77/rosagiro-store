@@ -1,215 +1,73 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { OptimizedProductImage } from "@/components/OptimizedProductImage";
+import { CatalogPagePicker } from "@/components/CatalogPagePicker";
 import { ProductCard } from "@/components/ProductCard";
 import { StoreShell } from "@/components/StoreShell";
-import { WhatsAppLink } from "@/components/WhatsAppLink";
-import { getCategories, getPromotionCollections } from "@/lib/catalog";
-import { customerDisplayText } from "@/lib/display-text";
-import { money } from "@/lib/money";
-import { productShortStockLabel, productStockLabel } from "@/lib/product-conversion";
+import { getCategories, getPromotionPage } from "@/lib/catalog";
 import { storefrontMetadata } from "@/lib/seo";
-import { siteConfig } from "@/lib/site-config";
 import { getStoreProfile } from "@/lib/store-profile";
-import { buildGeneralWhatsAppHref } from "@/lib/whatsapp";
 
 export const metadata: Metadata = storefrontMetadata({
-  title: "Destaques",
-  description: "Produtos em destaque, itens de reposição e opções para compras de beleza no atacado.",
+  title: "Ofertas",
+  description: "Ofertas em embalagens de produtos de beleza no atacado.",
   path: "/promocoes"
 });
 
-type HighlightProduct = Awaited<ReturnType<typeof getPromotionCollections>>["products"][number];
-
-function displayPriceLabel(product: HighlightProduct) {
-  return money(product.priceCents);
-}
-
-export default async function PromotionsPage() {
-  const [categories, collections, storeProfile] = await Promise.all([getCategories(), getPromotionCollections(), getStoreProfile()]);
-  const { products, lowPriceProducts, hotProducts, stockReadyProducts, readyStockCount } = collections;
-  const promo = siteConfig.promotionsPage;
-  const whatsappHref = buildGeneralWhatsAppHref("destaques", storeProfile.whatsapp);
-  const heroProduct = hotProducts[0] || lowPriceProducts[0] || stockReadyProducts[0] || products[0];
-  const featuredProducts = [...new Map([...hotProducts, ...stockReadyProducts, ...lowPriceProducts].map((product) => [product.slug, product])).values()].slice(0, 8);
+export default async function PromotionsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
+  const [categories, result, storeProfile] = await Promise.all([
+    getCategories(), getPromotionPage(Number.isFinite(requestedPage) ? requestedPage : 1, query), getStoreProfile()
+  ]);
+  const hrefForPage = (page: number) => {
+    const search = new URLSearchParams();
+    if (query) search.set("q", query);
+    if (page > 1) search.set("page", String(page));
+    const suffix = search.toString();
+    return `/promocoes${suffix ? `?${suffix}` : ""}`;
+  };
 
   return (
     <StoreShell categories={categories}>
-      <section className="promo-route-hero">
-        <div className="promo-route-copy">
-          <p className="eyebrow">{promo.eyebrow}</p>
-          <h1>{promo.title}</h1>
-          <p>{promo.body}</p>
-          <div className="wholesale-signal-row" aria-label="Sinais de compra">
-            {promo.signals.map((signal) => (
-              <span key={signal}>{signal}</span>
-            ))}
+      <section className="section">
+        <div className="offers-heading">
+          <div>
+            <p className="eyebrow">RosaGiro atacado</p>
+            <h1>Ofertas</h1>
+            <p>Confira os preços especiais por embalagem.</p>
           </div>
-          <div className="hero-actions">
-            <Link className="button primary" href="#destaques">
-              {promo.primaryCta}
-            </Link>
-            <WhatsAppLink className="button whatsapp" href={whatsappHref}>
-              {promo.secondaryCta}
-            </WhatsAppLink>
-          </div>
-        </div>
-
-        {heroProduct ? (
-          <Link className="promo-route-feature" href={`/produto/${heroProduct.slug}`} aria-label={`Produto em destaque: ${heroProduct.name}`}>
-            <span className="deal-label">{promo.heroBadge}</span>
-            <OptimizedProductImage
-              src={heroProduct.image}
-              alt={heroProduct.name}
-              width={720}
-              height={850}
-              sizes="(min-width: 960px) 360px, 92vw"
-              priority
-            />
+          <form action="/promocoes" className="offers-search" role="search">
+            <label htmlFor="offers-query">Buscar ofertas</label>
             <div>
-              <span>{heroProduct.brand.name}</span>
-              <strong>{heroProduct.name}</strong>
-              <p>{heroProduct.subcategory}</p>
-              <small className="promo-feature-stock">
-                {productStockLabel(heroProduct)}
-              </small>
-              <div className="price-line compact">
-                <strong>{displayPriceLabel(heroProduct)}</strong>
-              </div>
+              <input id="offers-query" name="q" defaultValue={query} placeholder="Nome ou marca" />
+              <button className="button primary" type="submit">Buscar</button>
             </div>
-          </Link>
-        ) : null}
-
-        <dl className="promo-route-stats">
-          <div>
-            <dt>{featuredProducts.length}</dt>
-            <dd>produtos em destaque</dd>
-          </div>
-          <div>
-            <dt>{lowPriceProducts.length}</dt>
-            <dd>opções de menor preço</dd>
-          </div>
-          <div>
-            <dt>{readyStockCount}</dt>
-            <dd>produtos no catálogo</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="section promo-ops-band">
-        {promo.tiles.map((tile) => (
-          <article key={tile.label}>
-            <span>{tile.label}</span>
-            <p>{tile.text}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="section" id="destaques">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Destaques</p>
-            <h2>{promo.dealShelfTitle}</h2>
-          </div>
-          <p>{promo.dealShelfBody}</p>
+          </form>
         </div>
-        <div className="product-grid">
-          {featuredProducts.length ? (
-            featuredProducts.map((product) => <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} />)
-          ) : (
-            <div className="empty-state">
-              <h3>{promo.emptyDealTitle}</h3>
-              <p>{promo.emptyDealBody}</p>
+        {result.products.length ? (
+          <>
+            <p>{result.total} {result.total === 1 ? "oferta encontrada" : "ofertas encontradas"}</p>
+            <div className="product-grid">
+              {result.products.map((product) => <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} />)}
             </div>
-          )}
-        </div>
-      </section>
-
-      <section className="section promo-shelf-band">
-        <div>
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Baixo ticket</p>
-              <h2>{promo.lowPriceTitle}</h2>
-            </div>
+            {result.totalPages > 1 ? (
+              <nav className="catalog-pagination" aria-label="Paginação das ofertas">
+                {result.page > 1 ? <Link href={hrefForPage(result.page - 1)}>Anterior</Link> : <span className="disabled" aria-disabled="true">Anterior</span>}
+                <div><CatalogPagePicker currentPage={result.page} totalPages={result.totalPages} pages={Array.from({ length: result.totalPages }, (_, index) => ({ page: index + 1, href: hrefForPage(index + 1) }))} /></div>
+                {result.page < result.totalPages ? <Link href={hrefForPage(result.page + 1)}>Próxima</Link> : <span className="disabled" aria-disabled="true">Próxima</span>}
+              </nav>
+            ) : null}
+          </>
+        ) : (
+          <div className="empty-state">
+            <h2>Nenhuma oferta encontrada</h2>
+            <p>{query ? "Tente outra busca ou conheça nosso catálogo." : "Confira os demais produtos do nosso catálogo."}</p>
+            <Link className="button primary" href="/categoria/all">Ver catálogo</Link>
           </div>
-          <div className="deal-list">
-            {lowPriceProducts.length ? (
-              lowPriceProducts.map((product) => (
-                <Link href={`/produto/${product.slug}`} key={product.slug}>
-                  <OptimizedProductImage
-                    src={product.image}
-                    alt={product.name}
-                    width={96}
-                    height={96}
-                    sizes="64px"
-                  />
-                  <span>
-                    <strong>{product.name}</strong>
-                    <small>{product.brand.name} / {productStockLabel(product)}</small>
-                  </span>
-                  <b>{displayPriceLabel(product)}</b>
-                </Link>
-              ))
-            ) : (
-              <div className="empty-state">
-                <p>Nenhum produto para listar.</p>
-              </div>
-            )}
-          </div>
-        </div>
-        <div>
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Mais procurados</p>
-              <h2>{promo.hotShelfTitle}</h2>
-            </div>
-          </div>
-          <div className="deal-list">
-            {hotProducts.length ? (
-              hotProducts.map((product) => (
-                <Link href={`/produto/${product.slug}`} key={product.slug}>
-                  <OptimizedProductImage
-                    src={product.image}
-                    alt={product.name}
-                    width={96}
-                    height={96}
-                    sizes="64px"
-                  />
-                  <span>
-                    <strong>{product.name}</strong>
-                    <small>{customerDisplayText(product.badges[0] || product.category.label)} / {productStockLabel(product)}</small>
-                  </span>
-                  <b>{productShortStockLabel(product)}</b>
-                </Link>
-              ))
-            ) : (
-              <div className="empty-state">
-                <p>Nenhum item procurado cadastrado ainda.</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="section shelf-section">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Disponibilidade</p>
-            <h2>{promo.stockShelfTitle}</h2>
-          </div>
-          <p>{promo.shelfNote}</p>
-        </div>
-        <div className="product-grid">
-          {stockReadyProducts.length ? (
-            stockReadyProducts.map((product) => <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} />)
-          ) : (
-            <div className="empty-state">
-              <h3>{promo.emptyStockTitle}</h3>
-              <p>{promo.emptyStockBody}</p>
-            </div>
-          )}
-        </div>
+        )}
       </section>
     </StoreShell>
   );

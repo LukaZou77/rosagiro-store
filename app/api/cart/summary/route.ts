@@ -31,6 +31,8 @@ const cartProductSelect = {
   priceCents: true,
   baseBoxPriceCents: true,
   baseBoxPieces: true,
+  promotionEnabled: true,
+  promotionPackagePriceCents: true,
   wholesalePackage: true,
   descriptionPt: true,
   image: true,

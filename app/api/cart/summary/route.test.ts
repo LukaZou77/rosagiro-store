@@ -28,6 +28,8 @@ function productFixture(overrides: Partial<{
   priceCents: number;
   baseBoxPriceCents: number | null;
   baseBoxPieces: number | null;
+  promotionEnabled: boolean;
+  promotionPackagePriceCents: number | null;
   wholesalePackage: string | null;
   descriptionPt: string;
   image: string;
@@ -46,6 +48,8 @@ function productFixture(overrides: Partial<{
     priceCents: 250,
     baseBoxPriceCents: 1_000,
     baseBoxPieces: 4,
+    promotionEnabled: false,
+    promotionPackagePriceCents: null,
     wholesalePackage: "Embalagem fechada com 4 unidades; preço da embalagem: R$ 10,00.",
     descriptionPt: "",
     image: "/produto-teste.webp",
@@ -91,6 +95,54 @@ beforeEach(() => {
     queries.push(args);
     return isCartQuery(args) ? cartProducts : recommendationProducts;
   };
+});
+
+test("refreshes an old cart from current promotion state and ignores browser price fields", async () => {
+  const fixture = productFixture({
+    baseBoxPieces: 6,
+    baseBoxPriceCents: 6_000,
+    wholesalePackage: "Embalagem fechada com 6 unidades; preço da embalagem: R$ 60,00.",
+    promotionPackagePriceCents: 5_500
+  });
+  cartProducts = [fixture];
+  const staleItems = [{
+    slug: fixture.slug, quantity: 60, priceCents: 1, packagePriceCents: 6_000,
+    promotionEnabled: true, promotionPackagePriceCents: 1, lineTotalCents: 1
+  }];
+  const summarize = async () => (await POST(cartRequest(staleItems))).json();
+
+  const regular = await summarize();
+  assert.equal(regular.subtotalCents, 60_000);
+  fixture.promotionEnabled = true;
+  const promoted = await summarize();
+  assert.equal(promoted.lines[0].packagePieces, 6);
+  assert.equal(promoted.lines[0].packagePriceCents, 5_500);
+  assert.equal(promoted.lines[0].priceCents, 917);
+  assert.equal(promoted.lines[0].lineTotalCents, 55_000);
+  assert.notEqual(promoted.lines[0].lineTotalCents, promoted.lines[0].priceCents * 60);
+  assert.equal(promoted.subtotalCents, 55_000);
+  assert.equal(promoted.totalCents, 55_000);
+  assert.equal(promoted.minimumReached, true);
+  fixture.promotionEnabled = false;
+  const paused = await summarize();
+  assert.equal(paused.lines[0].packagePriceCents, 6_000);
+  assert.equal(paused.totalCents, regular.totalCents);
+});
+
+test("invalid promotions fall back to regular totals and recommendations use the active package price", async () => {
+  cartProducts = [productFixture({ promotionEnabled: true, promotionPackagePriceCents: 1_000 })];
+  recommendationProducts = [productFixture({
+    slug: "recomendacao-promocional", promotionEnabled: true, promotionPackagePriceCents: 900
+  })];
+  const response = await POST(cartRequest([{ slug: "produto-teste", quantity: 4 }]));
+  const body = await response.json();
+  assert.equal(body.lines[0].packagePriceCents, 1_000);
+  assert.equal(body.totalCents, 1_000);
+  assert.equal(body.recommendations[0].packagePriceCents, 900);
+
+  cartProducts[0].promotionPackagePriceCents = 1_001;
+  const aboveRegular = await (await POST(cartRequest([{ slug: "produto-teste", quantity: 4 }]))).json();
+  assert.equal(aboveRegular.totalCents, 1_000);
 });
 
 test("starts cart validation and recommendation queries before either query settles", async () => {
@@ -425,6 +477,8 @@ test("preserves the complete cart response while selecting only fields used by w
     priceCents: true,
     baseBoxPriceCents: true,
     baseBoxPieces: true,
+    promotionEnabled: true,
+    promotionPackagePriceCents: true,
     wholesalePackage: true,
     descriptionPt: true,
     image: true,

@@ -50,6 +50,7 @@ const sectionConfigs: Partial<Record<AdminModuleKey, SectionConfig>> = {
         matchPrefixes: ["/admin/produtos"],
         excludePrefixes: ["/admin/produtos/qualidade", "/admin/produtos/lixeira"]
       },
+      { href: "/admin/ofertas", label: "Ofertas", labelZh: "特价促销" },
       {
         href: "/admin/produtos/qualidade",
         label: "Qualidade",
@@ -114,6 +115,7 @@ const pageLabels: Array<{ prefix: string; label: string; labelZh: string }> = [
   { prefix: "/admin/produtos/novo", label: "Novo produto", labelZh: "新建商品" },
   { prefix: "/admin/produtos/", label: "Editar produto", labelZh: "编辑商品" },
   { prefix: "/admin/produtos", label: "Produtos", labelZh: "商品" },
+  { prefix: "/admin/ofertas", label: "Ofertas", labelZh: "特价促销" },
   { prefix: "/admin/importar-produtos", label: "Importar e exportar", labelZh: "导入与导出" },
   { prefix: "/admin/marcas", label: "Marcas", labelZh: "品牌" },
   { prefix: "/admin/categorias", label: "Categorias", labelZh: "品类" },

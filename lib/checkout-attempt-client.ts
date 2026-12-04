@@ -4,7 +4,8 @@ import type { CheckoutInput } from "@/lib/orders";
 const recoveryKey = "rosagiro:checkout-recovery:v1";
 const attemptIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-type CheckoutPayload = Pick<CheckoutInput, "items" | "customer" | "address" | "freightSeparateAccepted" | "paymentMethod" | "attribution">;
+type CheckoutPayload = Pick<CheckoutInput, "items" | "customer" | "address" | "freightSeparateAccepted" | "paymentMethod" | "attribution">
+  & Partial<Pick<CheckoutInput, "reviewedSubtotalCents">>;
 
 export type CheckoutAttempt = CheckoutPayload & { checkoutAttemptId: string };
 
