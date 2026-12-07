@@ -1,0 +1,1 @@
+export const RG_WHATSAPP_RECIPIENT = "+5511970792390";
