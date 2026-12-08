@@ -11,6 +11,7 @@ const PUSH_TTL_SECONDS = 86_400;
 const PUSH_TIMEOUT_MS = 2_000;
 const PUSH_RETRY_DELAYS_MS = [0, 250, 750];
 const WHATSAPP_ID = /^wamid\.[A-Za-z0-9._+/=-]{1,512}$/;
+const PROVIDER_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
 type PushConfig = {
   subscription: { endpoint: string; keys: { auth: string; p256dh: string } };
@@ -99,13 +100,23 @@ async function sendVoicePush(config: PushConfig, secret: string, body: string): 
 }
 
 export function scheduleRgVoiceWebPush(
-  { recipient, messageType, message }: YCloudInboundMessageData,
+  { recipient, messageType, message, providerMessageId }: YCloudInboundMessageData,
   schedule: (task: () => Promise<void>) => void
 ): void {
   const { wamid, audio } = message;
   if (recipient !== RG_WHATSAPP_RECIPIENT || messageType !== "audio" ||
-    "groupId" in message || typeof wamid !== "string" || wamid.trim() !== wamid || !WHATSAPP_ID.test(wamid) ||
-    !isObject(audio) || !("voice" in audio) || audio.voice !== true) return;
+    "groupId" in message || !isObject(audio) || !("voice" in audio) || audio.voice !== true) return;
+
+  // Use the same identity as the desktop's authenticated inbox reader.
+  let messageId: string;
+  if (typeof wamid === "string" && wamid.trim() === wamid && WHATSAPP_ID.test(wamid)) {
+    messageId = wamid;
+  } else if (typeof providerMessageId === "string" && providerMessageId.trim() === providerMessageId &&
+    PROVIDER_ID.test(providerMessageId)) {
+    messageId = "ycloud:" + providerMessageId;
+  } else {
+    return;
+  }
 
   const raw = process.env.RG_VOICE_WEBPUSH_CONFIG;
   const secret = process.env.RG_VOICE_WAKE_SECRET;
@@ -115,7 +126,7 @@ export function scheduleRgVoiceWebPush(
     console.warn("The Rosa Giro Web Push configuration is invalid.");
     return;
   }
-  const body = JSON.stringify({ v: 1, kind: "rg.voice.received", to: RG_WHATSAPP_RECIPIENT, wamid });
+  const body = JSON.stringify({ v: 1, kind: "rg.voice.received", to: RG_WHATSAPP_RECIPIENT, wamid: messageId });
   try {
     schedule(() => sendVoicePush(config, secret, body));
   } catch {

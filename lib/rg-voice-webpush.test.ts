@@ -48,9 +48,9 @@ function configure(context: TestContext) {
   return { config, privateKey, authSecret };
 }
 
-function scheduleVoice() {
+function scheduleVoice(message = VOICE) {
   const tasks: Array<() => Promise<void>> = [];
-  scheduleRgVoiceWebPush(VOICE, task => tasks.push(task));
+  scheduleRgVoiceWebPush(message, task => tasks.push(task));
   assert.equal(tasks.length, 1);
   return tasks[0];
 }
@@ -104,12 +104,33 @@ test("drops other recipients, groups, non-voice files and malformed message iden
     { ...VOICE, recipient: "+12025550101" },
     { ...VOICE, messageType: "text" },
     { ...VOICE, message: { ...VOICE.message, groupId: "group_test" } },
-    { ...VOICE, message: { ...VOICE.message, wamid: "bad value" } },
-    { ...VOICE, message: { ...VOICE.message, wamid: "wamid.with-trailing-newline\n" } },
+    { ...VOICE, providerMessageId: "", message: { ...VOICE.message, wamid: "bad value" } },
+    { ...VOICE, providerMessageId: "invalid\n", message: { ...VOICE.message, wamid: "wamid.with-trailing-newline\n" } },
     { ...VOICE, message: { ...VOICE.message, audio: { voice: false } } },
     { ...VOICE, message: { ...VOICE.message, audio: { voice: "true" } } }
   ]) scheduleRgVoiceWebPush(candidate, schedule);
   assert.equal(schedule.mock.calls.length, 0);
+});
+
+test("uses the encrypted canonical YCloud identity when WhatsApp did not supply a usable wamid", async context => {
+  const { privateKey, authSecret } = configure(context);
+  const fetchMock = context.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
+  const providerOnly = { ...VOICE, message: { audio: { voice: true } } };
+  await scheduleVoice(providerOnly)();
+  await scheduleVoice({ ...providerOnly, message: { ...providerOnly.message, wamid: "unusable id" } })();
+  const body = JSON.stringify({
+    v: 1, kind: "rg.voice.received", to: RG_WHATSAPP_RECIPIENT, wamid: "ycloud:" + VOICE.providerMessageId
+  });
+  for (const call of fetchMock.mock.calls) {
+    const ciphertext = call.arguments[1]?.body;
+    assert.ok(ciphertext instanceof Uint8Array);
+    const push = JSON.parse(decrypt(Buffer.from(ciphertext), { privateKey, authSecret, version: "aes128gcm" }).toString());
+    assert.equal(push.body, body);
+  }
+  const schedule = context.mock.fn();
+  scheduleRgVoiceWebPush({ ...providerOnly, providerMessageId: "invalid\u0000" }, schedule);
+  assert.equal(schedule.mock.calls.length, 0);
+  assert.equal(fetchMock.mock.calls.length, 2);
 });
 
 test("only accepts the configured Chrome push service and matching VAPID keys", context => {
