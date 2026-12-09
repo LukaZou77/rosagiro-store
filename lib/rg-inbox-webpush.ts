@@ -6,7 +6,7 @@ import type { YCloudInboundMessageData } from "@/lib/ycloud-webhook";
 
 const CHROME_PUSH_ORIGIN = "https://fcm.googleapis.com";
 const VAPID_SUBJECT = "mailto:rosagiroatacado@gmail.com";
-// The desktop relay accepts signed voice wakes for this TTL plus clock skew.
+// The desktop relay accepts signed wakes for this TTL plus clock skew.
 const PUSH_TTL_SECONDS = 86_400;
 const PUSH_TIMEOUT_MS = 2_000;
 const PUSH_RETRY_DELAYS_MS = [0, 250, 750];
@@ -52,7 +52,7 @@ function readPushConfig(raw: string): PushConfig | null {
   }
 }
 
-async function sendVoicePush(config: PushConfig, secret: string, body: string): Promise<void> {
+async function sendInboxPush(config: PushConfig, secret: string, body: string): Promise<void> {
   const { subscription, publicKey, privateKey } = config;
   for (const pause of PUSH_RETRY_DELAYS_MS) {
     if (pause) await delay(pause);
@@ -99,13 +99,13 @@ async function sendVoicePush(config: PushConfig, secret: string, body: string): 
   console.warn("Rosa Giro Web Push could not be delivered after retries.");
 }
 
-export function scheduleRgVoiceWebPush(
+export function scheduleRgInboxWebPush(
   { recipient, messageType, message, providerMessageId }: YCloudInboundMessageData,
   schedule: (task: () => Promise<void>) => void
 ): void {
+  if (recipient !== RG_WHATSAPP_RECIPIENT || messageType === "system" || "groupId" in message) return;
   const { wamid, audio } = message;
-  if (recipient !== RG_WHATSAPP_RECIPIENT || messageType !== "audio" ||
-    "groupId" in message || !isObject(audio) || !("voice" in audio) || audio.voice !== true) return;
+  const isVoice = messageType === "audio" && isObject(audio) && "voice" in audio && audio.voice === true;
 
   // Use the same identity as the desktop's authenticated inbox reader.
   let messageId: string;
@@ -126,9 +126,10 @@ export function scheduleRgVoiceWebPush(
     console.warn("The Rosa Giro Web Push configuration is invalid.");
     return;
   }
-  const body = JSON.stringify({ v: 1, kind: "rg.voice.received", to: RG_WHATSAPP_RECIPIENT, wamid: messageId });
+  const kind = isVoice ? "rg.voice.received" : "rg.inbox.received";
+  const body = JSON.stringify({ v: 1, kind, to: RG_WHATSAPP_RECIPIENT, wamid: messageId });
   try {
-    schedule(() => sendVoicePush(config, secret, body));
+    schedule(() => sendInboxPush(config, secret, body));
   } catch {
     console.warn("Rosa Giro Web Push could not be scheduled.");
   }

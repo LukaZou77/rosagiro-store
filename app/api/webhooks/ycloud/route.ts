@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { scheduleRgVoiceWebPush } from "@/lib/rg-voice-webpush";
+import { scheduleRgInboxWebPush } from "@/lib/rg-inbox-webpush";
 import { receiveYCloudWebhook } from "@/lib/ycloud-webhook";
 
 export const runtime = "nodejs";
@@ -14,6 +14,6 @@ export function POST(request: Request) {
       await transaction.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(${INBOX_WRITE_LOCK}::bigint)`;
       return transaction.yCloudInboundMessage.createMany({ data: message, skipDuplicates: true });
     });
-    if (added.count > 0) scheduleRgVoiceWebPush(message, after);
+    if (added.count > 0) scheduleRgInboxWebPush(message, after);
   });
 }

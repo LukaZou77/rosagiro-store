@@ -3,7 +3,7 @@ import { createECDH, createHmac, randomBytes, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import test, { type TestContext } from "node:test";
 import { generateVAPIDKeys } from "web-push";
-import { scheduleRgVoiceWebPush } from "./rg-voice-webpush";
+import { scheduleRgInboxWebPush } from "./rg-inbox-webpush";
 import { RG_WHATSAPP_RECIPIENT } from "./ycloud-account";
 import type { YCloudInboundMessageData } from "./ycloud-webhook";
 
@@ -48,9 +48,9 @@ function configure(context: TestContext) {
   return { config, privateKey, authSecret };
 }
 
-function scheduleVoice(message = VOICE) {
+function schedulePush(message = VOICE) {
   const tasks: Array<() => Promise<void>> = [];
-  scheduleRgVoiceWebPush(message, task => tasks.push(task));
+  scheduleRgInboxWebPush(message, task => tasks.push(task));
   assert.equal(tasks.length, 1);
   return tasks[0];
 }
@@ -60,7 +60,7 @@ test("encrypts and signs exactly the minimal approved wake for the Chrome subscr
   const now = 1_765_432_100;
   context.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
   const fetchMock = context.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
-  const run = scheduleVoice();
+  const run = schedulePush();
   assert.equal(fetchMock.mock.calls.length, 0);
   await run();
   assert.equal(fetchMock.mock.calls.length, 1);
@@ -97,27 +97,56 @@ test("encrypts and signs exactly the minimal approved wake for the Chrome subscr
   }
 });
 
-test("drops other recipients, groups, non-voice files and malformed message identifiers", context => {
+test("drops other recipients, groups, system messages and malformed message identifiers", context => {
   configure(context);
   const schedule = context.mock.fn();
   for (const candidate of [
     { ...VOICE, recipient: "+12025550101" },
-    { ...VOICE, messageType: "text" },
+    { ...VOICE, messageType: "system" },
     { ...VOICE, message: { ...VOICE.message, groupId: "group_test" } },
     { ...VOICE, providerMessageId: "", message: { ...VOICE.message, wamid: "bad value" } },
-    { ...VOICE, providerMessageId: "invalid\n", message: { ...VOICE.message, wamid: "wamid.with-trailing-newline\n" } },
-    { ...VOICE, message: { ...VOICE.message, audio: { voice: false } } },
-    { ...VOICE, message: { ...VOICE.message, audio: { voice: "true" } } }
-  ]) scheduleRgVoiceWebPush(candidate, schedule);
+    { ...VOICE, providerMessageId: "invalid\n", message: { ...VOICE.message, wamid: "wamid.with-trailing-newline\n" } }
+  ]) scheduleRgInboxWebPush(candidate, schedule);
   assert.equal(schedule.mock.calls.length, 0);
+});
+
+test("wakes the inbox for text, attachments and other private messages using only the canonical identity", async context => {
+  const { privateKey, authSecret } = configure(context);
+  const now = 1_765_432_100;
+  context.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
+  const fetchMock = context.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
+  const candidates = [
+    { messageType: "text", message: { wamid: "wamid.text", text: { body: "Synthetic customer body" } } },
+    { messageType: "document", message: { document: { link: "https://example.test/private-document" } } },
+    { messageType: "image", message: { image: { caption: "Synthetic customer caption" } } },
+    { messageType: "audio", message: { audio: { voice: false } } },
+    { messageType: "audio", message: { audio: { voice: "true" } } },
+    { messageType: "interactive", message: { interactive: { button_reply: { title: "Synthetic reply" } } } }
+  ];
+  for (const [index, candidate] of candidates.entries()) {
+    const providerMessageId = "msg_" + index;
+    await schedulePush({ ...VOICE, ...candidate, providerMessageId })();
+    const init = fetchMock.mock.calls[index].arguments[1];
+    assert.equal(new Headers(init?.headers).get("ttl"), "86400");
+    const ciphertext = init?.body;
+    assert.ok(ciphertext instanceof Uint8Array);
+    const decrypted = decrypt(Buffer.from(ciphertext), { privateKey, authSecret, version: "aes128gcm" }).toString();
+    const body = JSON.stringify({
+      v: 1, kind: "rg.inbox.received", to: RG_WHATSAPP_RECIPIENT,
+      wamid: candidate.message.wamid ?? "ycloud:" + providerMessageId
+    });
+    const signature = createHmac("sha256", SECRET).update(String(now)).update(".").update(body).digest("hex");
+    assert.equal(decrypted, JSON.stringify({ body, signature: "t=" + now + ",s=" + signature }));
+  }
+  assert.equal(fetchMock.mock.calls.length, candidates.length);
 });
 
 test("uses the encrypted canonical YCloud identity when WhatsApp did not supply a usable wamid", async context => {
   const { privateKey, authSecret } = configure(context);
   const fetchMock = context.mock.method(globalThis, "fetch", async () => new Response(null, { status: 201 }));
   const providerOnly = { ...VOICE, message: { audio: { voice: true } } };
-  await scheduleVoice(providerOnly)();
-  await scheduleVoice({ ...providerOnly, message: { ...providerOnly.message, wamid: "unusable id" } })();
+  await schedulePush(providerOnly)();
+  await schedulePush({ ...providerOnly, message: { ...providerOnly.message, wamid: "unusable id" } })();
   const body = JSON.stringify({
     v: 1, kind: "rg.voice.received", to: RG_WHATSAPP_RECIPIENT, wamid: "ycloud:" + VOICE.providerMessageId
   });
@@ -128,7 +157,7 @@ test("uses the encrypted canonical YCloud identity when WhatsApp did not supply 
     assert.equal(push.body, body);
   }
   const schedule = context.mock.fn();
-  scheduleRgVoiceWebPush({ ...providerOnly, providerMessageId: "invalid\u0000" }, schedule);
+  scheduleRgInboxWebPush({ ...providerOnly, providerMessageId: "invalid\u0000" }, schedule);
   assert.equal(schedule.mock.calls.length, 0);
   assert.equal(fetchMock.mock.calls.length, 2);
 });
@@ -148,13 +177,13 @@ test("only accepts the configured Chrome push service and matching VAPID keys", 
     process.env.RG_VOICE_WEBPUSH_CONFIG = JSON.stringify({
       ...config, subscription: { ...config.subscription, endpoint }
     });
-    scheduleRgVoiceWebPush(VOICE, schedule);
+    scheduleRgInboxWebPush(VOICE, schedule);
   }
   process.env.RG_VOICE_WEBPUSH_CONFIG = JSON.stringify({ ...config, privateKey: generateVAPIDKeys().privateKey });
-  scheduleRgVoiceWebPush(VOICE, schedule);
+  scheduleRgInboxWebPush(VOICE, schedule);
   assert.equal(log.mock.calls.length, 7);
   delete process.env.RG_VOICE_WEBPUSH_CONFIG;
-  scheduleRgVoiceWebPush(VOICE, schedule);
+  scheduleRgInboxWebPush(VOICE, schedule);
   assert.equal(schedule.mock.calls.length, 0);
   assert.equal(log.mock.calls.length, 7);
 });
@@ -171,7 +200,7 @@ test("generates a fresh signature for a retry and keeps the same voice identity"
     if (attempts === 1) throw new TypeError("synthetic network failure");
     return new Response(null, { status: attempts === 2 ? 429 : 201 });
   });
-  await scheduleVoice()();
+  await schedulePush()();
   assert.equal(fetchMock.mock.calls.length, 3);
   for (const [index, call] of fetchMock.mock.calls.entries()) {
     const body = call.arguments[1]?.body;
@@ -189,7 +218,7 @@ test("does not retry expired subscriptions, other client errors or redirects", a
   const log = context.mock.method(console, "warn", () => {});
   for (const status of [302, 403, 404, 410]) {
     const fetchMock = context.mock.method(globalThis, "fetch", async () => new Response(null, { status }));
-    await scheduleVoice()();
+    await schedulePush()();
     assert.equal(fetchMock.mock.calls.length, 1);
     fetchMock.mock.restore();
   }
@@ -205,9 +234,9 @@ test("contains exhausted delivery errors and scheduling failures without logging
   configure(context);
   const log = context.mock.method(console, "warn", () => {});
   const fetchMock = context.mock.method(globalThis, "fetch", async () => new Response("private details", { status: 503 }));
-  await scheduleVoice()();
+  await schedulePush()();
   assert.equal(fetchMock.mock.calls.length, 3);
-  assert.doesNotThrow(() => scheduleRgVoiceWebPush(VOICE, () => { throw new Error("private details"); }));
+  assert.doesNotThrow(() => scheduleRgInboxWebPush(VOICE, () => { throw new Error("private details"); }));
   assert.deepEqual(log.mock.calls.map(call => call.arguments[0]), [
     "Rosa Giro Web Push could not be delivered after retries.",
     "Rosa Giro Web Push could not be scheduled."
