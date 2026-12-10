@@ -81,6 +81,59 @@
   gap: 8px;
 }
 
+.mobilePurchaseBar {
+  display: contents;
+}
+
+.mobilePackagePrice {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  html:has(.mobilePurchaseBar) {
+    scroll-padding-bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+
+  html:has(.mobilePurchaseBar) :global(.site-footer) {
+    padding-bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+
+  .mobilePurchaseBar {
+    position: fixed;
+    inset: auto 12px calc(74px + env(safe-area-inset-bottom));
+    z-index: 84;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid rgba(var(--promo-deep-rgb), 0.18);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 14px 34px rgba(var(--ink-rgb), 0.14);
+  }
+
+  .mobilePackagePrice {
+    display: grid;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global(.purchase-panel) .mobilePackagePrice strong {
+    font-size: 1.05rem;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .mobilePurchaseBar :global(.button) {
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 9px;
+    font-size: 0.82rem;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}
+
 .editorialDescription {
   display: grid;
   gap: 7px;

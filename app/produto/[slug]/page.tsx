@@ -218,21 +218,26 @@ export default async function ProductPage({ params }: PageProps) {
                 <span className="button primary wide disabled" aria-disabled="true">
                   Estoque sob consulta
                 </span>
-              ) : packageOrderable && packagePieces ? (
-                <AddToCartButton
-                  analyticsItem={{
-                    name: product.name,
-                    brand: product.brand.name,
-                    category: product.category.label,
-                    priceCents: displayPrice
-                  }}
-                  slug={product.slug}
-                  quantity={packagePieces}
-                  quantityLimit={quantity}
-                  label={`Adicionar 1 embalagem (${packagePieces} un.)`}
-                  disabled={!available}
-                  wide
-                />
+              ) : packageOrderable && packagePieces && packagePriceCents ? (
+                <div className={buyingStyles.mobilePurchaseBar}>
+                  <div className={buyingStyles.mobilePackagePrice}>
+                    <strong>{money(packagePriceCents)}</strong>
+                    <small>por embalagem</small>
+                  </div>
+                  <AddToCartButton
+                    analyticsItem={{
+                      name: product.name,
+                      brand: product.brand.name,
+                      category: product.category.label,
+                      priceCents: displayPrice
+                    }}
+                    slug={product.slug}
+                    quantity={packagePieces}
+                    quantityLimit={quantity}
+                    label={`Adicionar 1 embalagem (${packagePieces} un.)`}
+                    wide
+                  />
+                </div>
               ) : (
                 <span className="button primary wide disabled" aria-disabled="true">
                   {packagePieces && packagePriceCents ? "Sem embalagem completa" : "Embalagem sob consulta"}

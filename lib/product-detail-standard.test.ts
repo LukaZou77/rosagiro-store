@@ -53,6 +53,6 @@ test("detail page uses the notice without removing the stock consultation gate",
   assert.match(page, /<strong>\{purchaseNotice\.title\}<\/strong>/);
   assert.match(page, /<span>\{purchaseNotice\.description\}<\/span>/);
   assert.match(page, /packagePieces && packagePriceCents\s*\? "Venda por embalagem fechada/);
-  assert.match(page, /!consultationOnly && packagePieces && quantity >= packagePieces/);
+  assert.match(page, /!consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces/);
   assert.match(page, /consultationOnly \? \(\s*<span[^>]+aria-disabled="true">\s*Estoque sob consulta/);
 });

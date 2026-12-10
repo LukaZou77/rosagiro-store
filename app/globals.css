@@ -3891,6 +3891,29 @@ textarea {
   line-height: 1.25;
 }
 
+.cart-checkout-issue {
+  display: grid;
+  grid-column: 1 / -1;
+  align-content: center;
+  gap: 3px;
+  min-height: 44px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+
+.cart-checkout-issue strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.86rem;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .badge-row {
   display: flex;
   flex-wrap: wrap;
@@ -4205,6 +4228,59 @@ dd {
 .cart-row small {
   display: block;
   color: var(--muted);
+}
+
+.cart-row[id],
+.cart-issues {
+  scroll-margin-block: 92px 136px;
+}
+
+.cart-row[id]:focus,
+.cart-issues:focus {
+  outline: 2px solid var(--promo-deep);
+  outline-offset: 3px;
+}
+
+.cart-row .cart-line-adjust {
+  grid-column: 2;
+  min-height: 44px;
+  padding: 7px 10px;
+  white-space: normal;
+}
+
+.cart-issues {
+  margin-block: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.cart-issues h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.cart-issues ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cart-issues a {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.cart-issues a strong {
+  color: var(--promo-deep);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .qty-control {
@@ -8312,6 +8388,7 @@ a.readiness-signal:focus-visible {
   }
 
   .qty-control,
+  .cart-row .cart-line-adjust,
   .remove-button {
     grid-column: auto;
   }
@@ -8410,6 +8487,10 @@ a.readiness-signal:focus-visible {
 @media (max-width: 959px) {
   body:has(.mobile-checkout-bar) main {
     padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+
+  body:has(.cart-checkout-issue) main {
+    padding-bottom: calc(154px + env(safe-area-inset-bottom));
   }
 
   body:has(.mobile-checkout-bar) .mobile-tabs {

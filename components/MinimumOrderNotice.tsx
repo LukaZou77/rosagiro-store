@@ -4,15 +4,18 @@ import { siteConfig } from "@/lib/site-config";
 
 export function MinimumOrderNotice({
   subtotalCents,
-  compact = false
+  compact = false,
+  requiresReview = false
 }: {
   subtotalCents: number;
   compact?: boolean;
+  requiresReview?: boolean;
 }) {
   const minimum = siteConfig.wholesale.minimumOrderCents;
   const remaining = Math.max(0, minimum - subtotalCents);
   const progress = minimum > 0 ? Math.min(100, Math.round((subtotalCents / minimum) * 100)) : 100;
   const reached = remaining === 0;
+  const remainingDescription = requiresReview ? "atingir o pedido mínimo" : "liberar o checkout de atacado";
 
   return (
     <section className={compact ? "minimum-order compact" : "minimum-order"} aria-label="Pedido mínimo">
@@ -21,8 +24,10 @@ export function MinimumOrderNotice({
         <strong>{money(minimum)}</strong>
         <p>
           {reached
-            ? "Pedido mínimo para atacado atingido."
-            : `Faltam ${money(remaining)} para liberar o checkout de atacado. Adicione mais itens ou fale com o atendimento.`}
+            ? requiresReview
+              ? "Você atingiu o valor mínimo. Revise o pedido para continuar."
+              : "Pedido mínimo para atacado atingido."
+            : `Faltam ${money(remaining)} para ${remainingDescription}. Adicione mais itens ou fale com o atendimento.`}
         </p>
       </div>
       <div className="minimum-order-meter" aria-hidden="true">

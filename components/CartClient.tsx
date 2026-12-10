@@ -87,6 +87,27 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
   );
   const whatsappHref = useMemo(() => buildCartWhatsAppHref(whatsappItems, subtotal, whatsappPhone), [whatsappItems, subtotal, whatsappPhone]);
   const hasValidLines = whatsappItems.length > 0;
+  const reviewedLines = lines.map((line) => {
+    if (line.available && line.packageValid) return { line, issue: null };
+    const nextQuantity = line.active && line.packagePriceCents
+      ? roundUpToWholesalePackage(line.requestedQuantity, line.packagePieces, line.quantityLimit)
+      : 0;
+    const adjustedQuantity = nextQuantity > 0 && nextQuantity !== line.requestedQuantity ? nextQuantity : 0;
+    return {
+      line,
+      issue: {
+        slug: line.slug,
+        name: line.name,
+        adjustedQuantity,
+        details: adjustedQuantity
+          ? `Ajuste de ${line.requestedQuantity} para ${adjustedQuantity} un.`
+          : "Remova o item para continuar."
+      }
+    };
+  });
+  const lineIssues = reviewedLines.flatMap(({ issue }) => issue ? [issue] : []);
+  const firstIssue = lineIssues[0];
+  const requiresReview = Boolean(firstIssue || summary?.orderLimitNotice);
   const checkoutDisabled = loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
   const checkoutLabel = loading
     ? "Conferindo pedido..."
@@ -113,7 +134,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
       <div className="cart-panel">
         <p className="eyebrow">Pedido de atacado</p>
         <h1>Monte seu pedido</h1>
-        <MinimumOrderNotice subtotalCents={subtotal} />
+        <MinimumOrderNotice subtotalCents={subtotal} requiresReview={requiresReview} />
         {!cart.length ? (
           <div className="empty-state">
             <strong>Seu pedido está vazio</strong>
@@ -153,17 +174,19 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             </div>
           </div>
         ) : lines.length ? (
-          lines.map((line) => {
+          reviewedLines.map(({ line, issue }) => {
             const packagePieces = line.packagePieces ?? 0;
-            const adjustedQuantity = line.active && line.packagePriceCents
-              ? roundUpToWholesalePackage(line.requestedQuantity, packagePieces, line.quantityLimit)
-              : 0;
+            const adjustedQuantity = issue?.adjustedQuantity ?? 0;
             const nextQuantity = addWholesalePackageQuantity(line.requestedQuantity, packagePieces, line.quantityLimit);
-            const canAdjust = (!line.available || !line.packageValid) &&
-              adjustedQuantity > 0 && adjustedQuantity !== line.requestedQuantity;
 
             return (
-              <article className={line.available ? "cart-row" : "cart-row muted"} key={cartLineKey({ slug: line.slug })}>
+              <article
+                className={line.available ? "cart-row" : "cart-row muted"}
+                key={cartLineKey({ slug: line.slug })}
+                id={issue ? `cart-item-${line.slug}` : undefined}
+                tabIndex={issue ? -1 : undefined}
+                aria-labelledby={issue ? `cart-item-title-${line.slug}` : undefined}
+              >
                 {line.image ? (
                   <OptimizedProductImage src={line.image} alt={line.name} width={80} height={96} sizes="80px" />
                 ) : (
@@ -171,7 +194,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                 )}
                 <div>
                   <span>{line.brandName}</span>
-                  <strong>{line.name}</strong>
+                  <strong id={issue ? `cart-item-title-${line.slug}` : undefined}>{line.name}</strong>
                   {line.packagePriceCents && packagePieces ? (
                     <small>{money(line.packagePriceCents)} por embalagem · aprox. {money(line.priceCents)} por unidade</small>
                   ) : null}
@@ -185,13 +208,13 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                   {line.packagePieces ? <small>Cores e variações conforme a composição original da embalagem.</small> : null}
                   {line.warning ? <em>{line.warning}</em> : null}
                 </div>
-                {canAdjust ? (
+                {adjustedQuantity ? (
                   <button
                     type="button"
-                    className="button secondary"
+                    className="button secondary cart-line-adjust"
                     onClick={() => updateQuantity(line.slug, adjustedQuantity)}
                   >
-                    {adjustedQuantity < line.requestedQuantity ? "Ajustar ao estoque disponível" : "Ajustar para embalagem fechada"}
+                    {`Ajustar para ${adjustedQuantity} un.`}
                   </button>
                 ) : line.available && line.packageValid ? (
                   <div className="qty-control">
@@ -244,7 +267,22 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           <p>Você paga os produtos no site. O atendimento informa o frete e o prazo pelo WhatsApp; o frete é pago separadamente, após sua aprovação.</p>
           {summary?.orderLimitNotice ? <p role="status">{summary.orderLimitNotice}</p> : null}
         </div>
-        {hasValidLines ? (
+        {firstIssue ? (
+          <section className="cart-issues" id="cart-issues" tabIndex={-1} aria-labelledby="cart-issues-title">
+            <h3 id="cart-issues-title">Revise os itens para continuar</h3>
+            <ul>
+              {lineIssues.map((issue) => (
+                <li key={issue.slug}>
+                  <a href={`#cart-item-${encodeURIComponent(issue.slug)}`}>
+                    <strong>{issue.name}</strong>
+                    <span>{issue.details}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {lines.length > 0 ? (
           <CustomerCheckoutButton className="button primary wide" disabled={checkoutDisabled}>
             {checkoutLabel}
           </CustomerCheckoutButton>
@@ -273,6 +311,12 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
       </aside>
       {cart.length > 0 ? (
         <div className="mobile-checkout-bar cart-checkout-bar" role="region" aria-label="Continuar pedido de atacado">
+          {firstIssue ? (
+            <a className="cart-checkout-issue" href={lineIssues.length > 1 ? "#cart-issues" : `#cart-item-${encodeURIComponent(firstIssue.slug)}`}>
+              <strong>{lineIssues.length > 1 ? `Revisar ${lineIssues.length} itens` : firstIssue.name}</strong>
+              <small>{lineIssues.length > 1 ? "Ver itens e quantidades" : firstIssue.details}</small>
+            </a>
+          ) : null}
           <div>
             <span>Total sem frete</span>
             <strong>{summary ? money(total) : "—"}</strong>
