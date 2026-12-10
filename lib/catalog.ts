@@ -12,7 +12,7 @@ import { customerDisplayText, productDisplayName } from "@/lib/display-text";
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
 import { type CatalogPriceRange } from "@/lib/catalog-price-range";
 import { catalogPriceOrderedIds, isCatalogPriceSort } from "@/lib/catalog-price-order";
-import { compareCatalogCodeMatches, findCatalogCodeMatches, type CatalogCodeMatches } from "@/lib/catalog-code-search";
+import { catalogCodeTerms, compareCatalogCodeMatches, findCatalogCodeMatches, type CatalogCodeMatches } from "@/lib/catalog-code-search";
 import { productPromotionPricing } from "@/lib/product-wholesale";
 
 export type CatalogProduct = {
@@ -133,7 +133,10 @@ function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCo
   const query = options.query?.trim().replace(/[\\%_]/g, "\\$&");
   const searchWhere: Prisma.ProductWhereInput[] = [];
   if (codeMatches?.size) searchWhere.push({ id: { in: [...codeMatches.keys()] } });
-  if (query && ![...(codeMatches?.values() || [])].some((match) => match.storedCode)) {
+  // A word like "batom" may be both a SKU and a product name. Keep both results.
+  const hasStoredModelCode = Boolean(query && codeMatches?.size && catalogCodeTerms(query)?.titlePattern &&
+    [...codeMatches.values()].some((match) => match.storedCode));
+  if (query && !hasStoredModelCode) {
     searchWhere.push(
       { name: { contains: query, mode: "insensitive" } },
       { subcategory: { contains: query, mode: "insensitive" } },
