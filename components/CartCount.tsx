@@ -99,8 +99,8 @@ export function CartCount() {
   const cart = useCart();
   const count = cart.length;
   return (
-    <Link className="cart-link" href="/carrinho" aria-label="Abrir pedido">
-      <span className="cart-icon">Pedido</span>
+    <Link className="cart-link" href="/carrinho" aria-label="Abrir carrinho">
+      <span className="cart-icon">Carrinho</span>
       <span className="cart-count">{count}</span>
     </Link>
   );

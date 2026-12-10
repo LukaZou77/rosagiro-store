@@ -1,0 +1,162 @@
+import "server-only";
+
+import { createHmac } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { Prisma } from "@/src/generated/prisma/client";
+import {
+  expectedRecoveryProof,
+  newRecoveryToken,
+  readOrderRecoveryProof,
+  recoveryPhoneDigits,
+  recoveryTokenHash,
+  recoveryWhatsAppHref,
+  RECOVERY_PAGE_SIZE,
+  RECOVERY_SECONDS,
+  type RecoveryState
+} from "@/lib/order-recovery-core";
+import type { YCloudInboundMessageData } from "@/lib/ycloud-webhook";
+
+const startLimit = 16;
+
+export function orderRecoverySecret() {
+  const secret = process.env.SESSION_SECRET?.trim();
+  return process.env.YCLOUD_WEBHOOK_SECRET?.trim() && secret ? secret : null;
+}
+
+export async function allowRecoveryStart(clientIp: string, secret: string) {
+  const keyHash = createHmac("sha256", secret).update("order-recovery-start:v1\n").update(clientIp).digest("hex");
+  const rows = await prisma.$queryRaw<{ attempts: number }[]>`
+    INSERT INTO "AdminLoginRateLimitBucket" AS bucket
+      ("scope", "keyHash", "attempts", "revision", "expiresAt")
+    VALUES
+      ('order-recovery-start', ${keyHash}, 1, 1, clock_timestamp() + make_interval(secs => ${RECOVERY_SECONDS}::double precision))
+    ON CONFLICT ("scope", "keyHash") DO UPDATE SET
+      "attempts" = CASE WHEN bucket."expiresAt" <= clock_timestamp() THEN 1
+        ELSE LEAST(bucket."attempts", ${startLimit}) + 1 END,
+      "revision" = bucket."revision" + 1,
+      "expiresAt" = CASE WHEN bucket."expiresAt" <= clock_timestamp()
+        THEN EXCLUDED."expiresAt" ELSE bucket."expiresAt" END
+    RETURNING "attempts"
+  `;
+  return (rows[0]?.attempts ?? Infinity) <= startLimit;
+}
+
+export async function startOrderRecovery(whatsappDigits: string, secret: string, previousToken?: string) {
+  const token = newRecoveryToken();
+  const tokenHash = recoveryTokenHash(token);
+  if (!tokenHash) throw new Error("Unable to create a recovery token.");
+  const expiresAt = new Date(Date.now() + RECOVERY_SECONDS * 1000);
+
+  const previous = recoveryTokenHash(previousToken);
+  await prisma.$transaction(async (transaction) => {
+    if (previous) await transaction.orderRecoveryChallenge.deleteMany({ where: { tokenHash: previous } });
+    await transaction.orderRecoveryChallenge.create({
+      data: { tokenHash, codeHash: expectedRecoveryProof(token, secret), whatsappDigits, expiresAt }
+    });
+  });
+
+  const state: RecoveryState = {
+    state: "pending",
+    expiresAt: expiresAt.toISOString(),
+    whatsappHref: recoveryWhatsAppHref(token, secret)
+  };
+  return { token, state };
+}
+
+async function loadChallenge(token?: string) {
+  const tokenHash = recoveryTokenHash(token);
+  if (!tokenHash) return null;
+  return prisma.orderRecoveryChallenge.findFirst({
+    where: { tokenHash, expiresAt: { gt: new Date() } },
+    select: { whatsappDigits: true, expiresAt: true, verifiedAt: true }
+  });
+}
+
+type OrderReference = { orderNumber: string; createdAt: Date };
+
+function orderPhonePredicate(whatsappDigits: string) {
+  const [countryNumber, nationalNumber] = recoveryPhoneDigits(whatsappDigits);
+  // Match the number captured on the order, including older checkout formatting.
+  return Prisma.sql`regexp_replace("customerPhone", '[^0-9]', '', 'g') IN (${countryNumber}, ${nationalNumber})`;
+}
+
+export async function consultOrderRecovery(token: string | undefined, secret: string, cursor?: string): Promise<RecoveryState> {
+  const challenge = await loadChallenge(token);
+  if (!challenge || !token) return { state: "idle" };
+  if (!challenge.verifiedAt) {
+    return {
+      state: "pending",
+      expiresAt: challenge.expiresAt.toISOString(),
+      whatsappHref: recoveryWhatsAppHref(token, secret)
+    };
+  }
+
+  const phone = orderPhonePredicate(challenge.whatsappDigits);
+  const anchor = cursor
+    ? (await prisma.$queryRaw<OrderReference[]>`
+        SELECT "orderNumber", "createdAt" FROM "Order"
+        WHERE "orderNumber" = ${cursor} AND ${phone}
+      `)[0]
+    : null;
+  const before = anchor
+    ? Prisma.sql`AND ("createdAt", "orderNumber") < (${anchor.createdAt}, ${anchor.orderNumber})`
+    : Prisma.empty;
+  const orders = await prisma.$queryRaw<OrderReference[]>`
+    SELECT "orderNumber", "createdAt" FROM "Order"
+    WHERE ${phone} ${before}
+    ORDER BY "createdAt" DESC, "orderNumber" DESC
+    LIMIT ${RECOVERY_PAGE_SIZE + 1}
+  `;
+  const page = orders.slice(0, RECOVERY_PAGE_SIZE);
+  return {
+    state: "verified",
+    orders: page.map((order) => ({ orderNumber: order.orderNumber, createdAt: order.createdAt.toISOString() })),
+    nextCursor: orders.length > page.length ? page.at(-1)?.orderNumber ?? null : null
+  };
+}
+
+export async function canOpenRecoveredOrder(token: string | undefined, orderNumber: string) {
+  const challenge = await loadChallenge(token);
+  if (!challenge?.verifiedAt) return false;
+  const phone = orderPhonePredicate(challenge.whatsappDigits);
+  const verifiedOrder = (await prisma.$queryRaw<{ orderNumber: string }[]>`
+    SELECT "orderNumber" FROM "Order" WHERE "orderNumber" = ${orderNumber} AND ${phone}
+  `)[0];
+  return Boolean(verifiedOrder);
+}
+
+export async function verifyInboundOrderRecovery(message: YCloudInboundMessageData) {
+  const proof = readOrderRecoveryProof(message);
+  if (!proof) return false;
+  if (proof.whatsappDigits) {
+    const now = new Date();
+    await prisma.orderRecoveryChallenge.updateMany({
+      where: {
+        codeHash: proof.codeHash,
+        whatsappDigits: proof.whatsappDigits,
+        expiresAt: { gt: now },
+        verifiedAt: null
+      },
+      data: { verifiedAt: now }
+    });
+  }
+  // Verification replies belong to the recovery flow and do not create support inbox entries.
+  return true;
+}
+
+export function deleteExpiredOrderRecoveryChallenges() {
+  return prisma.$executeRaw`
+    WITH expired AS (
+      SELECT "tokenHash"
+      FROM "OrderRecoveryChallenge"
+      WHERE "expiresAt" <= clock_timestamp()
+      ORDER BY "expiresAt"
+      LIMIT 1000
+      FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM "OrderRecoveryChallenge" AS challenge
+    USING expired
+    WHERE challenge."tokenHash" = expired."tokenHash"
+      AND challenge."expiresAt" <= clock_timestamp()
+  `;
+}

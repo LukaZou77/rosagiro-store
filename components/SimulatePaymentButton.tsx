@@ -11,7 +11,11 @@ export function SimulatePaymentButton({ orderNumber }: { orderNumber: string }) 
   async function pay() {
     setLoading(true);
     setError("");
-    const response = await fetch(`/api/orders/${orderNumber}/simulate-payment`, { method: "POST" });
+    const response = await fetch(`/api/orders/${orderNumber}/simulate-payment`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
     const result = (await response.json()) as { ok?: boolean; error?: string };
     setLoading(false);
 

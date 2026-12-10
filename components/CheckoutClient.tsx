@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
-import { useRouter } from "next/navigation";
 import { cartLineKey, readCart, useCart, writeCart } from "@/components/CartCount";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
+import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { useCustomerSession } from "@/components/CustomerSession";
 import { MinimumOrderNotice } from "@/components/MinimumOrderNotice";
 import { StoreTrustSignals } from "@/components/StoreTrustSignals";
@@ -24,17 +24,27 @@ import {
 import { cepDigits, formatCep, lookupCep } from "@/lib/cep";
 import { cleanCustomerName, normalizeBrazilWhatsapp } from "@/lib/customer-session";
 import { money } from "@/lib/money";
-import { paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
+import { checkoutPaymentStatusHeader, paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
 import { separateFreightNotice } from "@/lib/freight-policy";
-import { siteConfig } from "@/lib/site-config";
+import { orderTrackingPath, siteConfig } from "@/lib/site-config";
 import { buildCartWhatsAppHref, buildGeneralWhatsAppHref } from "@/lib/whatsapp";
 import { checkoutPriceChangedNotice } from "@/lib/wholesale-order";
 import { readAttribution, trackCommerceOnce } from "@/lib/commerce-analytics";
 
 const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
 const manualCepMessage = "Preencha manualmente se o CEP não trouxer todos os dados.";
+const completeCepMessage = "Digite os 8 números do CEP para buscar o endereço.";
+const addressSearchPrompt = "Digite rua, bairro ou cidade para buscar sugestões.";
+const addressLookupPendingMessage = "Aguarde a consulta do endereço para continuar.";
 const checkoutStepOrder = ["contact", "address", "payment"] as const;
 const summaryUnavailableMessage = "Não foi possível carregar o resumo do pedido.";
+const paymentStatusMessages = new Map([
+  ["MERCADO_PAGO", "Aguardando pagamento pelo Mercado Pago."],
+  ["PENDING", "Aguardando pagamento."],
+  ["PAID", "Pagamento confirmado."],
+  ["CANCELED", "Pedido cancelado."],
+  ["TEST_CONFIRMED", "Pagamento de teste concluído."]
+]);
 const checkoutEditingFieldSelector = 'input:not([type="checkbox"]):not([type="radio"]), select, textarea';
 
 type CheckoutStep = (typeof checkoutStepOrder)[number];
@@ -56,14 +66,8 @@ type AddressState = {
 const emptyAddress: AddressState = { cep: "", state: "", street: "", number: "", complement: "", district: "", city: "" };
 const emptyContact = { name: "", phone: "", email: "", cpf: "" };
 
-type AutoFillField = "state" | "street" | "district" | "city";
-
-const emptyAutofillFields: Record<AutoFillField, boolean> = {
-  state: false,
-  street: false,
-  district: false,
-  city: false
-};
+type CepAutofillField = "state" | "street" | "district" | "city";
+type CepLookupRequest = { digits: string; editedFields: Set<CepAutofillField> };
 
 type AddressSuggestion = {
   placeId: string;
@@ -117,7 +121,6 @@ export function CheckoutClient({
   allowCreditCard?: boolean;
 }) {
   const whatsappPhone = useWhatsAppPhone();
-  const router = useRouter();
   const cart = useCart();
   const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
   const { customer, requireCustomerSession } = useCustomerSession();
@@ -128,17 +131,20 @@ export function CheckoutClient({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue>("PIX");
   const [freightSeparateAccepted, setFreightSeparateAccepted] = useState(false);
   const [address, setAddress] = useState(emptyAddress);
+  const [cepLookup, setCepLookup] = useState<CepLookupRequest | null>(null);
   const [cepStatus, setCepStatus] = useState<CepStatus>("idle");
   const [cepMessage, setCepMessage] = useState(manualCepMessage);
   const [addressSearch, setAddressSearch] = useState("");
   const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
   const [addressSearchStatus, setAddressSearchStatus] = useState<AddressSearchStatus>("idle");
-  const [addressSearchMessage, setAddressSearchMessage] = useState("Digite rua, bairro ou cidade para buscar sugestões.");
+  const [addressSearchMessage, setAddressSearchMessage] = useState(addressSearchPrompt);
+  const [loadingAddressDetails, setLoadingAddressDetails] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [mobileFieldFocused, setMobileFieldFocused] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [paymentPendingMessage, setPaymentPendingMessage] = useState("");
+  const [paymentState, setPaymentState] = useState<{ href: string; status: string } | null>(null);
   const [cartCleanupFailed, setCartCleanupFailed] = useState(false);
   const { recovery, persisted: recoveryPersisted, ready: recoveryReady } = useSyncExternalStore(
     subscribeCheckoutRecovery, getCheckoutRecovery, getServerCheckoutRecovery
@@ -152,16 +158,54 @@ export function CheckoutClient({
   const submittingRef = useRef(false);
   const composingRef = useRef(false);
   const compositionEnterRef = useRef(false);
-  const restoredCep = useRef("");
-  const skipNextAddressSearch = useRef(false);
-  const lastAutofilledCep = useRef("");
-  const autofilledFields = useRef<Record<AutoFillField, boolean>>({ ...emptyAutofillFields });
+  const currentCepDigits = useRef("");
+  const currentCepLookup = useRef<CepLookupRequest | null>(null);
+  const addressAutocompleteController = useRef<AbortController | null>(null);
+  const addressDetailsController = useRef<AbortController | null>(null);
+  const selectedAddressSearch = useRef("");
   const recoveryStatus = recovery?.status;
+  const confirmedOrder = recovery?.status === "confirmed" ? recovery.order : null;
+  const orderHref = confirmedOrder ? `/pedido/${encodeURIComponent(confirmedOrder.orderNumber)}` : "";
+  const paymentHref = orderHref ? `${orderHref}/pagamento` : "";
+  const paymentStatus = paymentState?.href === paymentHref ? paymentState.status : "";
+  const localPaymentHref = confirmedOrder?.redirectTo === `/pagamento-simulado/${confirmedOrder?.orderNumber}`
+    ? confirmedOrder.redirectTo : "";
   const canRetryCheckout = recovery?.status === "pending" && !recovery.conflict;
 
   useEffect(() => {
     if (recoveryStatus) recoveryHeadingRef.current?.focus();
   }, [recoveryStatus, canRetryCheckout]);
+
+  useEffect(() => {
+    if (!paymentHref) return;
+    let controller: AbortController;
+
+    function refreshPaymentStatus(event?: Event) {
+      if (event) setPaymentState(null);
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+
+      fetch(paymentHref, { method: "HEAD", cache: "no-store", redirect: "error", signal })
+        .then((response) => {
+          if (!signal.aborted) {
+            setPaymentState({ href: paymentHref, status: response.ok ? response.headers.get(checkoutPaymentStatusHeader) || "" : "" });
+          }
+        })
+        .catch(() => {
+          if (!signal.aborted) setPaymentState({ href: paymentHref, status: "" });
+        });
+    }
+
+    refreshPaymentStatus();
+    window.addEventListener("focus", refreshPaymentStatus);
+    window.addEventListener("pageshow", refreshPaymentStatus);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", refreshPaymentStatus);
+      window.removeEventListener("pageshow", refreshPaymentStatus);
+    };
+  }, [paymentHref]);
 
   useEffect(() => {
     if (!cart.length) {
@@ -245,14 +289,15 @@ export function CheckoutClient({
     contactNameLength >= 2 && contactNameLength <= 80 &&
     emailLooksValid(contactValue.email) &&
     Boolean(contactWhatsApp && contactDocument);
-  const addressFieldsComplete =
+  const addressLookupPending = cepStatus === "loading" || loadingAddressDetails;
+  const addressComplete =
+    !addressLookupPending &&
     cepDigits(address.cep).length === 8 &&
     Boolean(address.state) &&
     address.city.trim().length > 0 &&
     address.street.trim().length > 0 &&
     address.number.trim().length > 0 &&
     address.district.trim().length > 0;
-  const addressComplete = addressFieldsComplete;
   const paymentComplete = contactComplete && addressComplete && Boolean(paymentMethod) && freightSeparateAccepted;
   const stepComplete: Record<CheckoutStep, boolean> = {
     contact: contactComplete,
@@ -403,6 +448,7 @@ export function CheckoutClient({
     }
 
     if (step === "address") {
+      if (addressLookupPending) return failStep("address", addressLookupPendingMessage);
       if (cepDigits(address.cep).length !== 8) return failStep("address", siteConfig.checkout.validation.cep, "cep");
       if (!address.state) return failStep("address", siteConfig.checkout.validation.state, "state");
       if (!address.city.trim()) return failStep("address", siteConfig.checkout.validation.city, "city");
@@ -464,51 +510,64 @@ export function CheckoutClient({
     return classes.join(" ");
   }
 
-  const clearAutofilledAddress = useCallback(() => {
-    const fields = autofilledFields.current;
-    setAddress((current) => ({
-      ...current,
-      state: fields.state ? "" : current.state,
-      street: fields.street ? "" : current.street,
-      district: fields.district ? "" : current.district,
-      city: fields.city ? "" : current.city
-    }));
-    autofilledFields.current = { ...emptyAutofillFields };
-    lastAutofilledCep.current = "";
-  }, []);
+  function cancelAddressDetails() {
+    if (!addressDetailsController.current) return;
+    addressDetailsController.current.abort();
+    addressDetailsController.current = null;
+    addressSessionToken.current = makeAddressSessionToken();
+    setLoadingAddressDetails(false);
+    setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
+    setAddressSearchStatus("idle");
+    setAddressSearchMessage("Você pode preencher o endereço manualmente.");
+  }
+
+  function resetAddressSearch() {
+    cancelAddressDetails();
+    addressAutocompleteController.current?.abort();
+    selectedAddressSearch.current = "";
+    setAddressSearch("");
+    setAddressSuggestions([]);
+    setActiveSuggestionIndex(-1);
+    setAddressSearchStatus("idle");
+    setAddressSearchMessage(addressSearchPrompt);
+  }
+
+  function replaceCepLookup(digits: string, request: CepLookupRequest | null) {
+    currentCepDigits.current = digits;
+    currentCepLookup.current = request;
+    setCepLookup(request);
+  }
 
   function updateAddress(field: keyof AddressState, value: string) {
-    const nextAddress = { ...address, [field]: value };
-
     if (field === "cep") {
       const formattedCep = formatCep(value);
       const digits = cepDigits(formattedCep);
-      restoredCep.current = "";
+      const previousDigits = currentCepDigits.current;
+      if (digits === previousDigits) return;
 
-      if (!digits) {
-        setCepStatus("idle");
-        setCepMessage(manualCepMessage);
-      } else if (digits.length < 8) {
-        setCepStatus("idle");
-        setCepMessage("Digite os 8 números do CEP para buscar o endereço.");
-      } else {
-        setCepStatus("loading");
-        setCepMessage("Buscando CEP...");
-      }
-
-      setAddress((current) => ({ ...current, cep: formattedCep }));
+      // Extending a partial CEP keeps fields entered for the new address.
+      const replacingAddress = previousDigits.length === 8 || !digits.startsWith(previousDigits);
+      const request: CepLookupRequest | null = digits.length === 8 ? { digits, editedFields: new Set() } : null;
+      replaceCepLookup(digits, request);
+      resetAddressSearch();
+      setStepError(null);
+      setCepStatus(request ? "loading" : "idle");
+      setCepMessage(request ? "Buscando CEP..." : digits ? completeCepMessage : manualCepMessage);
+      setAddress((current) => ({ ...(replacingAddress ? emptyAddress : current), cep: formattedCep }));
       return;
     }
 
+    cancelAddressDetails();
     if (field === "state" || field === "street" || field === "district" || field === "city") {
-      autofilledFields.current[field] = false;
+      currentCepLookup.current?.editedFields.add(field);
     }
 
-    if ((field === "state" || field === "city") && addressSearch.trim().length >= 3) {
-      const readinessMessage = addressSearchReadiness(addressSearch, nextAddress);
+    if ((field === "state" || field === "city") && !selectedAddressSearch.current && addressSearch.trim().length >= 3) {
+      addressAutocompleteController.current?.abort();
+      setAddressSuggestions([]);
+      setActiveSuggestionIndex(-1);
+      const readinessMessage = addressSearchReadiness(addressSearch, { ...address, [field]: value });
       if (readinessMessage) {
-        setAddressSuggestions([]);
-        setActiveSuggestionIndex(-1);
         setAddressSearchStatus("disabled");
         setAddressSearchMessage(readinessMessage);
       }
@@ -519,15 +578,7 @@ export function CheckoutClient({
 
   useEffect(() => {
     const query = addressSearch.trim();
-
-    if (skipNextAddressSearch.current) {
-      skipNextAddressSearch.current = false;
-      return;
-    }
-
-    if (query.length < 3) {
-      return;
-    }
+    if (query.length < 3 || query === selectedAddressSearch.current) return;
 
     const readinessMessage = addressSearchReadiness(query, { state: address.state, city: address.city });
     if (readinessMessage) {
@@ -535,16 +586,15 @@ export function CheckoutClient({
     }
 
     const controller = new AbortController();
-    let active = true;
-    let timedOut = false;
+    addressAutocompleteController.current = controller;
     let timeoutId: number | undefined;
     const debounce = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
       setAddressSearchStatus("loading");
       setAddressSearchMessage("Buscando endereços...");
       timeoutId = window.setTimeout(() => {
-        timedOut = true;
+        if (controller.signal.aborted) return;
         controller.abort();
-        if (!active) return;
         setAddressSuggestions([]);
         setActiveSuggestionIndex(-1);
         setAddressSearchStatus("error");
@@ -564,7 +614,7 @@ export function CheckoutClient({
       })
         .then(async (response) => {
           const result = (await response.json()) as AddressAutocompleteResponse;
-          if (!active) return;
+          if (controller.signal.aborted) return;
           if (timeoutId) window.clearTimeout(timeoutId);
 
           if (result.status === "DISABLED") {
@@ -588,43 +638,56 @@ export function CheckoutClient({
           setAddressSearchStatus(result.suggestions.length ? "success" : "empty");
           setAddressSearchMessage(result.suggestions.length ? "Selecione uma sugestão para preencher o endereço." : "Nenhuma sugestão encontrada. Você pode preencher manualmente.");
         })
-        .catch((autocompleteError: unknown) => {
-          if (!active) return;
+        .catch(() => {
+          if (controller.signal.aborted) return;
           if (timeoutId) window.clearTimeout(timeoutId);
-          if (autocompleteError instanceof DOMException && autocompleteError.name === "AbortError" && !timedOut) return;
           setAddressSuggestions([]);
           setActiveSuggestionIndex(-1);
           setAddressSearchStatus("error");
-          setAddressSearchMessage(timedOut ? "Busca demorou demais. Use o CEP ou preencha manualmente." : "Não foi possível buscar sugestões agora. Preencha manualmente.");
+          setAddressSearchMessage("Não foi possível buscar sugestões agora. Preencha manualmente.");
         });
     }, 450);
 
     return () => {
-      active = false;
       window.clearTimeout(debounce);
       if (timeoutId) window.clearTimeout(timeoutId);
       controller.abort();
+      if (addressAutocompleteController.current === controller) addressAutocompleteController.current = null;
     };
   }, [address.city, address.state, addressSearch]);
 
   function handleAddressSearchChange(event: ChangeEvent<HTMLInputElement>) {
     const value = event.target.value;
+    cancelAddressDetails();
+    addressAutocompleteController.current?.abort();
+    selectedAddressSearch.current = "";
     setAddressSearch(value);
+    setAddressSuggestions([]);
+    setActiveSuggestionIndex(-1);
 
     const readinessMessage = addressSearchReadiness(value, address);
     if (readinessMessage) {
-      setAddressSuggestions([]);
-      setActiveSuggestionIndex(-1);
       setAddressSearchStatus(value.trim().length < 3 ? "idle" : "disabled");
       setAddressSearchMessage(readinessMessage);
     }
   }
 
   async function selectAddressSuggestion(suggestion: AddressSuggestion) {
-    skipNextAddressSearch.current = true;
+    addressAutocompleteController.current?.abort();
+    addressDetailsController.current?.abort();
+    const controller = new AbortController();
+    addressDetailsController.current = controller;
+    const timeoutId = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
+      cancelAddressDetails();
+      setAddressSearchStatus("error");
+      setAddressSearchMessage("Busca demorou demais. Use o CEP ou preencha manualmente.");
+    }, 8000);
+    selectedAddressSearch.current = suggestion.fullText.trim();
     setAddressSearch(suggestion.fullText);
     setAddressSuggestions([]);
     setActiveSuggestionIndex(-1);
+    setLoadingAddressDetails(true);
     setAddressSearchStatus("loading");
     setAddressSearchMessage("Carregando endereço selecionado...");
 
@@ -635,10 +698,11 @@ export function CheckoutClient({
         body: JSON.stringify({
           placeId: suggestion.placeId,
           sessionToken: addressSessionToken.current
-        })
+        }),
+        signal: controller.signal
       });
       const result = (await response.json()) as AddressDetailsResponse;
-      addressSessionToken.current = makeAddressSessionToken();
+      if (controller.signal.aborted) return;
 
       if (!response.ok || result.status !== "OK") {
         setAddressSearchStatus(result.status === "DISABLED" ? "disabled" : "error");
@@ -647,35 +711,46 @@ export function CheckoutClient({
       }
 
       const nextAddress = result.address || {};
-      const formattedCep = nextAddress.cep ? formatCep(nextAddress.cep) : "";
-      const nextAutofilledFields = {
-        state: Boolean(nextAddress.state),
-        street: Boolean(nextAddress.street),
-        district: Boolean(nextAddress.district),
-        city: Boolean(nextAddress.city)
-      };
-
-      setAddress((current) => ({
-        ...current,
-        cep: formattedCep || current.cep,
-        state: nextAddress.state || current.state,
-        street: nextAddress.street || current.street,
-        number: nextAddress.number || current.number,
-        district: nextAddress.district || current.district,
-        city: nextAddress.city || current.city
-      }));
-      autofilledFields.current = nextAutofilledFields;
-      if (formattedCep) lastAutofilledCep.current = cepDigits(formattedCep);
+      const digits = cepDigits(nextAddress.cep || "");
+      const formattedCep = digits.length === 8 ? formatCep(digits) : "";
+      const detailsFields = ["state", "city", "district", "street", "number"] as const;
+      setAddress((current) => {
+        const sameDestination =
+          cepDigits(current.cep) === digits &&
+          detailsFields.every((field) => {
+            const incoming = nextAddress[field]?.trim();
+            return !incoming || !current[field].trim() ||
+              incoming.localeCompare(current[field].trim(), "pt-BR", { sensitivity: "base" }) === 0;
+          });
+        const previous = sameDestination ? current : emptyAddress;
+        return {
+          cep: formattedCep,
+          state: nextAddress.state || previous.state,
+          street: nextAddress.street || previous.street,
+          number: nextAddress.number || previous.number,
+          district: nextAddress.district || previous.district,
+          city: nextAddress.city || previous.city,
+          complement: previous.complement
+        };
+      });
+      replaceCepLookup(cepDigits(formattedCep), null);
+      setStepError(null);
       setAddressSearchStatus("success");
-      setAddressSearchMessage("Endereço selecionado. Confira número e complemento antes de finalizar.");
-      if (formattedCep) {
-        setCepStatus("success");
-        setCepMessage("Endereço encontrado. Complete número e complemento se necessário.");
-      }
+      setAddressSearchMessage("Endereço selecionado. Confira os dados e preencha os campos que faltam.");
+      setCepStatus(formattedCep ? "success" : "idle");
+      setCepMessage(formattedCep ? "Endereço selecionado. Confira os dados antes de continuar." : completeCepMessage);
     } catch {
-      addressSessionToken.current = makeAddressSessionToken();
+      if (controller.signal.aborted) return;
       setAddressSearchStatus("error");
       setAddressSearchMessage("Não foi possível carregar o endereço selecionado. Preencha manualmente.");
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (addressDetailsController.current === controller) {
+        addressDetailsController.current = null;
+        addressSessionToken.current = makeAddressSessionToken();
+        setLoadingAddressDetails(false);
+        setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
+      }
     }
   }
 
@@ -702,62 +777,66 @@ export function CheckoutClient({
   }
 
   useEffect(() => {
-    const digits = cepDigits(address.cep);
-    if (digits.length !== 8 || digits === restoredCep.current) return;
+    return () => addressDetailsController.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!cepLookup || currentCepLookup.current !== cepLookup) return;
 
     const controller = new AbortController();
-    let active = true;
-    let timedOut = false;
-    const timeoutId = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 8000);
-
-    lookupCep(digits, controller.signal)
-      .then((result) => {
-        if (!active) return;
-        window.clearTimeout(timeoutId);
-        if (result.status === "not-found") {
-          if (lastAutofilledCep.current && lastAutofilledCep.current !== digits) clearAutofilledAddress();
-          setCepStatus("not-found");
-          setCepMessage("CEP não encontrado, preencha manualmente.");
-          return;
-        }
-
-        const nextAutofilledFields = {
-          state: Boolean(result.address.state),
-          street: Boolean(result.address.street),
-          district: Boolean(result.address.district),
-          city: Boolean(result.address.city)
-        };
-
-        setAddress((current) => ({
-          ...current,
-          state: result.address.state || current.state,
-          street: result.address.street || current.street,
-          district: result.address.district || current.district,
-          city: result.address.city || current.city
-        }));
-        autofilledFields.current = nextAutofilledFields;
-        lastAutofilledCep.current = digits;
-        setCepStatus("success");
-        setCepMessage("Endereço encontrado. Complete número e complemento se necessário.");
-      })
-      .catch((lookupError: unknown) => {
-        if (!active) return;
-        window.clearTimeout(timeoutId);
-        if (lookupError instanceof DOMException && lookupError.name === "AbortError" && !timedOut) return;
-        if (lastAutofilledCep.current && lastAutofilledCep.current !== digits) clearAutofilledAddress();
+    const isCurrent = () => !controller.signal.aborted && currentCepLookup.current === cepLookup;
+    let timeoutId: number | undefined;
+    const debounce = window.setTimeout(() => {
+      if (!isCurrent()) return;
+      timeoutId = window.setTimeout(() => {
+        if (!isCurrent()) return;
+        controller.abort();
         setCepStatus("error");
-        setCepMessage("Não foi possível consultar agora. Preencha manualmente.");
-      });
+        setCepMessage("A consulta do CEP demorou demais. Preencha o endereço manualmente.");
+        setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
+      }, 8000);
+
+      lookupCep(cepLookup.digits, controller.signal)
+        .then((result) => {
+          if (!isCurrent()) return;
+          setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
+          if (result.status === "not-found") {
+            setCepStatus("not-found");
+            setCepMessage("CEP não encontrado. Confira o código ou preencha o endereço manualmente.");
+            return;
+          }
+
+          const { address: foundAddress } = result;
+          const { editedFields } = cepLookup;
+          setAddress((current) => ({
+            ...current,
+            state: editedFields.has("state") ? current.state : foundAddress.state || current.state,
+            street: editedFields.has("street") ? current.street : foundAddress.street || current.street,
+            district: editedFields.has("district") ? current.district : foundAddress.district || current.district,
+            city: editedFields.has("city") ? current.city : foundAddress.city || current.city
+          }));
+          setCepStatus("success");
+          setCepMessage(
+            foundAddress.street && foundAddress.district && foundAddress.city && foundAddress.state
+              ? "Endereço encontrado. Confira os dados e informe o número."
+              : "CEP encontrado. Preencha os dados do endereço que faltam."
+          );
+        })
+        .catch(() => {
+          if (!isCurrent()) return;
+          setCepStatus("error");
+          setCepMessage("Não foi possível consultar o CEP agora. Preencha o endereço manualmente.");
+          setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
+        })
+        .finally(() => window.clearTimeout(timeoutId));
+    }, 300);
 
     return () => {
-      active = false;
+      window.clearTimeout(debounce);
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [address.cep, clearAutofilledAddress]);
+  }, [cepLookup]);
 
   async function submitAttempt(attempt: CheckoutAttempt) {
     if (submittingRef.current) return;
@@ -775,7 +854,8 @@ export function CheckoutClient({
         return;
       }
       if (result.status === "rejected") {
-        restoredCep.current = cepDigits(attempt.address.cep);
+        replaceCepLookup(cepDigits(attempt.address.cep), null);
+        resetAddressSearch();
         setContact(attempt.customer);
         setContactTouched({ name: true, phone: true });
         setAddress({ ...attempt.address, complement: attempt.address.complement || "" });
@@ -801,8 +881,11 @@ export function CheckoutClient({
       setPaymentPendingMessage(result.message || "");
       setContact(emptyContact);
       setContactTouched({ name: false, phone: false });
+      replaceCepLookup("", null);
+      resetAddressSearch();
       setAddress(emptyAddress);
-      setAddressSearch("");
+      setCepStatus("idle");
+      setCepMessage(manualCepMessage);
       setFreightSeparateAccepted(false);
       setPaymentMethod("PIX");
       setActiveStep("contact");
@@ -815,14 +898,6 @@ export function CheckoutClient({
         setCartCleanupFailed(true);
       }
 
-      // The confirmation still offers the order link if browser navigation cannot start.
-      if (result.order.paymentPending) return;
-      try {
-        if (result.order.externalRedirect) window.location.assign(result.order.redirectTo);
-        else router.push(result.order.redirectTo);
-      } catch {
-        // The order was already confirmed above.
-      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -874,15 +949,7 @@ export function CheckoutClient({
         phone: String(formData.get("phone") || ""),
         cpf: String(formData.get("cpf") || "")
       },
-      address: {
-        cep: String(formData.get("cep") || ""),
-        state: String(formData.get("state") || ""),
-        street: String(formData.get("street") || ""),
-        number: String(formData.get("number") || ""),
-        complement: String(formData.get("complement") || ""),
-        district: String(formData.get("district") || ""),
-        city: String(formData.get("city") || "")
-      },
+      address,
       freightSeparateAccepted: true,
       paymentMethod,
       attribution: readAttribution()
@@ -895,36 +962,42 @@ export function CheckoutClient({
   }
 
   if (recovery) {
-    const order = recovery.status === "confirmed" ? recovery.order : null;
-    const orderHref = order ? `/pedido/${order.orderNumber}` : "";
+    const canContinueMercadoPago = paymentStatus === "MERCADO_PAGO";
+    const canContinueLocalPayment = paymentStatus === "PENDING" && Boolean(localPaymentHref);
+    const canContinuePayment = canContinueMercadoPago || canContinueLocalPayment;
+    const paymentMessage = (
+      paymentStatus === "PENDING" && paymentPendingMessage ? paymentPendingMessage : paymentStatusMessages.get(paymentStatus)
+    ) || paymentPendingMessage || "Consulte o status do pagamento nos detalhes do pedido.";
     return (
-      <section className="checkout-shell empty-checkout-shell">
+      <section className={`checkout-shell empty-checkout-shell${confirmedOrder ? " checkout-order-confirmed" : ""}`}>
         <div className="cart-panel empty-checkout-card" aria-busy={submitting}>
           <p className="eyebrow">Checkout RosaGiro</p>
-          {order ? (
+          {confirmedOrder ? (
             <>
-              <h1 ref={recoveryHeadingRef} tabIndex={-1}>Pedido {order.orderNumber} criado.</h1>
-              <p role="status">
-                {order.paymentPending
-                  ? paymentPendingMessage || "Seu pedido foi salvo. A abertura do pagamento está pendente. Acompanhe pelo link abaixo."
-                  : "Use o link abaixo para acompanhar seu pedido."}
-              </p>
+              <h1 ref={recoveryHeadingRef} tabIndex={-1}>Pedido criado.</h1>
+              <div className="confirmation-card">
+                <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
+              </div>
+              <p role="status">{paymentMessage}</p>
               {cartCleanupFailed ? <p role="alert">O carrinho ainda pode mostrar os itens deste pedido. Confira antes de fazer outra compra.</p> : null}
               <div className="empty-actions">
-                <Link className="button primary" href={orderHref}>
-                  Acompanhar pedido
-                </Link>
-                {!order.paymentPending && order.redirectTo !== orderHref ? (
-                  <a className="button secondary" href={order.redirectTo}>
-                    Continuar para pagamento
+                {canContinuePayment ? (
+                  <a className="button primary" href={canContinueMercadoPago ? paymentHref : localPaymentHref}>
+                    {canContinueMercadoPago ? "Continuar pagamento no Mercado Pago" : "Ver opções de pagamento"}
                   </a>
                 ) : null}
+                <Link className={`button ${canContinuePayment ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
+                  Ver detalhes do pedido
+                </Link>
                 {cart.length ? (
                   <button type="button" className="button secondary" onClick={() => saveCheckoutRecovery(null)}>
                     Iniciar outro pedido
                   </button>
                 ) : null}
               </div>
+              <p className="checkout-order-recovery-note">
+                Guarde o número do pedido. Em outro aparelho, abra <Link href={orderTrackingPath}>Acompanhar pedido</Link> e confirme pelo WhatsApp usado na compra.
+              </p>
             </>
           ) : (
             <>
@@ -1308,7 +1381,7 @@ export function CheckoutClient({
               <button className="button secondary" type="button" onClick={() => goToStep("contact")}>
                 {siteConfig.checkout.backCta}
               </button>
-              <button className="button primary" type="button" onClick={goToNextStep}>
+              <button className="button primary" type="button" onClick={goToNextStep} disabled={addressLookupPending}>
                 {siteConfig.checkout.nextCta}
               </button>
             </div>
@@ -1360,7 +1433,7 @@ export function CheckoutClient({
               <button
                 className="button primary wide"
                 type="submit"
-                disabled={!recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightSeparateAccepted}
+                disabled={!recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightSeparateAccepted || addressLookupPending}
               >
                 {submitting ? "Criando pedido..." : siteConfig.checkout.finalCta}
               </button>
@@ -1430,6 +1503,7 @@ export function CheckoutClient({
             !items.length ||
             !minimumReached ||
             !packageReady ||
+            (activeStep !== "contact" && addressLookupPending) ||
             (activeStep === "payment" && !freightSeparateAccepted)
           }
           onClick={handleMobileCheckoutAction}

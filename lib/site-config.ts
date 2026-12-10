@@ -248,6 +248,8 @@ export const siteConfig = {
   }
 };
 
+export const orderTrackingPath = "/acompanhar-pedido";
+
 export const storefrontLinks = [
   { href: "/categoria/all", label: "Categorias" },
   { href: "/marcas", label: "Marcas" },

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { SimulatePaymentButton } from "@/components/SimulatePaymentButton";
 import { StoreShell } from "@/components/StoreShell";
@@ -17,6 +18,7 @@ import {
   simulatedPaymentEnabled
 } from "@/lib/payments";
 import { noIndexMetadata } from "@/lib/seo";
+import { orderTrackingPath } from "@/lib/site-config";
 import { getPublicPixPaymentAccount, getStoreProfile, pixPaymentAccountFromPayload } from "@/lib/store-profile";
 import { buildOrderPaymentWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
 
@@ -37,15 +39,13 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
       <StoreShell categories={categories}>
         <section className="confirmation">
           <p className="eyebrow">Acesso ao pagamento</p>
-          <h1>Use um link seguro para continuar.</h1>
-          <p>Para proteger seus dados, este endereço sozinho não libera detalhes ou ações do pedido.</p>
-          <p>Peça ao atendimento um novo link seguro.</p>
-          <WhatsAppLink className="button whatsapp" href={supportHref}>
-            Solicitar link seguro
-          </WhatsAppLink>
-          <Link className="button primary" href="/">
-            Voltar ao início
-          </Link>
+          <h1>Recupere o acesso ao seu pedido.</h1>
+          <p>Tenha o número do pedido e confirme pelo WhatsApp usado na compra.</p>
+          <div className="empty-actions">
+            <Link className="button primary" href={orderTrackingPath}>Acompanhar pedido</Link>
+            <WhatsAppLink className="button whatsapp" href={supportHref}>Falar com atendimento</WhatsAppLink>
+            <Link className="button secondary" href="/">Voltar ao início</Link>
+          </div>
         </section>
       </StoreShell>
     );
@@ -87,8 +87,7 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
           <p>Aguarde a confirmação do estoque e dos dados de pagamento pelo atendimento no WhatsApp.</p>
         ) : null}
         <div className="confirmation-card">
-          <span>Pedido</span>
-          <strong>{order.orderNumber}</strong>
+          <CopyOrderNumber orderNumber={order.orderNumber} />
           <small>
             {showSimulation || testConfirmed ? "Pagamento de teste" : paymentMethodLabel(order.payment?.method)} / Total: {money(order.totalCents)}
           </small>

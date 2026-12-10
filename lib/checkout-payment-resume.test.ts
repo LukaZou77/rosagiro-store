@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createOrderAccessGrant, orderAccessCookieName } from "./order-access-core";
+import { checkoutPaymentStatusHeader, simulatedPaymentConfirmedStatus } from "./payments";
 
 const secret = "checkout-resume-test-session-secret";
 const orderNumber = "RG-RESUME-1001";
@@ -16,6 +17,7 @@ const moduleUrl = (path: string) => pathToFileURL(resolve(import.meta.dirname, "
 const context = { params: Promise.resolve({ orderNumber }) };
 let order: ReturnType<typeof fixture> | null;
 let reads: number;
+let hasDetailGrant: boolean;
 
 function fixture() {
   return {
@@ -31,6 +33,7 @@ function fixture() {
       status: "PENDING",
       method: "PIX",
       paidAt: null as Date | null,
+      providerStatus: null as string | null,
       providerPreferenceId: "TEST" as string | null,
       providerInitPoint: liveUrl as string | null,
       providerSandboxInitPoint: sandboxUrl as string | null
@@ -44,7 +47,7 @@ mock.module(moduleUrl("lib/db.ts"), { exports: {
 mock.module(moduleUrl("lib/auth.ts"), { exports: { getAdmin: async () => null } });
 mock.module("next/headers", { exports: {
   cookies: async () => ({
-    get: (name: string) => name === cookieName ? { value: createOrderAccessGrant(orderNumber, secret) } : undefined
+    get: (name: string) => hasDetailGrant && name === cookieName ? { value: createOrderAccessGrant(orderNumber, secret) } : undefined
   })
 } });
 mock.module(moduleUrl("lib/catalog.ts"), { exports: { getCategories: async () => [] } });
@@ -65,7 +68,7 @@ mock.module("next/link", { exports: {
   default: ({ href, children }: { href: string; children: ReactNode }) => createElement("a", { href }, children)
 } });
 
-const { GET } = await import("../app/pedido/[orderNumber]/pagamento/route");
+const { GET, HEAD } = await import("../app/pedido/[orderNumber]/pagamento/route");
 const { default: OrderPage } = await import("../app/pedido/[orderNumber]/page");
 
 beforeEach(() => {
@@ -73,13 +76,14 @@ beforeEach(() => {
   process.env.PAYMENT_MODE = "mercado_pago_live";
   order = fixture();
   reads = 0;
+  hasDetailGrant = true;
 });
 
-function request(grantFor?: string) {
+function request(grantFor?: string, method = "GET") {
   const headers = grantFor ? {
     cookie: `${orderAccessCookieName(grantFor, secret)}=${createOrderAccessGrant(grantFor, secret)}`
   } : undefined;
-  return new Request(`${trackingUrl}/pagamento`, { headers });
+  return new Request(`${trackingUrl}/pagamento`, { headers, method });
 }
 
 test("resuming a payment requires the matching order grant before reading payment data", async () => {
@@ -89,6 +93,38 @@ test("resuming a payment requires the matching order grant before reading paymen
     assert.equal(response.headers.get("location"), null);
   }
   assert.equal(reads, 0);
+});
+
+test("the payment status check gives no information without a matching order grant", async () => {
+  for (const grant of [undefined, "RG-DIFFERENT-1001"]) {
+    const response = await HEAD(request(grant, "HEAD"), context);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get(checkoutPaymentStatusHeader), null);
+    assert.equal(response.headers.get("location"), null);
+  }
+  assert.equal(reads, 0);
+});
+
+test("the payment status check reflects the saved preference, approval and cancellation without returning a URL", async () => {
+  const pending = fixture();
+  const paidAt = new Date();
+  const expectedStates = [
+    { order: pending, status: "MERCADO_PAGO" },
+    { order: { ...pending, payment: { ...pending.payment, providerPreferenceId: null } }, status: "PENDING" },
+    { order: { ...pending, payment: { ...pending.payment, status: "PAID", paidAt } }, status: "PAID" },
+    { order: { ...pending, status: "CANCELED" }, status: "CANCELED" },
+    { order: { ...pending, payment: { ...pending.payment, status: "PAID", paidAt, provider: "SIMULATED", providerStatus: simulatedPaymentConfirmedStatus } }, status: "TEST_CONFIRMED" }
+  ];
+
+  for (const state of expectedStates) {
+    order = state.order;
+    const response = await HEAD(request(orderNumber, "HEAD"), context);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get(checkoutPaymentStatusHeader), state.status);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(await response.text(), "");
+  }
 });
 
 test("a pending order resumes only the saved Mercado Pago URL for the active mode", async () => {
@@ -134,6 +170,17 @@ test("the order page points to the internal resume route once a preference exist
   assert.match(html, new RegExp(`href="/pedido/${orderNumber}/pagamento"`));
   assert.match(html, /Continuar pagamento no Mercado Pago/);
   assert.ok(!html.includes(liveUrl));
+  assert.match(html, /Copiar número do pedido/);
+  assert.match(html, new RegExp(`<input[^>]*readonly=""[^>]*value="${orderNumber}"`, "i"));
+});
+
+test("an unauthorized order page links to recovery without loading or showing a private order", async () => {
+  hasDetailGrant = false;
+  const html = renderToStaticMarkup(await OrderPage(context));
+  assert.match(html, /href="\/acompanhar-pedido"/);
+  assert.match(html, /Falar com atendimento/);
+  assert.doesNotMatch(html, new RegExp(`${orderNumber}|Cliente Teste|Copiar número do pedido`));
+  assert.equal(reads, 0);
 });
 
 test("the pending order page asks support to check the original order before retrying payment", async () => {

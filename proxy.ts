@@ -27,6 +27,7 @@ const blockedScannerPaths = [
 
 const publicApiRateLimits: RateLimitRule[] = [
   { prefix: "/api/orders", methods: ["POST"], limit: 16, windowMs: 60_000 },
+  { prefix: "/api/pedidos/recuperar", methods: ["POST"], limit: 60, windowMs: 60_000 },
   { prefix: "/api/cart/summary", methods: ["POST"], limit: 120, windowMs: 60_000 },
   { prefix: "/api/shipping/quote", methods: ["POST"], limit: 60, windowMs: 60_000 },
   { prefix: "/api/address/autocomplete", methods: ["POST"], limit: 80, windowMs: 60_000 },
@@ -42,6 +43,7 @@ const publicApiRateLimits: RateLimitRule[] = [
 
 const jsonOnlyApiPaths = [
   "/api/orders",
+  "/api/pedidos/recuperar",
   "/api/cart/summary",
   "/api/shipping/quote",
   "/api/address/autocomplete",

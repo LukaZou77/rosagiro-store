@@ -8,7 +8,7 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { WhatsAppProvider } from "@/components/WhatsAppProvider";
 import { storeJsonLd, websiteJsonLd } from "@/lib/seo";
-import { legalLinks, siteConfig, storefrontLinks } from "@/lib/site-config";
+import { legalLinks, orderTrackingPath, siteConfig, storefrontLinks } from "@/lib/site-config";
 import { getStoreProfile, storeCnpjLabel, storeSocialLinks, storeTrustSignals } from "@/lib/store-profile";
 import { buildGeneralWhatsAppHref } from "@/lib/whatsapp";
 
@@ -39,6 +39,7 @@ export async function StoreShell({
       <div className="store-alert" aria-label="Condições de compra">
         <span>{siteConfig.wholesale.headerStrip}</span>
         <Link href="/informacoes-da-loja">{storeCnpjLabel(storeProfile)}</Link>
+        <Link className="store-order-tracking" href={orderTrackingPath}>Acompanhar pedido</Link>
         <WhatsAppLink href={generalWhatsAppHref}>{siteConfig.whatsapp.serviceLabel}</WhatsAppLink>
       </div>
       <header className="topbar">
@@ -70,6 +71,7 @@ export async function StoreShell({
           <p className="store-trust">{siteConfig.wholesale.storeTrust}</p>
         </div>
         <nav aria-label="Links de suporte">
+          <Link href={orderTrackingPath}>Acompanhar pedido</Link>
           {legalLinks.map((link) => (
             <Link key={link.href} href={link.href}>
               {link.label}

@@ -725,3 +725,13 @@ model YCloudInboundMessage {
 
   @@index([recipient, id])
 }
+
+model OrderRecoveryChallenge {
+  tokenHash      String    @id @db.VarChar(64)
+  codeHash       String    @unique @db.VarChar(64)
+  whatsappDigits String    @db.VarChar(13)
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+
+  @@index([expiresAt])
+}

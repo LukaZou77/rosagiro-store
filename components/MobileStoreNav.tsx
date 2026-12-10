@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, House, LayoutGrid, MessageCircle, Sparkles } from "lucide-react";
+import { ClipboardList, House, LayoutGrid, MessageCircle, ShoppingCart, Sparkles } from "lucide-react";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
+import { orderTrackingPath } from "@/lib/site-config";
 
 const navItems = [
   {
@@ -26,11 +27,16 @@ const navItems = [
   },
   {
     href: "/carrinho",
-    label: "Pedido",
+    label: "Carrinho",
+    icon: ShoppingCart,
+    isActive: (pathname: string) => pathname.startsWith("/carrinho") || pathname.startsWith("/checkout")
+  },
+  {
+    href: orderTrackingPath,
+    label: "Pedidos",
     icon: ClipboardList,
     isActive: (pathname: string) =>
-      pathname.startsWith("/carrinho") ||
-      pathname.startsWith("/checkout") ||
+      pathname === orderTrackingPath ||
       pathname.startsWith("/pedido/") ||
       pathname.startsWith("/pagamento-simulado/")
   }

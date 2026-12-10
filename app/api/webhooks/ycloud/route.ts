@@ -8,6 +8,8 @@ const INBOX_WRITE_LOCK = 0x59434c4f5544n;
 
 export function POST(request: Request) {
   return receiveYCloudWebhook(request, process.env.YCLOUD_WEBHOOK_SECRET, async message => {
+    const { verifyInboundOrderRecovery } = await import("@/lib/order-recovery");
+    if (await verifyInboundOrderRecovery(message)) return;
     const { prisma } = await import("@/lib/db");
     const added = await prisma.$transaction(async transaction => {
       // Allocate each inbox ID in commit order so an ID-based reader cannot skip a late commit.

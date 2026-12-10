@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { OrderConversionTracker } from "@/components/OrderConversionTracker";
 import { StoreShell } from "@/components/StoreShell";
@@ -22,6 +23,7 @@ import {
   simulatedPaymentPendingStatus
 } from "@/lib/payments";
 import { noIndexMetadata } from "@/lib/seo";
+import { orderTrackingPath } from "@/lib/site-config";
 import { getPublicPixPaymentAccount, getStoreProfile, pixPaymentAccountFromPayload } from "@/lib/store-profile";
 import { buildOrderPaymentWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
 
@@ -51,15 +53,13 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
       <StoreShell categories={categories}>
         <section className="confirmation order-confirmation">
           <p className="eyebrow">Acesso ao pedido</p>
-          <h1>Use um link seguro para continuar.</h1>
-          <p>Para proteger seus dados, este endereço sozinho não libera detalhes do pedido.</p>
-          <p>Peça ao atendimento um novo link seguro de acompanhamento.</p>
-          <WhatsAppLink className="button whatsapp" href={supportHref}>
-            Solicitar link seguro
-          </WhatsAppLink>
-          <Link className="button primary" href="/">
-            Voltar ao início
-          </Link>
+          <h1>Recupere o acesso ao seu pedido.</h1>
+          <p>Tenha o número do pedido e confirme pelo WhatsApp usado na compra.</p>
+          <div className="empty-actions">
+            <Link className="button primary" href={orderTrackingPath}>Acompanhar pedido</Link>
+            <WhatsAppLink className="button whatsapp" href={supportHref}>Falar com atendimento</WhatsAppLink>
+            <Link className="button secondary" href="/">Voltar ao início</Link>
+          </div>
         </section>
       </StoreShell>
     );
@@ -108,15 +108,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         /> : null}
       <section className="confirmation order-confirmation">
         <p className="eyebrow">Pedido RosaGiro</p>
-        <h1>{displayStatus === "SHIPPED" ? "Pedido enviado." : displayStatus === "FULFILLING" ? "Pedido em separação." : displayStatus === "PAID" ? "Compra confirmada." : canceled ? "Pedido cancelado." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
+        <h1>{displayStatus === "SHIPPED" ? "Pedido enviado." : displayStatus === "FULFILLING" ? "Pedido em separação." : canceled ? "Pedido cancelado." : paymentConfirmed ? "Compra confirmada." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
         <p>{order.customerName}, acompanhe aqui o status do pedido e confira os dados antes da entrega.</p>
         {mercadoPagoMessage ? <p className="payment-return-note">{mercadoPagoMessage}</p> : null}
         <div className="confirmation-card">
-          <span>Número do pedido</span>
-          <strong>{order.orderNumber}</strong>
+          <CopyOrderNumber orderNumber={order.orderNumber} />
           <small>
             {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`} /{" "}
-            {simulated ? "Simulação concluída" : paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING")} / {separateFreight ? "Valor dos produtos" : "Total"}: {money(order.totalCents)}
+            {canceled ? "Pedido cancelado" : simulated ? "Simulação concluída" : paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING")} / {separateFreight ? "Valor dos produtos" : "Total"}: {money(order.totalCents)}
           </small>
         </div>
         {order.trackingCode ? (

@@ -53,15 +53,117 @@ async function advanceToPayment(form) {
   assert.equal(await form.locator('[data-checkout-step="payment"].is-active').count(), 1);
 }
 
+async function verifyCepChanges(page, form, releaseDelayedCep, releaseGenericCep) {
+  const address = checkoutStep(form, "address");
+  const payment = checkoutStep(form, "payment");
+  const field = (name) => address.locator(`[name="${name}"]`);
+  const continueAddress = address.getByRole("button", { name: "Continuar", exact: true });
+  const status = address.locator("#checkout-cep-status");
+  const search = address.getByRole("combobox", { name: "Buscar rua pelo ViaCEP" });
+  const deliveryFields = ["state", "city", "street", "district", "number", "complement"];
+
+  await payment.getByRole("button", { name: "Voltar", exact: true }).click();
+  await field("complement").fill("Fundos");
+  await field("cep").fill("8874");
+  for (const name of deliveryFields) assert.equal(await field(name).inputValue(), "");
+  await continueAddress.click();
+  assert.equal(await field("cep").getAttribute("aria-invalid"), "true");
+
+  await field("cep").fill("88745-000");
+  await status.filter({ hasText: "Buscando CEP" }).waitFor();
+  assert.equal(await continueAddress.isDisabled(), true);
+  for (const name of deliveryFields) assert.equal(await field(name).inputValue(), "");
+  await field("street").fill("Rua Preenchida Manualmente");
+  await field("number").fill("25");
+  releaseGenericCep();
+  await status.filter({ hasText: "CEP encontrado. Preencha os dados" }).waitFor();
+  assert.equal(await field("state").inputValue(), "SC");
+  assert.equal(await field("city").inputValue(), "Capivari de Baixo");
+  assert.equal(await field("street").inputValue(), "Rua Preenchida Manualmente");
+  assert.equal(await field("district").inputValue(), "");
+  assert.equal(await field("number").inputValue(), "25");
+  assert.equal(await field("complement").inputValue(), "");
+  await continueAddress.click();
+  assert.equal(await field("district").getAttribute("aria-invalid"), "true");
+
+  const delayedRequest = page.waitForRequest("https://viacep.com.br/ws/01310100/json/");
+  await field("cep").fill("01310-100");
+  await delayedRequest;
+  await field("state").selectOption("SP");
+  await field("city").fill("São Paulo");
+  await field("street").fill("Rua Temporária");
+  await field("district").fill("Bela Vista");
+  await field("number").fill("10");
+  await form.evaluate((node) => node.requestSubmit());
+  await form.getByText("Aguarde a consulta do endereço para continuar.", { exact: true }).waitFor();
+  assert.equal(await address.evaluate((step) => step.classList.contains("is-active")), true);
+  await field("cep").fill("22290-040");
+  await field("district").fill("Bairro conferido manualmente");
+  await status.filter({ hasText: "Endereço encontrado" }).waitFor();
+  const lateResponse = page.waitForResponse("https://viacep.com.br/ws/01310100/json/");
+  releaseDelayedCep();
+  await (await lateResponse).finished();
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  assert.equal(await field("cep").inputValue(), "22290-040");
+  assert.equal(await field("state").inputValue(), "RJ");
+  assert.equal(await field("street").inputValue(), "Rua General Severiano");
+  assert.equal(await field("district").inputValue(), "Bairro conferido manualmente");
+
+  await field("cep").fill("99999-999");
+  await status.filter({ hasText: "CEP não encontrado" }).waitFor();
+  for (const name of deliveryFields) assert.equal(await field(name).inputValue(), "");
+  await field("state").selectOption("SP");
+  await field("city").fill("São Paulo");
+  await field("street").fill("Rua Entrada Manual");
+  await field("district").fill("Centro");
+  await field("number").fill("95");
+  await field("complement").fill("Apartamento 10");
+  await continueAddress.click();
+  assert.equal(await payment.evaluate((step) => step.classList.contains("is-active")), true);
+  await payment.getByRole("button", { name: "Voltar", exact: true }).click();
+
+  await search.fill("Jardim");
+  await address.getByRole("button", { name: /Rua Jardim/ }).click();
+  await address.locator(".address-search-status.success").filter({ hasText: "Endereço selecionado" }).waitFor();
+  assert.equal(await field("cep").inputValue(), "04543-011");
+  assert.equal(await field("street").inputValue(), "Rua Jardim");
+  for (const name of ["district", "number", "complement"]) assert.equal(await field(name).inputValue(), "");
+  await continueAddress.click();
+  assert.equal(await field("number").getAttribute("aria-invalid"), "true");
+  await field("number").fill("51");
+  await field("district").fill("Vila Olímpia");
+  await continueAddress.click();
+  assert.equal(await payment.evaluate((step) => step.classList.contains("is-active")), true);
+}
+
 try {
   const page = await browser.newPage();
   const requests = [];
   const pageErrors = [];
   let failNextSummary = false;
   let mockResponse = "non-json";
+  let mockPaymentStatus = "PENDING";
+  let releaseDelayedCep;
+  let releaseGenericCep;
+  const delayedCep = new Promise((resolve) => { releaseDelayedCep = resolve; });
+  const genericCep = new Promise((resolve) => { releaseGenericCep = resolve; });
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.route("**/*", async (route) => {
     const { origin, pathname: path } = new URL(route.request().url());
+    if (origin === "https://viacep.com.br") {
+      if (path === "/ws/01310100/json/") await delayedCep;
+      if (path === "/ws/88745000/json/") await genericCep;
+      const cepData = {
+        "/ws/01001000/json/": { uf: "SP", localidade: "São Paulo", logradouro: "Praça da Sé", bairro: "Sé" },
+        "/ws/88745000/json/": { uf: "SC", localidade: "Capivari de Baixo", logradouro: "", bairro: "" },
+        "/ws/01310100/json/": { uf: "SP", localidade: "São Paulo", logradouro: "Avenida Paulista", bairro: "Bela Vista" },
+        "/ws/22290040/json/": { uf: "RJ", localidade: "Rio de Janeiro", logradouro: "Rua General Severiano", bairro: "Botafogo" }
+      };
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: cepData[path] || { erro: true }
+      });
+    }
     if (origin !== "http://127.0.0.1:9242") return route.abort();
     if (path === "/") return route.fulfill({ contentType: "text/html", body: `<link rel="stylesheet" href="/checkout.css"><div id="root"></div><script src="/checkout-bundle.js"></script>` });
     if (path === "/checkout.css") return route.fulfill({ contentType: "text/css", body: css });
@@ -83,7 +185,14 @@ try {
         lines, subtotalCents, totalCents: subtotalCents, minimumReached: true, packageReady: true, recommendations: []
       } });
     }
-    if (path === "/api/cep/01001000") return route.fulfill({ status: 404, json: {} });
+    if (path === "/api/address/autocomplete") return route.fulfill({ json: {
+      status: "OK",
+      suggestions: [{ placeId: "viacep:04543011", mainText: "Rua Jardim", secondaryText: "São Paulo", fullText: "Rua Jardim, São Paulo" }]
+    } });
+    if (path === "/api/address/place-details") return route.fulfill({ json: {
+      status: "OK",
+      address: { cep: "04543-011", state: "SP", city: "São Paulo", street: "Rua Jardim", district: "" }
+    } });
     if (path === "/api/orders") {
       requests.push(route.request().postDataJSON());
       if (mockResponse === "non-json") return route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Erro</h1>" });
@@ -94,10 +203,24 @@ try {
       }
       return route.fulfill({ json: order });
     }
+    if (path === `/pedido/${number}/pagamento` && route.request().method() === "HEAD") {
+      return route.fulfill({ status: 200, headers: { "X-RosaGiro-Payment-Status": mockPaymentStatus } });
+    }
     return route.abort();
   });
   await page.addInitScript((initialCart) => {
     if (localStorage.getItem("bela-viva-cart") === null) localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+    const originalFetch = window.fetch;
+    window.fetch = (input, init) =>
+      // Exercise the stale-response guard independently of transport cancellation.
+      originalFetch(input, String(input).includes("/ws/01310100/") ? { ...init, signal: undefined } : init);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { async writeText(value) {
+        if (window.rejectClipboardWrite) throw new Error("Clipboard blocked");
+        window.copiedOrderNumber = value;
+      } }
+    });
   }, cart);
 
   await page.goto("http://127.0.0.1:9242/");
@@ -105,6 +228,12 @@ try {
   const email = form.getByRole("textbox", { name: "E-mail", exact: true });
   const document = form.getByRole("textbox", { name: "CPF ou CNPJ", exact: true });
   const continueContact = checkoutStep(form, "contact").getByRole("button", { name: "Continuar", exact: true });
+  const confirmationHeading = page.getByRole("heading", { name: "Pedido criado.", exact: true });
+  const orderNumber = page.getByRole("textbox", { name: "Número do pedido", exact: true });
+  const copyNumber = page.getByRole("button", { name: "Copiar número do pedido", exact: true });
+  const orderDetails = page.getByRole("link", { name: "Ver detalhes do pedido", exact: true });
+  const trackOrder = page.getByRole("link", { name: "Acompanhar pedido", exact: true });
+  const paymentLink = page.getByRole("link", { name: "Continuar pagamento no Mercado Pago", exact: true });
 
   await email.fill("teste");
   await continueContact.click();
@@ -158,17 +287,38 @@ try {
   assert.equal(await form.locator('[name="street"]').inputValue(), "Praça da Sé");
   assert.equal(await form.locator('[name="freightSeparateAccepted"]').isChecked(), true);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("rosagiro:checkout-recovery:v1")), null);
+  await verifyCepChanges(page, form, releaseDelayedCep, releaseGenericCep);
 
   mockResponse = "pending";
   await form.evaluate((node) => node.requestSubmit());
-  await page.getByRole("heading", { name: `Pedido ${number} criado.` }).waitFor();
-  assert.equal(await page.getByRole("link", { name: "Acompanhar pedido" }).getAttribute("href"), `/pedido/${number}`);
+  await confirmationHeading.waitFor();
+  assert.equal(await orderNumber.inputValue(), number);
+  assert.equal(await orderDetails.getAttribute("href"), `/pedido/${number}`);
+  assert.equal(await trackOrder.getAttribute("href"), "/acompanhar-pedido");
+  assert.equal(page.url(), "http://127.0.0.1:9242/");
+  assert.equal(await page.evaluate(() => window.checkoutNavigationTarget), undefined);
+  await copyNumber.click();
+  await page.getByRole("status").filter({ hasText: "Número do pedido copiado." }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedOrderNumber), number);
+  await page.evaluate(() => { window.rejectClipboardWrite = true; });
+  await copyNumber.click();
+  await page.getByRole("status").filter({ hasText: "Use a opção de copiar do seu aparelho" }).waitFor();
+  assert.equal(await orderNumber.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd)), number);
   assert.notEqual(requests[2].checkoutAttemptId, requests[0].checkoutAttemptId);
+  assert.deepEqual(requests[2].address, {
+    cep: "04543-011", state: "SP", city: "São Paulo", street: "Rua Jardim",
+    number: "51", complement: "", district: "Vila Olímpia"
+  });
   assert.equal(await page.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
   const confirmedRecord = await page.evaluate(() => sessionStorage.getItem("rosagiro:checkout-recovery:v1"));
-  assert.doesNotMatch(confirmedRecord, /teste@example.test|12\.abc\.345\/01de-35|Praça da Sé/);
+  assert.doesNotMatch(confirmedRecord, /teste@example.test|12\.abc\.345\/01de-35|Rua Jardim/);
   await page.reload();
-  await page.getByRole("link", { name: "Acompanhar pedido" }).waitFor();
+  await orderDetails.waitFor();
+  assert.equal(await orderNumber.inputValue(), number);
+  assert.equal(await paymentLink.count(), 0);
+  mockPaymentStatus = "MERCADO_PAGO";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
 
   await page.evaluate((initialCart) => {
     localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
@@ -192,13 +342,19 @@ try {
 
   mockResponse = "success";
   await verify.click();
-  await page.getByRole("heading", { name: `Pedido ${number} criado.` }).waitFor();
-  await page.waitForFunction((path) => globalThis.checkoutNavigationTarget === path, `/pedido/${number}`);
+  await confirmationHeading.waitFor();
+  assert.equal(page.url(), "http://127.0.0.1:9242/");
+  assert.equal(await page.evaluate(() => window.checkoutNavigationTarget), undefined);
   assert.deepEqual(requests[4], requests[3]);
-  assert.equal(await page.getByRole("link", { name: "Acompanhar pedido" }).getAttribute("href"), `/pedido/${number}`);
+  assert.equal(await orderDetails.getAttribute("href"), `/pedido/${number}`);
+  assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
+  mockPaymentStatus = "PAID";
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await page.getByRole("status").filter({ hasText: "Pagamento confirmado." }).waitFor();
+  assert.equal(await paymentLink.count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
   assert.deepEqual(pageErrors, []);
-  console.log("Browser verification passed for CPF and alphanumeric CNPJ, linked field errors, composition Enter, in-place summary retry with form retention, same-tick duplicate submission, exact retry after reload, editable validation error, 202 confirmation, storage denial, cart cleanup, private snapshot cleanup, and navigation failure recovery.");
+  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, protected payment link, storage denial, and cart and private snapshot cleanup.");
 } finally {
   await browser.close();
 }

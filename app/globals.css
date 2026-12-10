@@ -106,6 +106,10 @@ main {
   color: white;
 }
 
+.store-alert .store-order-tracking {
+  display: none;
+}
+
 .topbar {
   position: sticky;
   top: 0;
@@ -5205,6 +5209,27 @@ legend {
   font-weight: 700;
 }
 
+.checkout-shell.checkout-order-confirmed {
+  grid-template-columns: minmax(0, 720px);
+  justify-content: center;
+  text-align: center;
+}
+
+.checkout-order-confirmed .confirmation-card,
+.checkout-order-confirmed .empty-actions {
+  margin: 0;
+}
+
+.checkout-order-confirmed .empty-checkout-card > p {
+  justify-self: center;
+}
+
+.checkout-order-recovery-note a {
+  color: var(--promo-deep);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 .confirmation {
   max-width: 720px;
   margin: 40px auto;
@@ -5217,6 +5242,57 @@ legend {
   margin: 22px 0;
   padding: 18px;
   background: var(--mist);
+}
+
+.order-number-block {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.order-number-block label {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.order-number-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.order-number-actions input {
+  width: min(100%, 24ch);
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.order-number-actions button {
+  gap: 8px;
+  min-height: 44px;
+}
+
+.order-number-feedback {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+.order-number-feedback:empty {
+  margin-top: -8px;
 }
 
 .address-match-card {
@@ -5344,7 +5420,7 @@ legend {
   left: 10px;
   z-index: 83;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 3px;
   margin: 0;
   padding: 5px 6px;
@@ -7971,6 +8047,11 @@ a.readiness-signal:focus-visible {
 
   .desktop-nav {
     display: flex;
+  }
+
+  .store-alert .store-order-tracking {
+    display: inline-flex;
+    align-items: center;
   }
 
   .mobile-tabs {

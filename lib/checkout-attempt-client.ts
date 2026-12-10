@@ -1,5 +1,6 @@
 import { mercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import type { CheckoutInput } from "@/lib/orders";
+import { isPaymentMethod } from "@/lib/payments";
 
 const recoveryKey = "rosagiro:checkout-recovery:v1";
 const attemptIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -85,7 +86,7 @@ function readRecovery(value: string): CheckoutRecovery {
           .every((field) => typeof field === "string") &&
         (address.complement === undefined || typeof address.complement === "string") &&
         attempt.freightSeparateAccepted === true &&
-        (attempt.paymentMethod === "PIX" || attempt.paymentMethod === "SIMULATED") &&
+        typeof attempt.paymentMethod === "string" && isPaymentMethod(attempt.paymentMethod) &&
         (attempt.attribution === undefined || (attribution && Object.values(attribution).every((field) => typeof field === "string")))
       ) {
         return { status: "pending", attempt: data.attempt as CheckoutAttempt, conflict: data.conflict === true || undefined };
