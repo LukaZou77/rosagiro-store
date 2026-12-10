@@ -15,6 +15,20 @@ enum OrderStatus {
   CANCELED
 }
 
+enum OrderStockCheckStatus {
+  PENDING
+  CONFIRMED
+  ACTION_REQUIRED
+}
+
+enum SeparateFreightProgress {
+  AWAITING_QUOTE
+  QUOTED
+  APPROVED
+  PAID
+  NOT_REQUIRED
+}
+
 enum PaymentProvider {
   SIMULATED
   MERCADO_PAGO
@@ -502,6 +516,10 @@ model Order {
   shippingQuoteStatus     String         @default("NOT_QUOTED")
   shippingQuoteMessage    String?
   shippingQuoteSnapshot   Json?
+  stockCheckStatus        OrderStockCheckStatus    @default(PENDING)
+  separateFreightProgress SeparateFreightProgress   @default(AWAITING_QUOTE)
+  separateFreightQuotedCents Int?
+  fulfillmentProgressVersion Int @default(0)
   subtotalCents           Int
   discountCents           Int
   shippingCents           Int

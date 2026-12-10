@@ -40,7 +40,7 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
         <section className="confirmation">
           <p className="eyebrow">Acesso ao pagamento</p>
           <h1>Recupere o acesso ao seu pedido.</h1>
-          <p>Tenha o número do pedido e confirme pelo WhatsApp usado na compra.</p>
+          <p>Use o WhatsApp informado na compra para encontrar seu pedido, mesmo sem o número.</p>
           <div className="empty-actions">
             <Link className="button primary" href={orderTrackingPath}>Acompanhar pedido</Link>
             <WhatsAppLink className="button whatsapp" href={supportHref}>Falar com atendimento</WhatsAppLink>

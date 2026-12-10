@@ -979,6 +979,7 @@ export function CheckoutClient({
           {confirmedOrder ? (
             <>
               <h1 ref={recoveryHeadingRef} tabIndex={-1}>Pedido criado.</h1>
+              <p>Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido.</p>
               <div className="confirmation-card">
                 <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
               </div>
@@ -1049,7 +1050,7 @@ export function CheckoutClient({
         <div className="cart-panel empty-checkout-card">
           <p className="eyebrow">Checkout RosaGiro</p>
           <h1>Carregando seu pedido.</h1>
-          <p role="status">Estamos conferindo preços, embalagens e disponibilidade antes de abrir o checkout.</p>
+          <p role="status">Estamos conferindo preços e embalagens antes de abrir o checkout.</p>
           <MinimumOrderNotice subtotalCents={0} />
         </div>
         <aside className="summary-panel">
@@ -1193,6 +1194,7 @@ export function CheckoutClient({
       >
         <p className="eyebrow">Pedido de atacado RosaGiro</p>
         <h1>Entrega e pagamento</h1>
+        <p>A equipe da RosaGiro confirma a disponibilidade dos itens após o pedido.</p>
         <ol className="checkout-stepper" aria-label={siteConfig.checkout.stepperLabel}>
           {checkoutStepCards.map((step) => (
             <li key={step.id}>
@@ -1406,17 +1408,17 @@ export function CheckoutClient({
           <div className="checkout-step-body">
             <div className="checkout-step-subsection">
               <h2>Frete cobrado separadamente</h2>
-              <p className="cep-status warning">{separateFreightNotice}</p>
+              <p className="cep-status warning" id="checkout-separate-freight-note">{separateFreightNotice}</p>
               <label className="checkbox-label">
                 <input
                   name="freightSeparateAccepted"
                   type="checkbox"
                   checked={freightSeparateAccepted}
                   onChange={(event) => setFreightSeparateAccepted(event.target.checked)}
-                  {...fieldErrorAttributes("freightSeparateAccepted")}
+                  {...fieldErrorAttributes("freightSeparateAccepted", "checkout-separate-freight-note")}
                   required
                 />
-                <span>Li, entendi e concordo que o pagamento no site não inclui o frete.</span>
+                <span>Concordo que o frete será pago à parte, após eu aprovar a cotação.</span>
               </label>
             </div>
             {checkoutPaymentMethods.map((method) => (
@@ -1472,9 +1474,8 @@ export function CheckoutClient({
           </div>
           <div>
             <span>Frete</span>
-            <strong>A combinar e pagar separadamente</strong>
+            <strong>Pago à parte após aprovação</strong>
           </div>
-          <p>{separateFreightNotice}</p>
           <div className="summary-total">
             <span>Total no site (somente produtos)</span>
             <strong>{money(total)}</strong>

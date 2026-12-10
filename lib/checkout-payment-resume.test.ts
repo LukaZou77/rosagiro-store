@@ -4,6 +4,8 @@ import { beforeEach, mock, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { OrderStockCheckStatus, SeparateFreightProgress } from "@/src/generated/prisma/client";
+import { money } from "./money";
 import {
   createOrderAccessGrant,
   createPaymentContinuationGrant,
@@ -33,6 +35,11 @@ function fixture() {
     items: [],
     addressMatchStatus: "NOT_CHECKED",
     shippingQuoteStatus: "SEPARATE_PAYMENT",
+    shippingCents: 0,
+    shippingWeightGrams: 0,
+    stockCheckStatus: "PENDING" as OrderStockCheckStatus,
+    separateFreightProgress: "AWAITING_QUOTE" as SeparateFreightProgress,
+    separateFreightQuotedCents: null as number | null,
     payment: {
       provider: "MERCADO_PAGO",
       status: "PENDING",
@@ -178,6 +185,7 @@ test("a stale resume link is safe after payment, cancellation, or absence of a v
     null,
     { ...fixture(), status: "CANCELED" },
     { ...fixture(), status: "FULFILLING" },
+    { ...fixture(), status: "SHIPPED" },
     { ...fixture(), payment: { ...fixture().payment, status: "PAID", paidAt: new Date() } },
     ...[
       { providerPreferenceId: null },
@@ -204,12 +212,22 @@ test("the order page offers verification before any continuation", async () => {
   assert.ok(!html.includes(liveUrl));
   assert.match(html, /Copiar número do pedido/);
   assert.match(html, new RegExp(`<input[^>]*readonly=""[^>]*value="${orderNumber}"`, "i"));
+  assert.match(html, /Pagamento dos produtos/);
+  assert.match(html, /Aguardando registro da conferência/);
+  assert.match(html, /Frete à parte.*Aguardando registro da cotação/);
+  assert.ok(!html.includes(money(0)));
+  const supportHref = /href="(https:\/\/wa\.me\/[^"]+)"/.exec(html)?.[1];
+  assert.ok(supportHref);
+  const supportUrl = new URL(supportHref);
+  assert.equal(supportUrl.pathname, "/5511912345678");
+  assert.equal(supportUrl.searchParams.get("text"), `Oi, gostaria de falar sobre o frete do pedido ${orderNumber}.`);
 });
 
 test("an unauthorized order page links to recovery without loading or showing a private order", async () => {
   hasDetailGrant = false;
   const html = renderToStaticMarkup(await OrderPage(context));
   assert.match(html, /href="\/acompanhar-pedido"/);
+  assert.match(html, /mesmo sem o número/);
   assert.match(html, /Falar com atendimento/);
   assert.doesNotMatch(html, new RegExp(`${orderNumber}|Cliente Teste|Copiar número do pedido`));
   assert.equal(reads, 0);
@@ -232,9 +250,56 @@ test("paid and canceled order pages hide payment actions even with a saved link"
   order!.payment.status = "PAID";
   order!.payment.paidAt = new Date();
   const paid = renderToStaticMarkup(await OrderPage(context));
+  assert.match(paid, /<h1>Pagamento confirmado\.<\/h1>/);
   assert.doesNotMatch(paid, /data-payment-recovery|Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
 
   order = { ...fixture(), status: "CANCELED" };
   const canceled = renderToStaticMarkup(await OrderPage(context));
   assert.doesNotMatch(canceled, /data-payment-recovery|Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
+});
+
+test("freight progress follows the recorded amount independently of product payment and stock", async () => {
+  const milestones = {
+    QUOTED: "Cotação registrada, aguardando sua aprovação",
+    APPROVED: "Cotação aprovada",
+    PAID: "Pagamento do frete confirmado pela RosaGiro"
+  } as const;
+
+  for (const progress of ["QUOTED", "APPROVED", "PAID"] as const) {
+    order = { ...fixture(), separateFreightProgress: progress, separateFreightQuotedCents: 4820 };
+    const html = renderToStaticMarkup(await OrderPage(context));
+    assert.ok(html.includes(milestones[progress]));
+    assert.ok(html.includes(money(4820)));
+    assert.match(html, /Aguardando registro da conferência/);
+    assert.match(html, /data-payment-recovery="unknown"/);
+    assert.equal(html.includes("Falar sobre o frete no WhatsApp"), progress !== "PAID");
+  }
+
+  order = { ...fixture(), stockCheckStatus: "ACTION_REQUIRED", separateFreightProgress: "NOT_REQUIRED" };
+  const needsAdjustment = renderToStaticMarkup(await OrderPage(context));
+  assert.match(needsAdjustment, /Precisamos ajustar os itens do pedido/);
+  assert.match(needsAdjustment, /Falar sobre os itens no WhatsApp/);
+  assert.match(needsAdjustment, /Sem cobrança de frete/);
+  assert.doesNotMatch(needsAdjustment, /Falar sobre o frete/);
+});
+
+test("closed orders omit unfinished progress and keep previously recorded freight", async () => {
+  for (const status of ["CANCELED", "SHIPPED"] as const) {
+    order = { ...fixture(), status };
+    const html = renderToStaticMarkup(await OrderPage(context));
+    assert.match(html, status === "CANCELED" ? /Pedido cancelado/ : /Pedido enviado/);
+    assert.doesNotMatch(html, /Aguardando|Frete à parte|data-payment-recovery|Falar sobre o frete/);
+  }
+
+  order = { ...fixture(), status: "SHIPPED", stockCheckStatus: "CONFIRMED", separateFreightProgress: "PAID", separateFreightQuotedCents: 5580 };
+  const shipped = renderToStaticMarkup(await OrderPage(context));
+  assert.match(shipped, /Disponibilidade confirmada pela RosaGiro/);
+  assert.match(shipped, /Pagamento do frete confirmado pela RosaGiro/);
+  assert.ok(shipped.includes(money(5580)));
+
+  order = { ...fixture(), status: "SHIPPED", shippingQuoteStatus: "OK", shippingCents: 3210, shippingWeightGrams: 1200 };
+  const legacy = renderToStaticMarkup(await OrderPage(context));
+  assert.ok(legacy.includes(money(3210)));
+  assert.match(legacy, /1,2 kg/);
+  assert.doesNotMatch(legacy, /Frete à parte|Falar sobre o frete/);
 });

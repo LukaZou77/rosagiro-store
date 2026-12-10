@@ -3,13 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { MercadoPagoPaymentRecovery } from "@/components/MercadoPagoPaymentRecovery";
+import { OrderFulfillmentProgress } from "@/components/OrderFulfillmentProgress";
 import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { OrderConversionTracker } from "@/components/OrderConversionTracker";
 import { StoreShell } from "@/components/StoreShell";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCategories } from "@/lib/catalog";
 import { prisma } from "@/lib/db";
-import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
+import { isSeparateFreight } from "@/lib/freight-policy";
 import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
 import { hasOrderAccess } from "@/lib/order-access";
@@ -54,7 +55,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         <section className="confirmation order-confirmation">
           <p className="eyebrow">Acesso ao pedido</p>
           <h1>Recupere o acesso ao seu pedido.</h1>
-          <p>Tenha o número do pedido e confirme pelo WhatsApp usado na compra.</p>
+          <p>Use o WhatsApp informado na compra para encontrar seu pedido, mesmo sem o número.</p>
           <div className="empty-actions">
             <Link className="button primary" href={orderTrackingPath}>Acompanhar pedido</Link>
             <WhatsAppLink className="button whatsapp" href={supportHref}>Falar com atendimento</WhatsAppLink>
@@ -78,14 +79,16 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const simulated = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
+  const shipped = order.status === "SHIPPED";
+  const closed = canceled || shipped;
   const isMercadoPago = order.payment?.provider === "MERCADO_PAGO";
-  const displayStatus = !paymentConfirmed && !canceled ? "PENDING_PAYMENT" : order.status;
   const showTracker = !simulated && order.payment?.providerStatus !== simulatedPaymentPendingStatus;
-  const awaitingMercadoPago = isMercadoPago && !paymentConfirmed && !canceled;
+  const awaitingMercadoPago = isMercadoPago && !paymentConfirmed && !closed;
   const returnedFromMercadoPago = awaitingMercadoPago && Boolean(mercadoPagoReturnMessage(query.mp));
   const displayPaymentStatus = canceled ? "Pedido cancelado" : simulated ? "Simulação concluída" :
     isMercadoPago && paymentConfirmed ? "Pagamento confirmado" :
     paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING");
+  const showPaymentStatus = !awaitingMercadoPago && (!shipped || paymentConfirmed || simulated);
   const separateFreight = isSeparateFreight(order);
   const pixAccount =
     order.payment?.method === "PIX"
@@ -111,16 +114,19 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         /> : null}
       <section className="confirmation order-confirmation">
         <p className="eyebrow">Pedido RosaGiro</p>
-        <h1>{displayStatus === "SHIPPED" ? "Pedido enviado." : displayStatus === "FULFILLING" ? "Pedido em separação." : canceled ? "Pedido cancelado." : paymentConfirmed ? "Compra confirmada." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
-        <p>{order.customerName}, acompanhe aqui o status do pedido e confira os dados antes da entrega.</p>
+        <h1>{shipped ? "Pedido enviado." : canceled ? "Pedido cancelado." :
+          paymentConfirmed && order.status === "FULFILLING" ? "Pedido em separação." :
+          paymentConfirmed ? "Pagamento confirmado." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
+        <p>{order.customerName}, confira aqui os detalhes do seu pedido.</p>
         {returnedFromMercadoPago ? (
           <p className="payment-return-note">Você voltou do Mercado Pago. Verifique a situação do pagamento abaixo.</p>
         ) : null}
         <div className="confirmation-card">
           <CopyOrderNumber orderNumber={order.orderNumber} />
+          <strong>{separateFreight ? "Pagamento dos produtos" : "Pagamento do pedido"}</strong>
           <small>
             {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
-            {awaitingMercadoPago ? null : ` / ${displayPaymentStatus}`}
+            {showPaymentStatus ? ` / ${displayPaymentStatus}` : null}
             {` / ${separateFreight ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
         </div>
@@ -142,14 +148,8 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             <small>Código de rastreio: {order.trackingCode}</small>
           </div>
         ) : null}
-        {separateFreight ? (
-          <div className="address-match-card needs-review">
-            <span>Frete não incluído no pagamento</span>
-            <strong>A combinar e pagar separadamente</strong>
-            <small>{separateFreightNotice}</small>
-          </div>
-        ) : null}
-        {pixAccount && !canceled && !paymentConfirmed && !isMercadoPago ? (
+        <OrderFulfillmentProgress order={order} closed={closed} whatsappPhone={storeProfile.whatsapp} />
+        {pixAccount && !closed && !paymentConfirmed && !isMercadoPago ? (
           <>
             <PixPaymentInfo account={pixAccount} orderNumber={order.orderNumber} totalCents={order.totalCents} />
             <WhatsAppLink className="button whatsapp" href={paymentWhatsAppHref}>
@@ -160,17 +160,18 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         <div className={`address-match-card ${order.addressMatchStatus.toLowerCase().replace("_", "-")}`}>
           <span>{addressMatchLabels[order.addressMatchStatus] || "Endereço salvo"}</span>
           <strong>{order.addressMatchFormatted || `${order.street}, ${order.number} - ${order.city}/${order.state}`}</strong>
-          <small>{order.addressMatchMessage || "Confira o endereço antes do envio."}</small>
+          <small>{order.addressMatchMessage || (closed ? "Endereço informado no pedido." : "Confira o endereço antes do envio.")}</small>
         </div>
-        <div className={`address-match-card ${order.shippingQuoteStatus.toLowerCase().replace("_", "-")}`}>
-          <span>{order.shippingServiceLabel || "Entrega"}</span>
-          <strong>
-            {separateFreight
-              ? "A combinar e pagar separadamente"
-              : `${money(order.shippingCents)} / ${order.shippingWeightGrams ? `${(order.shippingWeightGrams / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : "peso a conferir"}`}
-          </strong>
-          <small>{separateFreight ? separateFreightNotice : order.shippingQuoteMessage || "Frete salvo para conferência operacional."}</small>
-        </div>
+        {!separateFreight ? (
+          <div className={`address-match-card ${order.shippingQuoteStatus.toLowerCase().replace("_", "-")}`}>
+            <span>{order.shippingServiceLabel || "Entrega"}</span>
+            <strong>
+              {money(order.shippingCents)}
+              {order.shippingWeightGrams ? ` / ${(order.shippingWeightGrams / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : !closed ? " / peso a conferir" : null}
+            </strong>
+            <small>{order.shippingQuoteMessage || (closed ? "Valor do frete registrado no pedido." : "Frete salvo para conferência operacional.")}</small>
+          </div>
+        ) : null}
         <div className="order-items">
           {order.items.map((item) => (
             <div key={item.id}>

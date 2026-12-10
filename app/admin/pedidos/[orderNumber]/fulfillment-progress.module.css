@@ -1,0 +1,19 @@
+.progress {
+  margin-bottom: 18px;
+}
+
+.progress h2 {
+  margin: 0 0 12px;
+  text-wrap: balance;
+}
+
+.progress p {
+  margin: 0 0 12px;
+  color: var(--admin-muted);
+  text-wrap: pretty;
+}
+
+.progress input,
+.progress strong {
+  font-variant-numeric: tabular-nums;
+}

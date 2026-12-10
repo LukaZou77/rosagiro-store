@@ -14,7 +14,9 @@ import { mercadoPagoPaymentAwaiting, savedMercadoPagoCheckoutUrl } from "@/lib/m
 import { money } from "@/lib/money";
 import { createAdminOrderSharePath } from "@/lib/order-access";
 import { orderStatusChoices } from "@/lib/order-fulfillment";
+import { canEditFulfillmentProgress } from "@/lib/order-fulfillment-progress";
 import { canConfirmManualPayment, isPaymentConfirmed, paymentMethodLabel, paymentModeForEnvironment, paymentProviderLabel, paymentStatusLabel } from "@/lib/payments";
+import { OrderFulfillmentProgress } from "./OrderFulfillmentProgress";
 
 const statusLabels: Record<string, string> = {
   PENDING_PAYMENT: "Aguardando pagamento",
@@ -114,6 +116,16 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           {error}
         </div>
       ) : null}
+      <OrderFulfillmentProgress
+        key={`${order.orderNumber}:${order.fulfillmentProgressVersion}`}
+        orderNumber={order.orderNumber}
+        returnTo={returnTo}
+        version={order.fulfillmentProgressVersion}
+        stockStatus={order.stockCheckStatus}
+        freightProgress={separateFreight ? order.separateFreightProgress : null}
+        quotedCents={separateFreight ? order.separateFreightQuotedCents : null}
+        readOnly={!canEditFulfillmentProgress(order.status)}
+      />
       <section className="admin-detail-grid">
         <div className="cart-panel">
           <h2>{t("Cliente", "客户")}</h2>

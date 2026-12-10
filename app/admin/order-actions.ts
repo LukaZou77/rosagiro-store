@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { orderDetailFeedbackPath, orderListReturnPath } from "@/lib/admin-order-navigation";
 import { prisma } from "@/lib/db";
 import { canUpdateOrderStatus, orderStatuses } from "@/lib/order-fulfillment";
+import { validateFulfillmentProgress } from "@/lib/order-fulfillment-progress";
 import { markOrderPaid, OrderError } from "@/lib/orders";
 import { isPaymentConfirmed } from "@/lib/payments";
 import { recordCreatedOrderProductMetrics } from "@/lib/product-daily-metrics";
@@ -64,6 +65,46 @@ export async function updateOrderStatusAction(formData: FormData) {
   revalidatePath(detailPath);
   revalidatePath(`/pedido/${encodeURIComponent(orderNumber)}`);
   if (formData.get("detail") === "1") redirect(orderDetailFeedbackPath(detailPath, "saved", "1", returnTo));
+}
+
+export async function updateFulfillmentProgressAction(formData: FormData) {
+  const orderNumber = String(formData.get("orderNumber") || "").trim();
+  const detailPath = `/admin/pedidos/${encodeURIComponent(orderNumber)}`;
+  const returnTo = formData.get("returnTo");
+  await requireAdmin(orderNumber ? orderDetailLoginReturnPath(detailPath, returnTo) : "/admin/pedidos");
+  if (!orderNumber) redirect("/admin/pedidos?error=1");
+
+  const error = await prisma.$transaction(async (tx) => {
+    // Shipment and cancellation acquire this same order lock.
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
+    const current = await tx.order.findUnique({
+      where: { orderNumber },
+      select: {
+        status: true,
+        shippingQuoteStatus: true,
+        stockCheckStatus: true,
+        separateFreightProgress: true,
+        separateFreightQuotedCents: true,
+        fulfillmentProgressVersion: true
+      }
+    });
+    if (!current) return "Pedido não encontrado. / 未找到订单。";
+
+    const result = validateFulfillmentProgress(current, formData);
+    if ("error" in result) return result.error;
+    if (result.changed) {
+      await tx.order.update({
+        where: { orderNumber },
+        data: { ...result.data, fulfillmentProgressVersion: { increment: 1 } }
+      });
+    }
+    return null;
+  });
+
+  if (error) redirect(orderDetailFeedbackPath(detailPath, "error", error, returnTo));
+  revalidatePath(detailPath);
+  revalidatePath(`/pedido/${encodeURIComponent(orderNumber)}`);
+  redirect(orderDetailFeedbackPath(detailPath, "saved", "1", returnTo));
 }
 
 export async function confirmManualOrderPaymentAction(formData: FormData) {
