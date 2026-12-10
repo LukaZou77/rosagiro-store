@@ -11,7 +11,8 @@ import { BODY_AREA_CATEGORY_ORDER } from "@/lib/category-taxonomy";
 import { customerDisplayText, productDisplayName } from "@/lib/display-text";
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
 import { type CatalogPriceRange } from "@/lib/catalog-price-range";
-import { catalogPriceOrderedIds } from "@/lib/catalog-price-order";
+import { catalogPriceOrderedIds, isCatalogPriceSort } from "@/lib/catalog-price-order";
+import { compareCatalogCodeMatches, findCatalogCodeMatches, type CatalogCodeMatches } from "@/lib/catalog-code-search";
 import { productPromotionPricing } from "@/lib/product-wholesale";
 
 export type CatalogProduct = {
@@ -107,10 +108,12 @@ export type CatalogCardProduct = Omit<SelectedCardProduct, "promotionEnabled" | 
   promotionEnabled?: boolean;
   promotionPackagePriceCents?: number | null;
   descriptionPt?: string;
+  matchedCodes?: string[];
 };
 
 type ProductQueryOptions = {
   categorySlug?: string;
+  subcategory?: string;
   brandName?: string;
   query?: string;
   sort?: string;
@@ -123,8 +126,21 @@ type ProductListOptions = ProductQueryOptions & {
   skip?: number;
 };
 
-function productWhere(options: ProductQueryOptions = {}): Prisma.ProductWhereInput {
-  const { categorySlug, brandName, query, stockFilter = "all", activeOnly = true } = options;
+const getCatalogCodeMatches = cache((query: string) => findCatalogCodeMatches(prisma, query));
+
+function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCodeMatches): Prisma.ProductWhereInput {
+  const { categorySlug, subcategory, brandName, stockFilter = "all", activeOnly = true } = options;
+  const query = options.query?.trim().replace(/[\\%_]/g, "\\$&");
+  const searchWhere = codeMatches?.size
+    ? [{ id: { in: [...codeMatches.keys()] } }]
+    : query
+      ? [
+          { name: { contains: query, mode: "insensitive" } },
+          { subcategory: { contains: query, mode: "insensitive" } },
+          { descriptionPt: { contains: query, mode: "insensitive" } },
+          { brand: { name: { contains: query, mode: "insensitive" } } }
+        ] satisfies Prisma.ProductWhereInput[]
+      : undefined;
 
   return {
     deletedAt: null,
@@ -135,6 +151,7 @@ function productWhere(options: ProductQueryOptions = {}): Prisma.ProductWhereInp
         ? { not: SOURCE_CATALOG_CONSULTATION_STATUS }
         : undefined,
     category: categorySlug && categorySlug !== "all" ? { slug: categorySlug } : undefined,
+    subcategory,
     brand: brandName && brandName !== "all" ? { name: brandName } : undefined,
     inventory: INVENTORY_MANAGEMENT_ENABLED
       ? stockFilter === "ready"
@@ -143,14 +160,7 @@ function productWhere(options: ProductQueryOptions = {}): Prisma.ProductWhereInp
           ? { quantity: 0 }
           : undefined
       : undefined,
-    OR: query
-      ? [
-          { name: { contains: query, mode: "insensitive" } },
-          { subcategory: { contains: query, mode: "insensitive" } },
-          { descriptionPt: { contains: query, mode: "insensitive" } },
-          { brand: { name: { contains: query, mode: "insensitive" } } }
-        ]
-      : undefined
+    OR: searchWhere
   };
 }
 
@@ -203,6 +213,10 @@ function withProductCardDisplayText(product: CatalogCardProduct): CatalogCardPro
       label: customerDisplayText(product.category.label)
     }
   };
+}
+
+function withProductSearchResult(product: CatalogCardProduct, matches: CatalogCodeMatches): CatalogCardProduct {
+  return { ...withProductCardDisplayText(product), matchedCodes: matches.get(product.id)?.codes };
 }
 
 const getCategoriesCached = unstable_cache(async function getCategories() {
@@ -327,29 +341,33 @@ export const getActiveBrandSummary = cache(getActiveBrandSummaryCached);
 
 export async function getProducts(options: ProductListOptions = {}) {
   const { sort = "featured", take, skip } = options;
+  const codeMatches = await getCatalogCodeMatches(options.query?.trim() || "");
   const products = await prisma.product.findMany({
-    where: productWhere(options),
+    where: productWhere(options, codeMatches),
     select: productCardSelect,
     orderBy: productOrderBy(sort),
     take,
     skip
   });
 
-  return products.map(withProductCardDisplayText);
+  return products.map((product) => withProductSearchResult(product, codeMatches));
 }
 
 export async function getPromotionPage(page = 1, query = "") {
+  const codeMatches = await getCatalogCodeMatches(query.trim());
   const candidates = await prisma.product.findMany({
-    where: { ...productWhere({ query }), promotionEnabled: true },
+    where: { ...productWhere({ query }, codeMatches), promotionEnabled: true },
     select: productCardSelect,
     orderBy: [{ featuredRank: "asc" }, { id: "asc" }]
   });
   const valid = candidates.filter((product) => productPromotionPricing(product));
+  if (codeMatches.size) valid.sort((a, b) => compareCatalogCodeMatches(codeMatches, a.id, b.id));
   const total = valid.length;
   const totalPages = Math.max(1, Math.ceil(total / CATALOG_PAGE_SIZE));
   const safePage = Math.min(Math.max(1, Math.floor(page) || 1), totalPages);
   return {
-    products: valid.slice((safePage - 1) * CATALOG_PAGE_SIZE, safePage * CATALOG_PAGE_SIZE).map(withProductCardDisplayText),
+    products: valid.slice((safePage - 1) * CATALOG_PAGE_SIZE, safePage * CATALOG_PAGE_SIZE)
+      .map((product) => withProductSearchResult(product, codeMatches)),
     total, totalPages, page: safePage
   };
 }
@@ -371,7 +389,8 @@ export async function getHomeProducts() {
 }
 
 export async function getProductCount(options: ProductQueryOptions = {}) {
-  return prisma.product.count({ where: productWhere(options) });
+  const codeMatches = await getCatalogCodeMatches(options.query?.trim() || "");
+  return prisma.product.count({ where: productWhere(options, codeMatches) });
 }
 
 export async function getProductPage(options: ProductQueryOptions & {
@@ -381,16 +400,20 @@ export async function getProductPage(options: ProductQueryOptions & {
 } = {}) {
   const pageSize = Math.max(1, Math.min(96, Math.floor(options.pageSize || CATALOG_PAGE_SIZE)));
   const requestedPage = Math.max(1, Math.floor(options.page || 1));
-  const where = productWhere(options);
-  const { priceRange } = options;
-  if ((priceRange && priceRange !== "all") || options.sort === "price-asc" || options.sort === "price-desc") {
+  const codeMatches = await getCatalogCodeMatches(options.query?.trim() || "");
+  const where = productWhere(options, codeMatches);
+  const { priceRange, sort = "featured" } = options;
+  const compareRelevance = codeMatches.size
+    ? (a: string, b: string) => compareCatalogCodeMatches(codeMatches, a, b)
+    : undefined;
+  if ((priceRange && priceRange !== "all") || isCatalogPriceSort(sort) || (sort === "featured" && compareRelevance)) {
     return prisma.$transaction(async (tx) => {
       const candidates = await tx.product.findMany({
         where,
         select: catalogPriceCandidateSelect,
-        orderBy: [productOrderBy(options.sort), { id: "asc" }]
+        orderBy: [productOrderBy(sort), { id: "asc" }]
       });
-      const filteredIds = catalogPriceOrderedIds(candidates, priceRange || "all", options.sort);
+      const filteredIds = catalogPriceOrderedIds(candidates, priceRange || "all", sort, compareRelevance);
       const total = filteredIds.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
       const page = Math.min(requestedPage, totalPages);
@@ -401,7 +424,7 @@ export async function getProductPage(options: ProductQueryOptions & {
       const productById = new Map(pageProducts.map((product) => [product.id, product]));
       const products = pageIds.flatMap((id) => {
         const product = productById.get(id);
-        return product ? [withProductCardDisplayText(product)] : [];
+        return product ? [withProductSearchResult(product, codeMatches)] : [];
       });
 
       return {
@@ -420,7 +443,7 @@ export async function getProductPage(options: ProductQueryOptions & {
     prisma.product.findMany({
       where,
       select: productCardSelect,
-      orderBy: productOrderBy(options.sort),
+      orderBy: [productOrderBy(sort), { id: "asc" }],
       take: pageSize,
       skip: (requestedPage - 1) * pageSize
     })
@@ -429,7 +452,7 @@ export async function getProductPage(options: ProductQueryOptions & {
   const page = Math.min(requestedPage, totalPages);
 
   return {
-    products: products.map(withProductCardDisplayText),
+    products: products.map((product) => withProductSearchResult(product, codeMatches)),
     total,
     page,
     pageSize,
@@ -440,13 +463,31 @@ export async function getProductPage(options: ProductQueryOptions & {
 }
 
 export async function getProductAvailabilityCounts(options: Omit<ProductQueryOptions, "stockFilter"> = {}) {
+  const codeMatches = await getCatalogCodeMatches(options.query?.trim() || "");
   const [ready, out] = await Promise.all([
-    prisma.product.count({ where: productWhere({ ...options, stockFilter: "ready" }) }),
-    prisma.product.count({ where: productWhere({ ...options, stockFilter: "out" }) })
+    prisma.product.count({ where: productWhere({ ...options, stockFilter: "ready" }, codeMatches) }),
+    prisma.product.count({ where: productWhere({ ...options, stockFilter: "out" }, codeMatches) })
   ]);
 
   return { ready, out };
 }
+
+const getSubcategoryOptionsCached = unstable_cache(async function getSubcategoryOptions(categorySlug: string) {
+  if (categorySlug === "all") return [];
+  const rows = await prisma.product.groupBy({
+    where: productWhere({ categorySlug }),
+    by: ["subcategory"]
+  });
+  return rows
+    .map(({ subcategory }) => ({ value: subcategory, label: customerDisplayText(subcategory) }))
+    .filter(({ label }) => label)
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+}, ["storefront-category-subcategories"], {
+  revalidate: 3600,
+  tags: [STOREFRONT_CATALOG_CACHE_TAG]
+});
+
+export const getSubcategoryOptionsForCategory = cache(getSubcategoryOptionsCached);
 
 export async function getBrandOptionsForCategory(categorySlug?: string) {
   const brands = await prisma.brand.findMany({

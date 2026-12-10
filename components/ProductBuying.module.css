@@ -181,3 +181,7 @@
     font-size: clamp(0.875rem, 14cqi, 1.35rem);
   }
 }
+:global(.product-card-tags) > .cardSearchCodes {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

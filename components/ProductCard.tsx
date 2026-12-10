@@ -8,9 +8,8 @@ import type { CatalogCardProduct } from "@/lib/catalog";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import {
+  productCardPricing,
   productWholesalePackageLabel,
-  productWholesalePackagePieces,
-  productWholesalePackagePriceCents,
   productPromotionPricing
 } from "@/lib/product-wholesale";
 import {
@@ -21,7 +20,6 @@ import {
 import { siteConfig } from "@/lib/site-config";
 import { isProductStockConsultationRequired, isSourceCatalogConsultationProduct, sourceCatalogPriceLabel } from "@/lib/source-catalog-product";
 import { buildProductWhatsAppHref } from "@/lib/whatsapp";
-import { wholesaleReferenceUnitPriceCents } from "@/lib/wholesale-order";
 
 function normalizedLabel(value: string) {
   return value
@@ -57,14 +55,11 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
   const shortStockLabel = productShortStockLabel(product);
   const whatsappHref = buildProductWhatsAppHref(product, whatsappPhone);
   const infoTags = productCardTags(product);
-  const packagePieces = productWholesalePackagePieces(product);
-  const packagePriceCents = productWholesalePackagePriceCents(product);
+  const { package: displayedPackage, displayPriceCents: displayPrice } = productCardPricing(product);
+  const packagePieces = displayedPackage?.pieces;
   const promotion = productPromotionPricing(product);
-  const available = Boolean(!consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
+  const available = Boolean(packagePieces && quantity >= packagePieces);
   const packageOrderable = available;
-  const displayPrice = !consultationOnly && packagePieces && packagePriceCents
-    ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
-    : product.priceCents;
   const showBrand = shouldDisplayProductBrand(product.brand.name);
   const priceLabel = isSourceCatalogConsultationProduct(product)
     ? sourceCatalogPriceLabel(product.wholesalePackage)
@@ -97,6 +92,13 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
         <Link href={`/produto/${product.slug}`} className="product-card-title" title={product.name}>
           <h3>{product.name}</h3>
         </Link>
+        {product.matchedCodes?.length ? (
+          <div className="product-card-tags">
+            <span className={buyingStyles.cardSearchCodes}>
+              {product.matchedCodes.length === 1 ? "Código" : "Códigos"} {product.matchedCodes.join(", ")}
+            </span>
+          </div>
+        ) : null}
         {infoTags.length ? (
           <div className="product-card-tags" aria-label="Área de uso e tipo do produto">
             {infoTags.map((tag) => (
@@ -108,12 +110,12 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
           <div className={buyingStyles.cardPrice}>
             <div className={buyingStyles.cardUnitPrice}>
               <strong>{money(displayPrice)}</strong>
-              <span>{!consultationOnly && packagePieces && packagePriceCents ? "/ un. (aprox.)" : priceLabel}</span>
+              <span>{displayedPackage ? "/ un. (aprox.)" : priceLabel}</span>
             </div>
             {promotion ? <small>De <del>{money(promotion.regularPackagePriceCents)}</del> / embalagem</small> : null}
             <small>
-              {!consultationOnly && packagePieces && packagePriceCents
-                ? `${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(packagePriceCents)} por embalagem`
+              {displayedPackage
+                ? `${displayedPackage.pieces} ${displayedPackage.pieces === 1 ? "unidade" : "unidades"} · ${money(displayedPackage.priceCents)} por embalagem`
                 : productWholesalePackageLabel(product)}
             </small>
           </div>
@@ -122,7 +124,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
               <button type="button" disabled>
                 Estoque sob consulta
               </button>
-            ) : !packagePieces || !packagePriceCents ? (
+            ) : !packagePieces ? (
               <Link className="button secondary" href={`/produto/${product.slug}`}>
                 Consultar embalagem
               </Link>

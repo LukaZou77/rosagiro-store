@@ -7809,7 +7809,7 @@ a.readiness-signal:focus-visible {
     position: sticky;
     top: 58px;
     z-index: 15;
-    grid-template-columns: minmax(108px, 0.7fr) minmax(0, 1.3fr);
+    grid-template-columns: minmax(88px, 0.5fr) minmax(0, 1.5fr);
     gap: 7px;
     padding: 6px;
   }
@@ -7821,12 +7821,17 @@ a.readiness-signal:focus-visible {
   }
 
   .catalog-filter-topbar summary {
-    padding-inline: 10px;
+    gap: 4px;
+    padding-inline: 8px;
   }
 
   .catalog-filter-topbar summary::after {
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
+  }
+
+  .catalog-filter-topbar summary:has(strong)::after {
+    display: none;
   }
 
   .catalog-sort-form {
@@ -7843,7 +7848,7 @@ a.readiness-signal:focus-visible {
   }
 
   .catalog-sort-form select {
-    padding-inline: 8px;
+    padding-inline: 6px 0;
     font-size: 0.78rem;
   }
 

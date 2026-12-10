@@ -360,3 +360,19 @@ test("uses the category canonical and noindex for price range pages", () => {
     }
   );
 });
+
+test("uses the category canonical and noindex for subcategory filters", () => {
+  assert.deepEqual(
+    catalogIndexing({
+      path: "/categoria/labios",
+      page: 2,
+      query: "",
+      brand: "all",
+      subcategory: "Batom",
+      stockFilter: "all",
+      sort: "featured",
+      totalPages: 17
+    }),
+    { canonicalPath: "/categoria/labios", shouldNoIndex: true }
+  );
+});

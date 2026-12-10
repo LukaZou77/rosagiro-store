@@ -121,22 +121,26 @@ export function productWholesalePackagePriceCents(product: WholesalePackagePrice
   return productPromotionPricing(product)?.promotionPackagePriceCents ?? productWholesaleRegularPackagePriceCents(product);
 }
 
-/**
- * Returns the per-unit price shown by ProductCard when that value is genuinely
- * a unit price. Source-catalog consultation rows can describe a kit, package,
- * or other sale unit, so only an explicitly verified `unidade` is eligible for
- * unit-price filtering.
- */
-export function productCardDisplayUnitPriceCents(product: WholesalePackagePriceInput) {
-  if (isSourceCatalogConsultationProduct(product)) {
-    if (sourceCatalogVerifiedSaleUnit(product.wholesalePackage) !== "unidade") return null;
-  }
-
+export function productCardPricing(product: WholesalePackagePriceInput) {
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
-  return !isProductStockConsultationRequired(product) && packagePieces && packagePriceCents
-    ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
+  const displayedPackage = !isProductStockConsultationRequired(product) && packagePieces && packagePriceCents
+    ? { pieces: packagePieces, priceCents: packagePriceCents }
+    : null;
+  const displayPriceCents = displayedPackage
+    ? wholesaleReferenceUnitPriceCents(displayedPackage.priceCents, displayedPackage.pieces)
     : product.priceCents;
+  const hasVerifiedUnitPrice = !isSourceCatalogConsultationProduct(product)
+    || sourceCatalogVerifiedSaleUnit(product.wholesalePackage) === "unidade";
+  return {
+    package: displayedPackage,
+    displayPriceCents,
+    unitPriceCents: hasVerifiedUnitPrice ? displayPriceCents : null
+  };
+}
+
+export function productCardDisplayUnitPriceCents(product: WholesalePackagePriceInput) {
+  return productCardPricing(product).unitPriceCents;
 }
 
 export function productWholesaleLineTotalCents(product: WholesalePackagePriceInput, quantity: number) {

@@ -40,6 +40,7 @@ type CatalogIndexingInput = {
   page: number;
   query: string;
   brand: string;
+  subcategory?: string;
   stockFilter: string;
   priceRange?: CatalogPriceRange;
   sort: string;
@@ -155,7 +156,7 @@ export function storefrontMetadata(input: {
 
 export function catalogIndexing(input: CatalogIndexingInput) {
   const hasFilters = Boolean(
-    input.query || input.brand !== "all" || input.stockFilter !== "all" ||
+    input.query || input.brand !== "all" || input.subcategory || input.stockFilter !== "all" ||
     (input.priceRange && input.priceRange !== "all") || input.sort !== "featured"
   );
   const pageOutOfRange = input.page > Math.max(1, input.totalPages);

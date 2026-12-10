@@ -14,7 +14,8 @@ import {
   getCategories,
   getProductAvailabilityCounts,
   getProductCount,
-  getProductPage
+  getProductPage,
+  getSubcategoryOptionsForCategory
 } from "@/lib/catalog";
 import {
   breadcrumbJsonLd,
@@ -30,18 +31,11 @@ import { siteConfig } from "@/lib/site-config";
 import { getStoreProfile } from "@/lib/store-profile";
 import { buildCatalogWhatsAppHref } from "@/lib/whatsapp";
 import { catalogPriceRanges, parseCatalogPriceRange, type CatalogPriceRange } from "@/lib/catalog-price-range";
+import { catalogSortLabels } from "@/lib/catalog-price-order";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-};
-
-const sortLabels: Record<string, string> = {
-  featured: "Destaque",
-  "price-asc": "Menor preço",
-  "price-desc": "Maior preço",
-  "name-asc": "Alfabética (A-Z)",
-  "name-desc": "Alfabética (Z-A)"
 };
 
 const stockLabels: Record<string, string> = {
@@ -55,7 +49,7 @@ function value(input: string | string[] | undefined) {
 }
 
 function safeSort(value: string) {
-  return sortLabels[value] ? value : "featured";
+  return Object.hasOwn(catalogSortLabels, value) ? value as keyof typeof catalogSortLabels : "featured";
 }
 
 function safeStock(value: string) {
@@ -72,7 +66,8 @@ function safePage(value: string | undefined) {
 function catalogHref(categorySlug: string, params: Record<string, string | undefined>) {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, item]) => {
-    if (!item || item === "all" || (key === "sort" && item === "featured") || (key === "page" && item === "1")) return;
+    if (!item || (["brand", "stock", "price"].includes(key) && item === "all") ||
+        (key === "sort" && item === "featured") || (key === "page" && item === "1")) return;
     search.set(key, item);
   });
   const query = search.toString();
@@ -99,8 +94,9 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const indexing = catalogIndexing({
     path,
     page,
-    query: value(queryParams.q) || "",
+    query: value(queryParams.q)?.trim() || "",
     brand: value(queryParams.brand) || "all",
+    subcategory: value(queryParams.subcategory),
     stockFilter: safeStock(value(queryParams.stock) || "all"),
     priceRange: parseCatalogPriceRange(value(queryParams.price)),
     sort: safeSort(value(queryParams.sort) || "featured"),
@@ -122,9 +118,15 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   };
 }
 
+function SortOptions() {
+  return Object.entries(catalogSortLabels).map(([sort, label]) => <option key={sort} value={sort}>{label}</option>);
+}
+
 function FilterFields({
   brand,
   brandOptions,
+  subcategory,
+  subcategoryOptions,
   query,
   sort,
   stockFilter,
@@ -132,6 +134,8 @@ function FilterFields({
 }: {
   brand: string;
   brandOptions: string[];
+  subcategory?: string;
+  subcategoryOptions: Array<{ value: string; label: string }>;
   query: string;
   sort: string;
   stockFilter: string;
@@ -141,8 +145,17 @@ function FilterFields({
     <>
       <label>
         Buscar
-        <input name="q" defaultValue={query} placeholder="Serum, batom, perfume..." />
+        <input name="q" defaultValue={query} placeholder="Nome, marca ou código" />
       </label>
+      {subcategoryOptions.length > 1 || subcategory ? (
+        <label>
+          Subcategoria
+          <select name="subcategory" defaultValue={subcategory || ""}>
+            <option value="">Todas</option>
+            {subcategoryOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      ) : null}
       <label>
         Marca
         <select name="brand" defaultValue={brand}>
@@ -176,11 +189,7 @@ function FilterFields({
       <label>
         Ordenar
         <select name="sort" defaultValue={sort}>
-          <option value="featured">Destaque</option>
-          <option value="price-asc">Menor preço</option>
-          <option value="price-desc">Maior preço</option>
-          <option value="name-asc">Alfabética (A-Z)</option>
-          <option value="name-desc">Alfabética (Z-A)</option>
+          <SortOptions />
         </select>
       </label>
       <button className="button primary wide" type="submit">
@@ -196,6 +205,7 @@ function CatalogPagination({
   totalPages,
   query,
   brand,
+  subcategory,
   stockFilter,
   priceRange,
   sort
@@ -205,6 +215,7 @@ function CatalogPagination({
   totalPages: number;
   query: string;
   brand: string;
+  subcategory?: string;
   stockFilter: string;
   priceRange: CatalogPriceRange;
   sort: string;
@@ -220,6 +231,7 @@ function CatalogPagination({
     catalogHref(categorySlug, {
       q: query,
       brand,
+      subcategory,
       stock: stockFilter,
       price: priceRange,
       sort,
@@ -261,17 +273,23 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   const [{ slug }, queryParams] = await Promise.all([params, searchParams]);
   const categorySlug = slug || "all";
   const brand = value(queryParams.brand) || "all";
-  const query = value(queryParams.q) || "";
+  const query = value(queryParams.q)?.trim() || "";
   const sort = safeSort(value(queryParams.sort) || "featured");
   const stockFilter = safeStock(value(queryParams.stock) || "all");
   const priceRange = parseCatalogPriceRange(value(queryParams.price));
   const page = safePage(value(queryParams.page));
-  const [categories, brandOptions, productPage, availabilityCounts, storeProfile] = await Promise.all([
+  const [categories, brandOptions, subcategoryOptions, storeProfile] = await Promise.all([
     getCategories(),
     getBrandOptionsForCategory(categorySlug),
-    getProductPage({ categorySlug, brandName: brand, query, sort, stockFilter, priceRange, page, pageSize: CATALOG_PAGE_SIZE }),
-    getProductAvailabilityCounts({ categorySlug, brandName: brand, query }),
+    getSubcategoryOptionsForCategory(categorySlug),
     getStoreProfile()
+  ]);
+  const selectedSubcategory = subcategoryOptions.find((option) => option.value === value(queryParams.subcategory));
+  const subcategory = selectedSubcategory?.value;
+  const searchFilters = { categorySlug, subcategory, brandName: brand, query };
+  const [productPage, availabilityCounts] = await Promise.all([
+    getProductPage({ ...searchFilters, sort, stockFilter, priceRange, page, pageSize: CATALOG_PAGE_SIZE }),
+    getProductAvailabilityCounts(searchFilters)
   ]);
   const { products, total, totalPages } = productPage;
   if (page > Math.max(1, totalPages)) notFound();
@@ -281,12 +299,15 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   const categoryTitle = categoryMetadataTitle(categoryLabel, isAllCategory);
   const categoryIntro = categoryIntroText(categoryLabel, total, isAllCategory);
   const whatsappHref = buildCatalogWhatsAppHref(categoryLabel, total, storeProfile.whatsapp);
-  const sortLabel = sortLabels[sort] || sortLabels.featured;
+  const sortLabel = catalogSortLabels[sort];
   const clearHref = catalogHref(categorySlug, {});
-  const currentFilters = { q: query, brand, stock: stockFilter, price: priceRange, sort };
+  const currentFilters = { q: query, brand, subcategory, stock: stockFilter, price: priceRange, sort };
+  const categoryHref = (slug: string) => catalogHref(slug, { ...currentFilters, subcategory: slug === categorySlug ? subcategory : undefined });
+  const filterFields = { brand, brandOptions, subcategory, subcategoryOptions, query, sort, stockFilter, priceRange };
   const activeFilters = [
     query ? { key: "q", label: `Busca: ${query}`, href: catalogHref(categorySlug, { ...currentFilters, q: undefined }) } : null,
     brand !== "all" ? { key: "brand", label: `Marca: ${brand}`, href: catalogHref(categorySlug, { ...currentFilters, brand: undefined }) } : null,
+    selectedSubcategory ? { key: "subcategory", label: selectedSubcategory.label, href: catalogHref(categorySlug, { ...currentFilters, subcategory: undefined }) } : null,
     stockFilter !== "all" ? { key: "stock", label: stockLabels[stockFilter], href: catalogHref(categorySlug, { ...currentFilters, stock: undefined }) } : null,
     priceRange !== "all" ? { key: "price", label: catalogPriceRanges[priceRange].label, href: catalogHref(categorySlug, { ...currentFilters, price: undefined }) } : null
   ].filter((item): item is { key: string; label: string; href: string } => Boolean(item));
@@ -319,6 +340,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             aria-label="Buscar produto, marca ou código"
           />
           <input type="hidden" name="brand" value={brand} />
+          {subcategory ? <input type="hidden" name="subcategory" value={subcategory} /> : null}
           <input type="hidden" name="stock" value={stockFilter} />
           <input type="hidden" name="price" value={priceRange} />
           <input type="hidden" name="sort" value={sort} />
@@ -372,7 +394,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
               </div>
               <p>{siteConfig.mobilePurchase.filterHint}</p>
               <form className="filters" action={`/categoria/${categorySlug}`}>
-                <FilterFields brand={brand} brandOptions={brandOptions} query={query} sort={sort} stockFilter={stockFilter} priceRange={priceRange} />
+                <FilterFields {...filterFields} />
                 <Link className="button secondary wide" href={clearHref}>
                   Limpar
                 </Link>
@@ -382,16 +404,13 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           <form className="catalog-sort-form" action={`/categoria/${categorySlug}`}>
             <input type="hidden" name="q" value={query} />
             <input type="hidden" name="brand" value={brand} />
+            {subcategory ? <input type="hidden" name="subcategory" value={subcategory} /> : null}
             <input type="hidden" name="stock" value={stockFilter} />
             <input type="hidden" name="price" value={priceRange} />
             <label>
               <span>Ordenar</span>
               <select name="sort" defaultValue={sort}>
-                <option value="featured">Destaque</option>
-                <option value="price-asc">Menor preço</option>
-                <option value="price-desc">Maior preço</option>
-                <option value="name-asc">Alfabética (A-Z)</option>
-                <option value="name-desc">Alfabética (Z-A)</option>
+                <SortOptions />
               </select>
             </label>
             <button className="button secondary" type="submit">
@@ -400,7 +419,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           </form>
         </div>
         <form className="filters desktop-filters" action={`/categoria/${categorySlug}`}>
-          <FilterFields brand={brand} brandOptions={brandOptions} query={query} sort={sort} stockFilter={stockFilter} priceRange={priceRange} />
+          <FilterFields {...filterFields} />
           <Link className="button secondary wide" href={clearHref}>
             Limpar filtros
           </Link>
@@ -434,13 +453,13 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             )}
           </div>
           <div className="category-pills">
-            <Link className={categorySlug === "all" ? "active" : ""} href={catalogHref("all", currentFilters)}>
+            <Link className={categorySlug === "all" ? "active" : ""} href={categoryHref("all")}>
               Tudo
             </Link>
             {categories.map((category) => (
               <Link
                 className={categorySlug === category.slug ? "active" : ""}
-                href={catalogHref(category.slug, currentFilters)}
+                href={categoryHref(category.slug)}
                 key={category.slug}
               >
                 {category.label}
@@ -453,7 +472,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             ) : (
               <div className="empty-state">
                 <strong>Nenhum produto encontrado</strong>
-                <p>Tente limpar filtros, mudar a marca ou ver os destaques disponíveis.</p>
+                <p>{query
+                  ? "Confira o código completo, incluindo a variação, tente o nome do produto ou limpe os filtros."
+                  : "Tente mudar a marca, a subcategoria ou limpar os filtros."}</p>
                 <div className="empty-actions">
                   <Link className="button secondary" href={clearHref}>
                     Limpar filtros
@@ -472,6 +493,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             query={query}
             sort={sort}
             stockFilter={stockFilter}
+            subcategory={subcategory}
             priceRange={priceRange}
             totalPages={totalPages}
           />

@@ -20,7 +20,7 @@ test("homepage uses its own shelf without restricting the full catalogue", () =>
   assert.match(home, /getHomeProducts\(\)/);
   assert.doesNotMatch(home, /getProducts\(/);
   const catalogueQuery = catalog.split("export async function getProducts(")[1]?.split("export async function")[0] || "";
-  assert.match(catalogueQuery, /where: productWhere\(options\)/);
+  assert.match(catalogueQuery, /where: productWhere\(options, codeMatches\)/);
   assert.doesNotMatch(catalogueQuery, /\/sku-/);
   assert.doesNotMatch(selection, /\.(update|upsert|delete|create)\(/);
 });
