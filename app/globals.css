@@ -7849,11 +7849,11 @@ a.readiness-signal:focus-visible {
 
   .catalog-sort-form select {
     padding-inline: 6px 0;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
   }
 
   .catalog-sort-form .button {
-    padding-inline: 9px;
+    padding-inline: 7px;
     font-size: 0.74rem;
   }
 

@@ -336,7 +336,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           <input
             name="q"
             defaultValue={query}
-            placeholder="Buscar produto, marca ou código"
+            placeholder="Produto, marca ou código"
             aria-label="Buscar produto, marca ou código"
           />
           <input type="hidden" name="brand" value={brand} />

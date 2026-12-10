@@ -131,16 +131,16 @@ const getCatalogCodeMatches = cache((query: string) => findCatalogCodeMatches(pr
 function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCodeMatches): Prisma.ProductWhereInput {
   const { categorySlug, subcategory, brandName, stockFilter = "all", activeOnly = true } = options;
   const query = options.query?.trim().replace(/[\\%_]/g, "\\$&");
-  const searchWhere = codeMatches?.size
-    ? [{ id: { in: [...codeMatches.keys()] } }]
-    : query
-      ? [
-          { name: { contains: query, mode: "insensitive" } },
-          { subcategory: { contains: query, mode: "insensitive" } },
-          { descriptionPt: { contains: query, mode: "insensitive" } },
-          { brand: { name: { contains: query, mode: "insensitive" } } }
-        ] satisfies Prisma.ProductWhereInput[]
-      : undefined;
+  const searchWhere: Prisma.ProductWhereInput[] = [];
+  if (codeMatches?.size) searchWhere.push({ id: { in: [...codeMatches.keys()] } });
+  if (query && ![...(codeMatches?.values() || [])].some((match) => match.storedCode)) {
+    searchWhere.push(
+      { name: { contains: query, mode: "insensitive" } },
+      { subcategory: { contains: query, mode: "insensitive" } },
+      { descriptionPt: { contains: query, mode: "insensitive" } },
+      { brand: { name: { contains: query, mode: "insensitive" } } }
+    );
+  }
 
   return {
     deletedAt: null,
@@ -160,7 +160,7 @@ function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCo
           ? { quantity: 0 }
           : undefined
       : undefined,
-    OR: searchWhere
+    OR: searchWhere.length ? searchWhere : undefined
   };
 }
 
