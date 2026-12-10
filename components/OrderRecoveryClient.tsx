@@ -122,7 +122,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
           <h2>Envie a mensagem pelo WhatsApp</h2>
           <p>Abra a conversa, envie a mensagem pronta sem alterar o código e volte para esta página. O código vale por 15 minutos.</p>
           <div className={styles.actions}>
-            <a className="button whatsapp" href={screen.whatsappHref} target="_blank" rel="noopener noreferrer">
+            <a className="button whatsapp" data-order-recovery-proof="" href={screen.whatsappHref} target="_blank" rel="noopener noreferrer">
               Abrir WhatsApp
             </a>
             <button className="button primary" type="button" onClick={() => check()} disabled={busy}>

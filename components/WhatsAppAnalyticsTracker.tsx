@@ -48,6 +48,8 @@ export function WhatsAppAnalyticsTracker() {
 
       const link = event.target.closest("a[href]");
       if (!(link instanceof HTMLAnchorElement)) return;
+      // The recovery message is a verification code and must reach WhatsApp verbatim.
+      if (link.hasAttribute("data-order-recovery-proof")) return;
       if (!isWhatsAppTrackingHref(link.href)) return;
       if (analyticsPrivacySignalEnabled()) return;
       const trackingPath = whatsAppInternalTrackingPath(window.location.pathname);
