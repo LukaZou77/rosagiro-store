@@ -35,7 +35,8 @@ export function isVerifiedPaymentReviewIdentity(
 }
 
 export function hasMercadoPagoRefundEvidence(details: Record<string, unknown>) {
-  return (typeof details.transaction_amount_refunded === "number" &&
+  return (details.status === "approved" && details.status_detail === "partially_refunded") ||
+    (typeof details.transaction_amount_refunded === "number" &&
     Number.isFinite(details.transaction_amount_refunded) && details.transaction_amount_refunded > 0) ||
     (Array.isArray(details.refunds) && details.refunds.length > 0);
 }

@@ -29,6 +29,7 @@ export function verifyMercadoPagoPaymentEvidence(details: unknown, expected: Exp
     typeof amount !== "number" ||
     !Number.isFinite(amount) ||
     Math.abs(amount * 100 - expected.totalCents) > 0.000001 ||
+    payment.status_detail === "partially_refunded" ||
     (payment.transaction_amount_refunded != null && payment.transaction_amount_refunded !== 0) ||
     (payment.refunds != null && (!Array.isArray(payment.refunds) || payment.refunds.length > 0))
   ) {

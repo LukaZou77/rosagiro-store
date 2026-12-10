@@ -33,8 +33,18 @@ test("payment verification distinguishes processing and rejected attempts from r
   }
   for (const changed of [
     { status: "refunded" }, { status: "charged_back" }, { status: "green" },
-    { refunds: [{ id: 1 }] }, { transaction_amount_refunded: 1 }
+    { refunds: [{ id: 1 }] }, { transaction_amount_refunded: 1 },
+    { status_detail: "partially_refunded" }, { refunds: {} }, { refunds: "invalid" },
+    { transaction_amount_refunded: "1" }, { transaction_amount_refunded: -1 },
+    { transaction_amount_refunded: Number.NaN }
   ]) {
     assert.equal(verifyMercadoPagoPaymentEvidence({ ...approved, ...changed }, expected), "review");
   }
+});
+
+test("a partial-refund status detail is review even without aggregate refund fields", () => {
+  assert.equal(verifyMercadoPagoPaymentEvidence({
+    ...approved, status_detail: "partially_refunded", refunds: undefined, transaction_amount_refunded: undefined
+  }, expected), "review");
+  assert.equal(verifyMercadoPagoPaymentEvidence({ ...approved, status_detail: "accredited" }, expected), "approved");
 });

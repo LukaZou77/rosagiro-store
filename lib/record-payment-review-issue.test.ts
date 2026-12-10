@@ -118,7 +118,7 @@ test("stored dispute survives a delayed pending webhook, including mediation and
     assert.deepEqual(kinds(), ["PAYMENT_DISPUTE"]);
     assert.equal([...issues.values()][0].providerStatus, status);
   }
-  for (const refund of [{ transaction_amount_refunded: 0.5 }, { refunds: [{ id: 1 }] }]) {
+  for (const refund of [{ transaction_amount_refunded: 0.5 }, { refunds: [{ id: 1 }] }, { status_detail: "partially_refunded" }]) {
     issues.clear(); details = { ...approved, ...refund };
     assert.equal(await verify(), "review");
     assert.deepEqual(kinds(), ["PAYMENT_DISPUTE"]);
@@ -157,7 +157,7 @@ test("duplicate approvals for the winning ID are normal, while a failed evidence
 });
 
 test("webhook partial refunds never settle stock or fulfillment and delayed approvals stay in review", async () => {
-  for (const refund of [{ transaction_amount_refunded: 0.5 }, { refunds: [{ id: 1 }] }]) {
+  for (const refund of [{ transaction_amount_refunded: 0.5 }, { refunds: [{ id: 1 }] }, { status_detail: "partially_refunded" }]) {
     issues.clear(); details = { ...approved, ...refund };
     assert.equal((await notify()).body.status, "PAYMENT_REVIEW");
     assert.equal(settlementCalls, 0);
