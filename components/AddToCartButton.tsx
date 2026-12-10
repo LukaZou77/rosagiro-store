@@ -5,6 +5,7 @@ import { notifyQuickPurchaseOpen, readCart, sameCartLine, writeCart } from "@/co
 import { useCustomerSession } from "@/components/CustomerSession";
 import { trackProductEvent } from "@/components/ProductAnalyticsTracker";
 import { addWholesalePackageQuantity } from "@/lib/wholesale-order";
+import { trackShoppingStage } from "@/lib/shopping-journey-client";
 
 export function AddToCartButton({
   slug,
@@ -46,6 +47,7 @@ export function AddToCartButton({
       if (existing) existing.quantity = nextQuantity;
       else cart.push({ slug, quantity: nextQuantity });
       writeCart(cart);
+      trackShoppingStage("cart_add");
       trackProductEvent({ type: "ADD_TO_CART", slug, skuId: null, quantity: nextQuantity - currentQuantity, item: analyticsItem });
     }
     setFeedback(nextQuantity > currentQuantity ? confirmationLabel : "Limite disponível no pedido");

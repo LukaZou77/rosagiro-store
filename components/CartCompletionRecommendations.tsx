@@ -7,6 +7,7 @@ import { useCustomerSession } from "@/components/CustomerSession";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import type { CartCompletionRecommendation } from "@/lib/cart-completion";
 import { money } from "@/lib/money";
+import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import { siteConfig } from "@/lib/site-config";
 import { addWholesalePackageQuantity } from "@/lib/wholesale-order";
 
@@ -49,6 +50,7 @@ export function CartCompletionRecommendations({
     if (existing) existing.quantity = nextQuantity;
     else cart.push({ slug: recommendation.slug, quantity: nextQuantity });
     writeCart(cart);
+    trackShoppingStage("cart_add");
     if (openDrawerOnAdd) notifyQuickPurchaseOpen();
     setAddedSlug(recommendation.slug);
     if (timeoutRef.current) clearTimeout(timeoutRef.current);

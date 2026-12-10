@@ -17,7 +17,7 @@ const freightDetails: Record<SeparateFreightProgress, { label: string; note?: st
   },
   QUOTED: {
     label: "Cotação registrada, aguardando sua aprovação",
-    note: "Confira o valor e aprove a cotação com o atendimento."
+    note: "Confira o valor com o atendimento. Se preferir recusar a cotação, fale conosco por aqui para revisar o pedido."
   },
   APPROVED: {
     label: "Cotação aprovada",

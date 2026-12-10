@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+export { analyticsPath as normalizeAnalyticsPath } from "@/lib/analytics-navigation";
 
 export const SITE_ANALYTICS_TIME_ZONE = "America/Sao_Paulo";
 export const SITE_ANALYTICS_RANGES = [7, 30, 90] as const;
@@ -32,14 +33,6 @@ export function normalizeAnalyticsIdentifier(value: unknown) {
   const normalized = String(value || "").trim();
   if (normalized.length < 12 || normalized.length > 96) return null;
   return /^[a-zA-Z0-9_-]+$/.test(normalized) ? normalized : null;
-}
-
-export function normalizeAnalyticsPath(value: unknown) {
-  const raw = String(value || "").trim();
-  if (!raw.startsWith("/") || raw.startsWith("//")) return null;
-  const path = raw.split(/[?#]/, 1)[0].replace(/\/{2,}/g, "/").slice(0, 220);
-  if (!path || path.startsWith("/admin") || path.startsWith("/api")) return null;
-  return path;
 }
 
 export function normalizeAnalyticsAttribution(value: unknown) {

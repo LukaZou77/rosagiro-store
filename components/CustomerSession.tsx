@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
+import { trackShoppingStage } from "@/lib/shopping-journey-client";
 
 const CUSTOMER_SESSION_KEY = "bela-viva-customer-session";
 
@@ -96,6 +97,7 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
     if (pendingAction.current) return false;
     openerRef.current = options.trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     pendingAction.current = options;
+    if (options.intent === "add_to_cart") trackShoppingStage("add_identification_open");
     setError("");
     setOpen(true);
     return false;
@@ -140,6 +142,7 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
       }
 
       writeStoredCustomer(result.customer);
+      if (action.intent === "add_to_cart") trackShoppingStage("add_identification_complete");
       setCustomer(result.customer);
       setName(result.customer.name);
       setWhatsapp(result.customer.whatsapp.replace("+55", "").trim());

@@ -9,6 +9,7 @@ import {
   makeAnalyticsId
 } from "@/lib/browser-analytics";
 import { readAttribution } from "@/lib/commerce-analytics";
+import { analyticsPath, analyticsReferrerOrigin } from "@/lib/analytics-navigation";
 
 const VIEW_KEY_PREFIX = "rosagiro-site-view:";
 
@@ -29,16 +30,16 @@ export function SiteAnalyticsTracker() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/api") || analyticsPrivacySignalEnabled()) return;
-    if (recentlyTracked(pathname)) return;
+    const path = analyticsPath(pathname);
+    if (!path || analyticsPrivacySignalEnabled() || recentlyTracked(path)) return;
 
     const attribution = readAttribution();
     const body = JSON.stringify({
       eventId: makeAnalyticsId(),
       anonymousId: getAnalyticsVisitorId(),
       sessionId: getAnalyticsSessionId(),
-      path: pathname,
-      referrer: document.referrer,
+      path,
+      referrer: analyticsReferrerOrigin(document.referrer),
       ...attribution
     });
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { RecoveryState } from "@/lib/order-recovery-core";
+import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import styles from "./OrderRecoveryClient.module.css";
 
 const endpoint = "/api/pedidos/recuperar";
@@ -62,6 +63,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
     event.preventDefault();
     void perform(async () => {
       const next = await recoveryRequest<RecoveryState>({ action: "iniciar", whatsapp: phone });
+      trackShoppingStage("recovery_requested");
       setScreen(next);
       setUseDifferentNumber(false);
     });
@@ -88,6 +90,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
   function openOrder(orderNumber: string) {
     void perform(async () => {
       const { orderHref } = await recoveryRequest<{ orderHref: string }>({ action: "abrir", orderNumber });
+      trackShoppingStage("recovered_order_open");
       window.location.assign(orderHref);
     });
   }

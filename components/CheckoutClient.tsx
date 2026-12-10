@@ -30,7 +30,8 @@ import { separateFreightNotice } from "@/lib/freight-policy";
 import { orderTrackingPath, siteConfig } from "@/lib/site-config";
 import { buildCartWhatsAppHref, buildGeneralWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
 import { checkoutPriceChangedNotice } from "@/lib/wholesale-order";
-import { readAttribution, trackCommerceOnce } from "@/lib/commerce-analytics";
+import { readAttribution } from "@/lib/commerce-analytics";
+import { trackShoppingStage } from "@/lib/shopping-journey-client";
 
 const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
 const manualCepMessage = "Preencha manualmente se o CEP não trouxer todos os dados.";
@@ -310,20 +311,10 @@ export function CheckoutClient({
   };
   const paymentLabel = checkoutPaymentMethods.find((method) => method.value === paymentMethod)?.label || "Pagamento";
 
+  const checkoutOpen = recoveryReady && !recovery && Boolean(items.length && summary && minimumReached && packageReady);
   useEffect(() => {
-    if (!items.length || !summary || !minimumReached || !packageReady) return;
-    trackCommerceOnce(`begin_checkout:${cartKey}`, "begin_checkout", {
-      currency: "BRL",
-      value: subtotal / 100,
-      items: items.map((item) => ({
-        item_id: item.slug,
-        item_name: item.name,
-        item_brand: item.brandName,
-        price: item.quantity > 0 ? item.lineTotalCents / item.quantity / 100 : item.priceCents / 100,
-        quantity: item.quantity
-      }))
-    });
-  }, [cartKey, items, minimumReached, packageReady, subtotal, summary]);
+    if (checkoutOpen) trackShoppingStage("checkout_open");
+  }, [checkoutOpen]);
   const stepSummaries: Record<CheckoutStep, string> = {
     contact: contactComplete
       ? `${contactValue.name.trim()} · ${contactValue.phone.trim()}`
@@ -383,6 +374,7 @@ export function CheckoutClient({
   }
 
   function failStep(step: CheckoutStep, message: string, fieldName?: string) {
+    if (step === "address" && fieldName) trackShoppingStage("address_incomplete");
     setActiveStep(step);
     setStepError({ message, fieldName });
     window.setTimeout(() => {
@@ -796,6 +788,7 @@ export function CheckoutClient({
         if (!isCurrent()) return;
         controller.abort();
         setCepStatus("error");
+        trackShoppingStage("cep_unavailable");
         setCepMessage("A consulta do CEP demorou demais. Preencha o endereço manualmente.");
         setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
       }, 8000);
@@ -806,6 +799,7 @@ export function CheckoutClient({
           setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
           if (result.status === "not-found") {
             setCepStatus("not-found");
+            trackShoppingStage("cep_not_found");
             setCepMessage("CEP não encontrado. Confira o código ou preencha o endereço manualmente.");
             return;
           }
@@ -829,6 +823,7 @@ export function CheckoutClient({
         .catch(() => {
           if (!isCurrent()) return;
           setCepStatus("error");
+          trackShoppingStage("cep_unavailable");
           setCepMessage("Não foi possível consultar o CEP agora. Preencha o endereço manualmente.");
           setStepError((current) => current?.message === addressLookupPendingMessage ? null : current);
         })
@@ -883,6 +878,8 @@ export function CheckoutClient({
       }
 
       setPaymentPendingMessage(result.message || "");
+      if (result.order.externalRedirect) trackShoppingStage("payment_ready");
+      if (result.order.paymentPending) trackShoppingStage("payment_init_pending");
       setContact(emptyContact);
       setContactTouched({ name: false, phone: false });
       replaceCepLookup("", null);
@@ -1409,6 +1406,7 @@ export function CheckoutClient({
             <div className="checkout-step-subsection">
               <h2>Frete cobrado separadamente</h2>
               <p className="cep-status warning" id="checkout-separate-freight-note">{separateFreightNotice}</p>
+              <p>Se preferir consultar o frete antes de pagar os produtos, <WhatsAppLink href={`${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent("Oi! Quero consultar o frete antes de pagar os produtos. Posso enviar meu CEP e a lista de itens?")}`}>peça uma estimativa pelo WhatsApp</WhatsAppLink>.</p>
               <label className="checkbox-label">
                 <input
                   name="freightSeparateAccepted"

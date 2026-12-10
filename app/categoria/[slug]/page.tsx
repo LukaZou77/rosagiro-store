@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
 import { CatalogPagePicker } from "@/components/CatalogPagePicker";
+import { SearchResultTracker } from "@/components/SearchResultTracker";
 import { StoreShell } from "@/components/StoreShell";
 import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
@@ -295,6 +296,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
 
   return (
     <StoreShell categories={categories}>
+      {query.trim() ? <SearchResultTracker found={total > 0} /> : null}
       <StructuredData
         data={[
           breadcrumbJsonLd([

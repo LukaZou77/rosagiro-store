@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminBusinessTrend } from "@/components/AdminBusinessTrend";
 import { AdminProductLeaderboards } from "@/components/AdminProductLeaderboards";
+import { AdminShoppingStages } from "@/components/AdminShoppingStages";
 import { AdminShell } from "@/components/AdminShell";
 import { getAdminBusinessAnalytics, type BusinessMetricKey } from "@/lib/admin-business-analytics";
 import { createAdminTranslator } from "@/lib/admin-i18n";
@@ -130,6 +131,7 @@ export default async function AdminAnalyticsPage({ searchParams }: PageProps) {
       </div>
 
       <AdminProductLeaderboards leaderboards={analytics.leaderboards} />
+      <AdminShoppingStages start={analytics.window.currentStart} end={analytics.window.currentEnd} locale={locale} />
 
       <div className="admin-method-note">
         <strong>{t("Como os números são calculados", "统计口径")}</strong>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { analyticsReferrerOrigin } from "./analytics-navigation";
 import {
   analyticsDateKeys,
   analyticsDeviceType,
@@ -20,11 +21,15 @@ test("normaliza identificadores e rejeita entradas manipuladas", () => {
 
 test("mantem somente o caminho interno sem query", () => {
   assert.equal(normalizeAnalyticsPath("/produto/batom?gclid=segredo#foto"), "/produto/batom");
+  assert.equal(normalizeAnalyticsPath("/pedido/acesso/RG-EXEMPLO?token=privado"), "/pedido/[orderNumber]");
+  assert.equal(normalizeAnalyticsPath("/pagamento-simulado/RG-EXEMPLO"), "/pagamento-simulado/[orderNumber]");
   assert.equal(normalizeAnalyticsPath("/admin/pedidos"), null);
   assert.equal(normalizeAnalyticsPath("https://example.com/produto"), null);
 });
 
 test("armazena apenas host de referencia externo", () => {
+  assert.equal(analyticsReferrerOrigin("https://example.test/pedido/RG-EXEMPLO?token=privado"), "https://example.test");
+  assert.equal(analyticsReferrerOrigin(""), "");
   assert.equal(normalizeReferrerHost("https://www.google.com/search?q=batom", "rosagiro.com.br"), "google.com");
   assert.equal(normalizeReferrerHost("https://www.rosagiro.com.br/produto", "rosagiro.com.br"), null);
 });

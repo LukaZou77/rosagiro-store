@@ -9,6 +9,8 @@ import {
 } from "@/lib/browser-analytics";
 import { readAttribution } from "@/lib/commerce-analytics";
 import { isWhatsAppTrackingHref } from "@/lib/google-ads";
+import { trackShoppingStage } from "@/lib/shopping-journey-client";
+import { analyticsReferrerOrigin } from "@/lib/analytics-navigation";
 import {
   prepareWhatsAppInquiryHref,
   whatsAppAnalyticsDestination,
@@ -22,7 +24,7 @@ function recordInternalWhatsAppClick(eventId: string, inquiryReference: string, 
     anonymousId: getAnalyticsVisitorId(),
     sessionId: getAnalyticsSessionId(),
     path,
-    referrer: document.referrer,
+    referrer: analyticsReferrerOrigin(document.referrer),
     ...readAttribution()
   });
 
@@ -54,6 +56,9 @@ export function WhatsAppAnalyticsTracker() {
       if (analyticsPrivacySignalEnabled()) return;
       const trackingPath = whatsAppInternalTrackingPath(window.location.pathname);
       if (!trackingPath) return;
+      if (["/checkout", "/acompanhar-pedido", "/pedido/[orderNumber]"].includes(trackingPath)) {
+        trackShoppingStage("order_help_click");
+      }
 
       const prepared = prepareWhatsAppInquiryHref(link.href, makeAnalyticsId());
       if (!prepared) return;

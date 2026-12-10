@@ -233,18 +233,20 @@ export async function getAdminOperationsDashboard(rawRange: unknown) {
 export async function deleteExpiredSiteAnalytics(now = new Date()) {
   const rawCutoff = analyticsRetentionCutoff(now);
   const visitorCutoff = analyticsVisitorRetentionCutoff(now);
-  const [pageViews, whatsappClicks, productEvents, visitorDays, whatsappSessionDays] = await prisma.$transaction([
+  const [pageViews, whatsappClicks, productEvents, visitorDays, whatsappSessionDays, shoppingStageDays] = await prisma.$transaction([
     prisma.sitePageView.deleteMany({ where: { occurredAt: { lt: rawCutoff } } }),
     prisma.whatsAppClickEvent.deleteMany({ where: { occurredAt: { lt: rawCutoff } } }),
     prisma.productAnalyticsEvent.deleteMany({ where: { createdAt: { lt: rawCutoff } } }),
     prisma.analyticsVisitorDay.deleteMany({ where: { eventDate: { lt: visitorCutoff } } }),
-    prisma.whatsAppSessionDay.deleteMany({ where: { eventDate: { lt: visitorCutoff } } })
+    prisma.whatsAppSessionDay.deleteMany({ where: { eventDate: { lt: visitorCutoff } } }),
+    prisma.shoppingStageDay.deleteMany({ where: { eventDate: { lt: visitorCutoff } } })
   ]);
   return {
     pageViews: pageViews.count,
     whatsappClicks: whatsappClicks.count,
     productEvents: productEvents.count,
     visitorDays: visitorDays.count,
-    whatsappSessionDays: whatsappSessionDays.count
+    whatsappSessionDays: whatsappSessionDays.count,
+    shoppingStageDays: shoppingStageDays.count
   };
 }

@@ -1,4 +1,5 @@
 import { isPaymentConfirmed } from "@/lib/payments";
+export { analyticsPath as whatsAppInternalTrackingPath } from "@/lib/analytics-navigation";
 
 const WHATSAPP_HOSTS = new Set(["wa.me", "api.whatsapp.com", "web.whatsapp.com"]);
 const INQUIRY_REFERENCE_PREFIX = "RGWA-";
@@ -75,16 +76,6 @@ export function whatsAppAnalyticsDestination(href: string) {
   } catch {
     return null;
   }
-}
-
-export function whatsAppInternalTrackingPath(pathname: string) {
-  const path = String(pathname || "").split(/[?#]/, 1)[0].replace(/\/{2,}/g, "/");
-  const lowerPath = path.toLowerCase();
-  if (!path.startsWith("/") || lowerPath === "/admin" || lowerPath.startsWith("/admin/")) return null;
-  if (lowerPath === "/api" || lowerPath.startsWith("/api/")) return null;
-  if (lowerPath.startsWith("/pedido/")) return "/pedido/[orderNumber]";
-  if (lowerPath.startsWith("/pagamento-simulado/")) return "/pagamento-simulado/[orderNumber]";
-  return path;
 }
 
 export type WhatsAppOrderLinkError =

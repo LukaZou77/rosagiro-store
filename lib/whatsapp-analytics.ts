@@ -14,8 +14,7 @@ import {
 import { analyticsHashSecret } from "@/lib/site-analytics";
 import {
   normalizeWhatsAppInquiryReference,
-  whatsAppInquiryReference,
-  whatsAppInternalTrackingPath
+  whatsAppInquiryReference
 } from "@/lib/whatsapp-inquiry";
 
 type WhatsAppClickPayload = {
@@ -58,8 +57,7 @@ export async function recordWhatsAppClick(payload: WhatsAppClickPayload, headers
   const eventId = normalizeAnalyticsIdentifier(payload.eventId);
   const anonymousId = normalizeAnalyticsIdentifier(payload.anonymousId);
   const sessionId = normalizeAnalyticsIdentifier(payload.sessionId);
-  const normalizedPath = normalizeAnalyticsPath(payload.path);
-  const path = normalizedPath ? whatsAppInternalTrackingPath(normalizedPath) : null;
+  const path = normalizeAnalyticsPath(payload.path);
   if (!eventId || !anonymousId || !sessionId || !path) return { ok: false, ignored: false } as const;
   const inquiryReference = normalizeWhatsAppInquiryReference(payload.inquiryReference);
   if (inquiryReference !== whatsAppInquiryReference(eventId)) return { ok: false, ignored: false } as const;

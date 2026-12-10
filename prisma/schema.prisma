@@ -286,6 +286,14 @@ model ProductAnalyticsEvent {
   @@index([productSlug, eventDate])
 }
 
+model ShoppingStageDay {
+  eventDate   DateTime @db.Date
+  stage       String   @db.VarChar(32)
+  sessionHash String   @db.Char(64)
+
+  @@id([eventDate, stage, sessionHash])
+}
+
 model SitePageView {
   id           String   @id @default(cuid())
   eventId      String   @unique
