@@ -18,6 +18,7 @@ const bundle = await build({
     resolveDir: process.cwd()
   },
   bundle: true, format: "iife", platform: "browser", jsx: "automatic", write: false,
+  outfile: "checkout-bundle.js",
   define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" },
   plugins: [{
     name: "browser-mocks",
@@ -33,7 +34,9 @@ const number = "RG-TESTE-1001";
 const cart = [{ slug: "produto-teste", quantity: 12 }];
 const companyDocument = "12.abc.345/01de-35";
 const emailAddress = "teste@example.test";
-const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+const bundleJs = bundle.outputFiles.find((file) => file.path.endsWith("checkout-bundle.js")).text;
+const bundleCss = bundle.outputFiles.find((file) => file.path.endsWith("checkout-bundle.css")).text;
+const css = `${await readFile(new URL("../app/globals.css", import.meta.url), "utf8")}\n${bundleCss}`;
 
 function checkoutStep(form, name) {
   return form.locator(`[data-checkout-step="${name}"]`);
@@ -139,10 +142,12 @@ async function verifyCepChanges(page, form, releaseDelayedCep, releaseGenericCep
 try {
   const page = await browser.newPage();
   const requests = [];
+  const paymentChecks = [];
   const pageErrors = [];
   let failNextSummary = false;
   let mockResponse = "non-json";
   let mockPaymentStatus = "PENDING";
+  let mockVerificationState = "review";
   let releaseDelayedCep;
   let releaseGenericCep;
   const delayedCep = new Promise((resolve) => { releaseDelayedCep = resolve; });
@@ -167,7 +172,7 @@ try {
     if (origin !== "http://127.0.0.1:9242") return route.abort();
     if (path === "/") return route.fulfill({ contentType: "text/html", body: `<link rel="stylesheet" href="/checkout.css"><div id="root"></div><script src="/checkout-bundle.js"></script>` });
     if (path === "/checkout.css") return route.fulfill({ contentType: "text/css", body: css });
-    if (path === "/checkout-bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundle.outputFiles[0].text });
+    if (path === "/checkout-bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundleJs });
     if (path === "/api/cart/summary") {
       if (failNextSummary) {
         failNextSummary = false;
@@ -204,7 +209,14 @@ try {
       return route.fulfill({ json: order });
     }
     if (path === `/pedido/${number}/pagamento` && route.request().method() === "HEAD") {
-      return route.fulfill({ status: 200, headers: { "X-RosaGiro-Payment-Status": mockPaymentStatus } });
+      return route.fulfill({ status: 200, headers: {
+        "X-RosaGiro-Payment-Status": mockPaymentStatus,
+        "X-RosaGiro-Payment-Provider": "MERCADO_PAGO"
+      } });
+    }
+    if (path === `/pedido/${number}/pagamento/verificar` && route.request().method() === "POST") {
+      paymentChecks.push(route.request().postDataJSON());
+      return route.fulfill({ json: { state: mockVerificationState } });
     }
     return route.abort();
   });
@@ -233,6 +245,7 @@ try {
   const copyNumber = page.getByRole("button", { name: "Copiar número do pedido", exact: true });
   const orderDetails = page.getByRole("link", { name: "Ver detalhes do pedido", exact: true });
   const trackOrder = page.getByRole("link", { name: "Acompanhar pedido", exact: true });
+  const verifyPayment = page.getByRole("button", { name: "Verificar pagamento", exact: true });
   const paymentLink = page.getByRole("link", { name: "Continuar pagamento no Mercado Pago", exact: true });
 
   await email.fill("teste");
@@ -316,9 +329,18 @@ try {
   await orderDetails.waitFor();
   assert.equal(await orderNumber.inputValue(), number);
   assert.equal(await paymentLink.count(), 0);
+  assert.equal(paymentChecks.length, 0);
+  await verifyPayment.click();
+  await page.getByRole("status").filter({ hasText: "Pagamento precisa de conferência" }).waitFor();
+  assert.equal(await paymentLink.count(), 0);
+  await page.getByRole("link", { name: "Conferir pagamento pelo WhatsApp", exact: true }).waitFor();
   mockPaymentStatus = "MERCADO_PAGO";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  assert.equal(await paymentLink.count(), 0);
+  mockVerificationState = "available";
+  await verifyPayment.press("Enter");
   assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
+  assert.deepEqual(paymentChecks, [{}, {}]);
 
   await page.evaluate((initialCart) => {
     localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
@@ -347,6 +369,8 @@ try {
   assert.equal(await page.evaluate(() => window.checkoutNavigationTarget), undefined);
   assert.deepEqual(requests[4], requests[3]);
   assert.equal(await orderDetails.getAttribute("href"), `/pedido/${number}`);
+  assert.equal(await paymentLink.count(), 0);
+  await verifyPayment.click();
   assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
   mockPaymentStatus = "PAID";
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
@@ -354,7 +378,7 @@ try {
   assert.equal(await paymentLink.count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
   assert.deepEqual(pageErrors, []);
-  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, protected payment link, storage denial, and cart and private snapshot cleanup.");
+  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, explicit payment check and protected link, storage denial, and cart and private snapshot cleanup.");
 } finally {
   await browser.close();
 }

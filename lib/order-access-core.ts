@@ -2,12 +2,15 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const ORDER_ACCESS_COOKIE_DAYS = 30;
 export const ORDER_SHARE_GRANT_MINUTES = 15;
+export const PAYMENT_CONTINUATION_SECONDS = 90;
 
 const TOKEN_VERSION = "v1";
 const COOKIE_PURPOSE = "order-cookie";
 const SHARE_PURPOSE = "order-share";
 
-type GrantPurpose = typeof COOKIE_PURPOSE | typeof SHARE_PURPOSE;
+const PAYMENT_PURPOSE = "payment-continuation";
+
+type GrantPurpose = typeof COOKIE_PURPOSE | typeof SHARE_PURPOSE | typeof PAYMENT_PURPOSE;
 
 type CreateGrantOptions = {
   now?: number;
@@ -120,6 +123,19 @@ export function verifyOrderShareGrant(
   now = Date.now()
 ) {
   return verifyGrant(orderNumber, token, SHARE_PURPOSE, secret, now);
+}
+
+export function createPaymentContinuationGrant(orderNumber: string, secret: string, options?: CreateGrantOptions) {
+  return createGrant(orderNumber, PAYMENT_PURPOSE, PAYMENT_CONTINUATION_SECONDS * 1000, secret, options);
+}
+
+export function verifyPaymentContinuationGrant(
+  orderNumber: string,
+  token: string | null | undefined,
+  secret: string,
+  now = Date.now()
+) {
+  return verifyGrant(orderNumber, token, PAYMENT_PURPOSE, secret, now);
 }
 
 export function orderAccessAllowed(input: {

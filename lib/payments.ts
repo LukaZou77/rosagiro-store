@@ -12,6 +12,7 @@ type PaymentRuntimeEnv = Partial<Pick<NodeJS.ProcessEnv,
 export const simulatedPaymentPendingStatus = "test_simulation_pending";
 export const simulatedPaymentConfirmedStatus = "test_simulation_confirmed";
 export const checkoutPaymentStatusHeader = "X-RosaGiro-Payment-Status";
+export const checkoutPaymentProviderHeader = "X-RosaGiro-Payment-Provider";
 
 export const storefrontPaymentLabel = "Pix, cartão de crédito com parcelamento e transferência bancária";
 export const storefrontPaymentNote = "Aceitamos Pix e cartão de crédito com parcelamento pelo Mercado Pago. As parcelas disponíveis, os valores, as taxas e a aprovação são exibidos na página de pagamento. Para transferência bancária, confirme os dados com o atendimento pelo WhatsApp. Confirme a disponibilidade dos produtos antes de pagar.";

@@ -6,6 +6,7 @@ import { cartLineKey, readCart, useCart, writeCart } from "@/components/CartCoun
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { useCustomerSession } from "@/components/CustomerSession";
+import { MercadoPagoPaymentRecovery } from "@/components/MercadoPagoPaymentRecovery";
 import { MinimumOrderNotice } from "@/components/MinimumOrderNotice";
 import { StoreTrustSignals } from "@/components/StoreTrustSignals";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
@@ -24,10 +25,10 @@ import {
 import { cepDigits, formatCep, lookupCep } from "@/lib/cep";
 import { cleanCustomerName, normalizeBrazilWhatsapp } from "@/lib/customer-session";
 import { money } from "@/lib/money";
-import { checkoutPaymentStatusHeader, paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
+import { checkoutPaymentProviderHeader, checkoutPaymentStatusHeader, paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
 import { separateFreightNotice } from "@/lib/freight-policy";
 import { orderTrackingPath, siteConfig } from "@/lib/site-config";
-import { buildCartWhatsAppHref, buildGeneralWhatsAppHref } from "@/lib/whatsapp";
+import { buildCartWhatsAppHref, buildGeneralWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
 import { checkoutPriceChangedNotice } from "@/lib/wholesale-order";
 import { readAttribution, trackCommerceOnce } from "@/lib/commerce-analytics";
 
@@ -39,7 +40,6 @@ const addressLookupPendingMessage = "Aguarde a consulta do endereço para contin
 const checkoutStepOrder = ["contact", "address", "payment"] as const;
 const summaryUnavailableMessage = "Não foi possível carregar o resumo do pedido.";
 const paymentStatusMessages = new Map([
-  ["MERCADO_PAGO", "Aguardando pagamento pelo Mercado Pago."],
   ["PENDING", "Aguardando pagamento."],
   ["PAID", "Pagamento confirmado."],
   ["CANCELED", "Pedido cancelado."],
@@ -144,7 +144,7 @@ export function CheckoutClient({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [paymentPendingMessage, setPaymentPendingMessage] = useState("");
-  const [paymentState, setPaymentState] = useState<{ href: string; status: string } | null>(null);
+  const [paymentState, setPaymentState] = useState<{ href: string; status: string; mercadoPago: boolean } | null>(null);
   const [cartCleanupFailed, setCartCleanupFailed] = useState(false);
   const { recovery, persisted: recoveryPersisted, ready: recoveryReady } = useSyncExternalStore(
     subscribeCheckoutRecovery, getCheckoutRecovery, getServerCheckoutRecovery
@@ -167,7 +167,9 @@ export function CheckoutClient({
   const confirmedOrder = recovery?.status === "confirmed" ? recovery.order : null;
   const orderHref = confirmedOrder ? `/pedido/${encodeURIComponent(confirmedOrder.orderNumber)}` : "";
   const paymentHref = orderHref ? `${orderHref}/pagamento` : "";
-  const paymentStatus = paymentState?.href === paymentHref ? paymentState.status : "";
+  const savedPaymentState = paymentState?.href === paymentHref ? paymentState : null;
+  const paymentStatus = savedPaymentState?.status || "";
+  const mercadoPagoPayment = savedPaymentState?.mercadoPago ?? confirmedOrder?.externalRedirect;
   const localPaymentHref = confirmedOrder?.redirectTo === `/pagamento-simulado/${confirmedOrder?.orderNumber}`
     ? confirmedOrder.redirectTo : "";
   const canRetryCheckout = recovery?.status === "pending" && !recovery.conflict;
@@ -180,21 +182,23 @@ export function CheckoutClient({
     if (!paymentHref) return;
     let controller: AbortController;
 
-    function refreshPaymentStatus(event?: Event) {
-      if (event) setPaymentState(null);
+    function refreshPaymentStatus() {
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
 
       fetch(paymentHref, { method: "HEAD", cache: "no-store", redirect: "error", signal })
         .then((response) => {
-          if (!signal.aborted) {
-            setPaymentState({ href: paymentHref, status: response.ok ? response.headers.get(checkoutPaymentStatusHeader) || "" : "" });
+          if (!signal.aborted && response.ok) {
+            const status = response.headers.get(checkoutPaymentStatusHeader) || "";
+            setPaymentState({
+              href: paymentHref,
+              status,
+              mercadoPago: response.headers.get(checkoutPaymentProviderHeader) === "MERCADO_PAGO" || status === "MERCADO_PAGO"
+            });
           }
         })
-        .catch(() => {
-          if (!signal.aborted) setPaymentState({ href: paymentHref, status: "" });
-        });
+        .catch(() => { /* The order detail link remains available when status cannot be loaded. */ });
     }
 
     refreshPaymentStatus();
@@ -962,9 +966,9 @@ export function CheckoutClient({
   }
 
   if (recovery) {
-    const canContinueMercadoPago = paymentStatus === "MERCADO_PAGO";
-    const canContinueLocalPayment = paymentStatus === "PENDING" && Boolean(localPaymentHref);
-    const canContinuePayment = canContinueMercadoPago || canContinueLocalPayment;
+    const canVerifyMercadoPago = mercadoPagoPayment && paymentStatus !== "PAID" && paymentStatus !== "CANCELED";
+    const canContinueLocalPayment = !mercadoPagoPayment && paymentStatus === "PENDING" && Boolean(localPaymentHref);
+    const initialMercadoPagoStatus = paymentStatus === "PROCESSING" ? "processing" : paymentStatus === "REVIEW" ? "review" : "unknown";
     const paymentMessage = (
       paymentStatus === "PENDING" && paymentPendingMessage ? paymentPendingMessage : paymentStatusMessages.get(paymentStatus)
     ) || paymentPendingMessage || "Consulte o status do pagamento nos detalhes do pedido.";
@@ -978,15 +982,22 @@ export function CheckoutClient({
               <div className="confirmation-card">
                 <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
               </div>
-              <p role="status">{paymentMessage}</p>
+              {canVerifyMercadoPago ? (
+                <MercadoPagoPaymentRecovery
+                  key={confirmedOrder.orderNumber}
+                  orderNumber={confirmedOrder.orderNumber}
+                  supportHref={`${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent(`Oi, preciso de ajuda para conferir o pagamento do pedido ${confirmedOrder.orderNumber}.`)}`}
+                  initialStatus={initialMercadoPagoStatus}
+                />
+              ) : <p role="status">{paymentMessage}</p>}
               {cartCleanupFailed ? <p role="alert">O carrinho ainda pode mostrar os itens deste pedido. Confira antes de fazer outra compra.</p> : null}
               <div className="empty-actions">
-                {canContinuePayment ? (
-                  <a className="button primary" href={canContinueMercadoPago ? paymentHref : localPaymentHref}>
-                    {canContinueMercadoPago ? "Continuar pagamento no Mercado Pago" : "Ver opções de pagamento"}
+                {canContinueLocalPayment ? (
+                  <a className="button primary" href={localPaymentHref}>
+                    Ver opções de pagamento
                   </a>
                 ) : null}
-                <Link className={`button ${canContinuePayment ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
+                <Link className={`button ${canVerifyMercadoPago || canContinueLocalPayment ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
                   Ver detalhes do pedido
                 </Link>
                 {cart.length ? (

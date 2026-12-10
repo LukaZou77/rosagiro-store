@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
-import { hasOrderRequestAccess } from "@/lib/order-access";
-import { checkoutPaymentStatusHeader, isPaymentConfirmed, paymentModeForEnvironment, simulatedPaymentConfirmedStatus } from "@/lib/payments";
+import { mercadoPagoPaymentHold, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
+import { hasOrderRequestAccess, hasPaymentContinuation, setPaymentContinuationCookie } from "@/lib/order-access";
+import {
+  checkoutPaymentProviderHeader,
+  checkoutPaymentStatusHeader,
+  isPaymentConfirmed,
+  paymentModeForEnvironment,
+  simulatedPaymentConfirmedStatus
+} from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +27,7 @@ function findOrderPayment(orderNumber: string) {
           paidAt: true,
           provider: true,
           providerStatus: true,
+          providerPaymentId: true,
           providerPreferenceId: true,
           providerInitPoint: true,
           providerSandboxInitPoint: true
@@ -40,14 +47,22 @@ export async function HEAD(request: Request, { params }: RouteContext) {
   if (!order) return new NextResponse(null, { status: 404, headers });
 
   const payment = order.payment;
+  const hold = mercadoPagoPaymentHold(payment);
   let status = "REVIEW";
   if (order.status === "CANCELED") status = "CANCELED";
   else if (isPaymentConfirmed(payment?.status, payment?.paidAt, payment?.providerStatus)) status = "PAID";
   else if (payment?.providerStatus === simulatedPaymentConfirmedStatus) status = "TEST_CONFIRMED";
-  else if (savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment())) status = "MERCADO_PAGO";
-  else if (order.status === "PENDING_PAYMENT" && payment && payment.status !== "PAID" && !payment.paidAt) status = "PENDING";
+  else if (hold === "processing") status = "PROCESSING";
+  else if (!hold && savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment())) status = "MERCADO_PAGO";
+  else if (!hold && order.status === "PENDING_PAYMENT" && payment && payment.status !== "PAID" && !payment.paidAt) status = "PENDING";
 
-  return new NextResponse(null, { headers: { ...headers, [checkoutPaymentStatusHeader]: status } });
+  return new NextResponse(null, {
+    headers: {
+      ...headers,
+      [checkoutPaymentStatusHeader]: status,
+      ...(payment?.provider === "MERCADO_PAGO" ? { [checkoutPaymentProviderHeader]: payment.provider } : {})
+    }
+  });
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
@@ -56,8 +71,11 @@ export async function GET(request: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Acesso ao pedido não autorizado." }, { status: 403, headers });
   }
 
+  const trackingUrl = new URL(`/pedido/${encodeURIComponent(orderNumber)}`, request.url);
+  if (!hasPaymentContinuation(request, orderNumber)) return NextResponse.redirect(trackingUrl, { headers });
+
   const order = await findOrderPayment(orderNumber);
   const checkoutUrl = order && savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment());
-  const trackingUrl = new URL(`/pedido/${encodeURIComponent(orderNumber)}`, request.url);
-  return NextResponse.redirect(checkoutUrl || trackingUrl, { headers });
+  const response = NextResponse.redirect(checkoutUrl || trackingUrl, { headers });
+  return setPaymentContinuationCookie(response, orderNumber, false);
 }

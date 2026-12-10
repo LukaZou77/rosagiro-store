@@ -16,12 +16,32 @@ export function mercadoPagoCheckoutUrl(value: string | null, mode?: MercadoPagoM
   }
 }
 
+const processingPaymentStatuses = new Set(["pending", "in_process", "authorized", "in_mediation"]);
+const reviewPaymentStatuses = new Set(["approved", "refunded", "charged_back"]);
+
+export function isMercadoPagoProcessingStatus(status: string) {
+  return processingPaymentStatuses.has(status);
+}
+
+export function mercadoPagoPaymentHold(payment: {
+  provider: string;
+  providerPaymentId?: string | null;
+  providerStatus?: string | null;
+} | null): "processing" | "review" | null {
+  if (payment?.provider !== "MERCADO_PAGO") return null;
+  const status = payment.providerStatus || "";
+  if (isMercadoPagoProcessingStatus(status)) return payment.providerPaymentId ? "processing" : "review";
+  return reviewPaymentStatuses.has(status) ? "review" : null;
+}
+
 type OrderWithSavedPreference = {
   status: string;
   payment: {
     provider: string;
     status: string;
     paidAt: Date | null;
+    providerPaymentId?: string | null;
+    providerStatus?: string | null;
     providerPreferenceId: string | null;
     providerInitPoint: string | null;
     providerSandboxInitPoint: string | null;
@@ -35,7 +55,7 @@ export function mercadoPagoPaymentAwaiting(order: OrderWithSavedPreference) {
 
 export function savedMercadoPagoCheckoutUrl(order: OrderWithSavedPreference, mode: PaymentMode) {
   const payment = order.payment;
-  if (!mercadoPagoPaymentAwaiting(order) || !payment?.providerPreferenceId) return null;
+  if (!mercadoPagoPaymentAwaiting(order) || !payment?.providerPreferenceId || mercadoPagoPaymentHold(payment)) return null;
   if (mode === "mercado_pago_live") return mercadoPagoCheckoutUrl(payment.providerInitPoint, mode);
   if (mode === "mercado_pago_sandbox") return mercadoPagoCheckoutUrl(payment.providerSandboxInitPoint, mode);
   return null;

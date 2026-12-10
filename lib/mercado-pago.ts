@@ -5,6 +5,8 @@ import { parseBrazilianDocument } from "@/lib/brazilian-document";
 import { prisma } from "@/lib/db";
 import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
+import { isMercadoPagoProcessingStatus, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
+import { verifyMercadoPagoPaymentEvidence } from "@/lib/mercado-pago-payment-evidence";
 import { isMercadoPagoMode, paymentModeForEnvironment, type PaymentMethodValue, type MercadoPagoMode } from "@/lib/payments";
 import { configuredMercadoPagoInstallments, getStoreProfile } from "@/lib/store-profile";
 import type { Prisma } from "@/src/generated/prisma/client";
@@ -121,7 +123,7 @@ export function mercadoPagoReady() {
   );
 }
 
-function mercadoPagoConfig(): { accessToken: string; publicUrl: string; mode: MercadoPagoMode } {
+export function mercadoPagoConfig(): { accessToken: string; publicUrl: string; mode: MercadoPagoMode } {
   const mode = currentPaymentMode();
   const accessToken = cleanText(process.env.MERCADO_PAGO_ACCESS_TOKEN);
   const publicUrl = siteUrl();
@@ -143,10 +145,16 @@ function localPaymentResult(orderNumber: string): PaymentStartResult {
 
 function canStartOrderPayment(order: {
   status: string;
-  payment: { status: string; paidAt: Date | null } | null;
+  payment: {
+    status: string;
+    paidAt: Date | null;
+    provider: string;
+    providerStatus?: string | null;
+    providerPaymentId?: string | null;
+  } | null;
 } | null) {
   return order?.status === "PENDING_PAYMENT" && order.payment !== null &&
-    order.payment.status !== "PAID" && !order.payment.paidAt;
+    order.payment.status !== "PAID" && !order.payment.paidAt && !mercadoPagoPaymentHold(order.payment);
 }
 
 export function assertPaymentCanStart(method: PaymentMethodValue | string | null | undefined) {
@@ -284,6 +292,7 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
     await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
     const current = await tx.order.findUnique(orderQuery);
     if (!current || !canStartOrderPayment(current)) return false;
+    if (current.payment?.providerPreferenceId && current.payment.providerPreferenceId !== preferenceId) return false;
     await tx.payment.update({
       where: { orderId: current.id },
       data: {
@@ -387,6 +396,8 @@ function isMercadoPagoSimulatorNotification(input: {
 async function fetchPaymentDetails(paymentId: string) {
   const config = mercadoPagoConfig();
   const response = await fetch(`${MERCADO_PAGO_API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`, {
+    cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(10_000),
     headers: {
       Authorization: `Bearer ${config.accessToken}`
@@ -399,7 +410,20 @@ async function fetchPaymentDetails(paymentId: string) {
   return payload;
 }
 
-async function applyPaymentDetails(paymentDetails: MercadoPagoPaymentResponse & Record<string, unknown>) {
+export async function reconcileMercadoPagoPaymentForOrder(orderNumber: string, paymentId: string, totalCents: number) {
+  const { mode } = mercadoPagoConfig();
+  const details = await fetchPaymentDetails(paymentId);
+  const evidence = verifyMercadoPagoPaymentEvidence(details, { orderNumber, paymentId, totalCents, mode });
+  if (evidence === "review") return evidence;
+  const settled = await applyPaymentDetails(details, "verification");
+  if (evidence === "approved") return settled.status === "PAID" ? "paid" : "review";
+  return settled.status === String(details.status).toUpperCase() ? evidence : "review";
+}
+
+async function applyPaymentDetails(
+  paymentDetails: MercadoPagoPaymentResponse & Record<string, unknown>,
+  source: "webhook" | "verification" = "webhook"
+) {
   const externalReference = cleanText(paymentDetails.external_reference);
   const providerPaymentId = cleanText(paymentDetails.id);
   const providerStatus = cleanText(paymentDetails.status) || "unknown";
@@ -429,15 +453,23 @@ async function applyPaymentDetails(paymentDetails: MercadoPagoPaymentResponse & 
     providerStatus,
     providerStatusDetail,
     providerPayload: payload,
-    lastWebhookAt: new Date()
+    ...(source === "webhook" ? { lastWebhookAt: new Date() } : {})
   };
 
   async function recordProviderStatus(syncError: string | null, failed = false) {
     const updated = await prisma.payment.updateMany({
-      where: { orderId, status: { not: "PAID" } },
-      data: { ...providerUpdate, status: failed ? "FAILED" : undefined, syncError }
+      where: {
+        orderId,
+        status: { not: "PAID" },
+        ...(source === "verification" ? { provider: "MERCADO_PAGO", order: { status: "PENDING_PAYMENT" } } : {})
+      },
+      data: {
+        ...providerUpdate,
+        status: failed ? "FAILED" : isMercadoPagoProcessingStatus(providerStatus) ? "PENDING" : undefined,
+        syncError
+      }
     });
-    if (updated.count === 0 && providerPaymentId) {
+    if (source === "webhook" && updated.count === 0 && providerPaymentId) {
       await prisma.payment.updateMany({
         where: { orderId, status: "PAID", provider: "MERCADO_PAGO", providerPaymentId },
         data: { lastWebhookAt: providerUpdate.lastWebhookAt, syncError }

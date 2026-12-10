@@ -4,8 +4,13 @@ import { beforeEach, mock, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createOrderAccessGrant, orderAccessCookieName } from "./order-access-core";
-import { checkoutPaymentStatusHeader, simulatedPaymentConfirmedStatus } from "./payments";
+import {
+  createOrderAccessGrant,
+  createPaymentContinuationGrant,
+  orderAccessCookieName,
+  PAYMENT_CONTINUATION_SECONDS
+} from "./order-access-core";
+import { checkoutPaymentProviderHeader, checkoutPaymentStatusHeader, simulatedPaymentConfirmedStatus } from "./payments";
 
 const secret = "checkout-resume-test-session-secret";
 const orderNumber = "RG-RESUME-1001";
@@ -34,6 +39,7 @@ function fixture() {
       method: "PIX",
       paidAt: null as Date | null,
       providerStatus: null as string | null,
+      providerPaymentId: null as string | null,
       providerPreferenceId: "TEST" as string | null,
       providerInitPoint: liveUrl as string | null,
       providerSandboxInitPoint: sandboxUrl as string | null
@@ -64,6 +70,10 @@ mock.module(moduleUrl("components/PixPaymentInfo.tsx"), { exports: { PixPaymentI
 mock.module(moduleUrl("components/WhatsAppLink.tsx"), { exports: {
   WhatsAppLink: ({ href, children }: { href: string; children: ReactNode }) => createElement("a", { href }, children)
 } });
+mock.module(moduleUrl("components/MercadoPagoPaymentRecovery.tsx"), { exports: {
+  MercadoPagoPaymentRecovery: ({ initialStatus }: { initialStatus: string }) =>
+    createElement("div", { "data-payment-recovery": initialStatus }),
+} });
 mock.module("next/link", { exports: {
   default: ({ href, children }: { href: string; children: ReactNode }) => createElement("a", { href }, children)
 } });
@@ -79,11 +89,16 @@ beforeEach(() => {
   hasDetailGrant = true;
 });
 
-function request(grantFor?: string, method = "GET") {
-  const headers = grantFor ? {
-    cookie: `${orderAccessCookieName(grantFor, secret)}=${createOrderAccessGrant(grantFor, secret)}`
-  } : undefined;
-  return new Request(`${trackingUrl}/pagamento`, { headers, method });
+function request(grantFor?: string, method = "GET", continuation?: string) {
+  const cookies = grantFor
+    ? [`${orderAccessCookieName(grantFor, secret)}=${createOrderAccessGrant(grantFor, secret)}`]
+    : [];
+  if (continuation) cookies.push(`rg_payment_continuation=${continuation}`);
+  return new Request(`${trackingUrl}/pagamento`, { headers: { cookie: cookies.join("; ") }, method });
+}
+
+function verifiedRequest() {
+  return request(orderNumber, "GET", createPaymentContinuationGrant(orderNumber, secret));
 }
 
 test("resuming a payment requires the matching order grant before reading payment data", async () => {
@@ -110,6 +125,8 @@ test("the payment status check reflects the saved preference, approval and cance
   const paidAt = new Date();
   const expectedStates = [
     { order: pending, status: "MERCADO_PAGO" },
+    { order: { ...pending, payment: { ...pending.payment, providerStatus: "in_process", providerPaymentId: "73500" } }, status: "PROCESSING" },
+    { order: { ...pending, payment: { ...pending.payment, providerStatus: "in_process" } }, status: "REVIEW" },
     { order: { ...pending, payment: { ...pending.payment, providerPreferenceId: null } }, status: "PENDING" },
     { order: { ...pending, payment: { ...pending.payment, status: "PAID", paidAt } }, status: "PAID" },
     { order: { ...pending, status: "CANCELED" }, status: "CANCELED" },
@@ -121,26 +138,39 @@ test("the payment status check reflects the saved preference, approval and cance
     const response = await HEAD(request(orderNumber, "HEAD"), context);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get(checkoutPaymentStatusHeader), state.status);
+    assert.equal(response.headers.get(checkoutPaymentProviderHeader), state.order.payment.provider === "MERCADO_PAGO" ? "MERCADO_PAGO" : null);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(response.headers.get("location"), null);
     assert.equal(await response.text(), "");
   }
 });
 
+test("a saved preference needs a fresh continuation grant for this order", async () => {
+  const wrongOrder = createPaymentContinuationGrant("RG-DIFFERENT-1001", secret);
+  const now = Date.now() - PAYMENT_CONTINUATION_SECONDS * 1000 - 1;
+  const expired = createPaymentContinuationGrant(orderNumber, secret, { now });
+  const wrongPurpose = createOrderAccessGrant(orderNumber, secret);
+  for (const grant of [undefined, wrongOrder, expired, wrongPurpose]) {
+    assert.equal((await GET(request(orderNumber, "GET", grant), context)).headers.get("location"), trackingUrl);
+  }
+  assert.equal(reads, 0);
+});
+
 test("a pending order resumes only the saved Mercado Pago URL for the active mode", async () => {
-  const live = await GET(request(orderNumber), context);
+  const live = await GET(verifiedRequest(), context);
   assert.equal(live.status, 307);
   assert.equal(live.headers.get("location"), liveUrl);
   assert.equal(live.headers.get("cache-control"), "private, no-store");
   assert.equal(live.headers.get("referrer-policy"), "no-referrer");
+  assert.match(live.headers.get("set-cookie") || "", /rg_payment_continuation=;.*Max-Age=0.*HttpOnly/i);
 
   Reflect.set(process.env, "NODE_ENV", "test");
   process.env.PAYMENT_MODE = "mercado_pago_sandbox";
-  assert.equal((await GET(request(orderNumber), context)).headers.get("location"), sandboxUrl);
+  assert.equal((await GET(verifiedRequest(), context)).headers.get("location"), sandboxUrl);
   order!.payment.providerSandboxInitPoint = null;
-  assert.equal((await GET(request(orderNumber), context)).headers.get("location"), trackingUrl);
+  assert.equal((await GET(verifiedRequest(), context)).headers.get("location"), trackingUrl);
   process.env.PAYMENT_MODE = "manual";
-  assert.equal((await GET(request(orderNumber), context)).headers.get("location"), trackingUrl);
+  assert.equal((await GET(verifiedRequest(), context)).headers.get("location"), trackingUrl);
 });
 
 test("a stale resume link is safe after payment, cancellation, or absence of a valid saved URL", async () => {
@@ -153,6 +183,8 @@ test("a stale resume link is safe after payment, cancellation, or absence of a v
       { providerPreferenceId: null },
       { providerInitPoint: null },
       { providerInitPoint: sandboxUrl },
+      { providerStatus: "pending", providerPaymentId: "73500" },
+      { providerStatus: "charged_back", providerPaymentId: "73500" },
       { providerInitPoint: "http://www.mercadopago.com.br/checkout" },
       { providerInitPoint: "https://www.mercadopago.com.br.evil.example/checkout" },
       { providerInitPoint: "https://user@www.mercadopago.com.br/checkout" }
@@ -160,15 +192,15 @@ test("a stale resume link is safe after payment, cancellation, or absence of a v
   ];
   for (const state of denied) {
     order = state;
-    assert.equal((await GET(request(orderNumber), context)).headers.get("location"), trackingUrl);
+    assert.equal((await GET(verifiedRequest(), context)).headers.get("location"), trackingUrl);
   }
   assert.equal(reads, denied.length);
 });
 
-test("the order page points to the internal resume route once a preference exists", async () => {
+test("the order page offers verification before any continuation", async () => {
   const html = renderToStaticMarkup(await OrderPage(context));
-  assert.match(html, new RegExp(`href="/pedido/${orderNumber}/pagamento"`));
-  assert.match(html, /Continuar pagamento no Mercado Pago/);
+  assert.doesNotMatch(html, new RegExp(`href="/pedido/${orderNumber}/pagamento"`));
+  assert.match(html, /data-payment-recovery="unknown"/);
   assert.ok(!html.includes(liveUrl));
   assert.match(html, /Copiar número do pedido/);
   assert.match(html, new RegExp(`<input[^>]*readonly=""[^>]*value="${orderNumber}"`, "i"));
@@ -183,31 +215,26 @@ test("an unauthorized order page links to recovery without loading or showing a 
   assert.equal(reads, 0);
 });
 
-test("the pending order page asks support to check the original order before retrying payment", async () => {
+test("the pending order page offers verification when no preference was recorded", async () => {
   order!.payment.providerPreferenceId = null;
-  const html = renderToStaticMarkup(await OrderPage(context));
-  assert.match(html, /Conferir pagamento pelo WhatsApp/);
-  assert.match(html, /confira se houve cobrança antes de tentar novamente/);
-  assert.doesNotMatch(html, /Continuar pagamento no Mercado Pago/);
-  const whatsappHref = html.match(/href="(https:\/\/wa\.me\/[^"]+)"/)?.[1];
-  assert.ok(whatsappHref);
-  const supportMessage = new URL(whatsappHref).searchParams.get("text");
-  assert.match(supportMessage || "", new RegExp(orderNumber));
-  assert.match(supportMessage || "", /verificar se houve cobrança/);
+  const pending = renderToStaticMarkup(await OrderPage(context));
+  assert.match(pending, /data-payment-recovery="unknown"/);
+  assert.doesNotMatch(pending, /Continuar pagamento no Mercado Pago/);
 
-  order!.payment.providerPreferenceId = "TEST";
-  const refreshed = renderToStaticMarkup(await OrderPage(context));
-  assert.match(refreshed, /Continuar pagamento no Mercado Pago/);
-  assert.doesNotMatch(refreshed, /Conferir pagamento pelo WhatsApp/);
+  order!.payment.providerStatus = "in_process";
+  order!.payment.providerPaymentId = "73500";
+  const processing = renderToStaticMarkup(await OrderPage(context));
+  assert.match(processing, /data-payment-recovery="processing"/);
+  assert.doesNotMatch(processing, /Continuar pagamento no Mercado Pago/);
 });
 
 test("paid and canceled order pages hide payment actions even with a saved link", async () => {
   order!.payment.status = "PAID";
   order!.payment.paidAt = new Date();
   const paid = renderToStaticMarkup(await OrderPage(context));
-  assert.doesNotMatch(paid, /Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
+  assert.doesNotMatch(paid, /data-payment-recovery|Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
 
   order = { ...fixture(), status: "CANCELED" };
   const canceled = renderToStaticMarkup(await OrderPage(context));
-  assert.doesNotMatch(canceled, /Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
+  assert.doesNotMatch(canceled, /data-payment-recovery|Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
 });

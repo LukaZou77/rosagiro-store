@@ -5230,6 +5230,10 @@ legend {
   text-underline-offset: 0.15em;
 }
 
+.order-payment-recovery {
+  margin-bottom: 20px;
+}
+
 .confirmation {
   max-width: 720px;
   margin: 40px auto;

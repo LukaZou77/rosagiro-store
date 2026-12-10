@@ -6,10 +6,13 @@ import { getAdmin } from "@/lib/auth";
 import {
   createOrderAccessGrant,
   createOrderShareGrant,
+  createPaymentContinuationGrant,
   orderAccessCookieName,
   ORDER_ACCESS_COOKIE_DAYS,
+  PAYMENT_CONTINUATION_SECONDS,
   verifyOrderAccessGrant,
-  verifyOrderShareGrant
+  verifyOrderShareGrant,
+  verifyPaymentContinuationGrant
 } from "@/lib/order-access-core";
 
 function sessionSecret() {
@@ -73,6 +76,29 @@ export async function hasOrderRequestAccess(request: Request, orderNumber: strin
     const value = cookieValueFromHeader(request.headers.get("cookie"), cookieName);
     if (verifyOrderAccessGrant(orderNumber, value, secret)) return true;
     return Boolean(await getAdmin());
+  } catch {
+    return false;
+  }
+}
+
+export function setPaymentContinuationCookie(response: NextResponse, orderNumber: string, allow: boolean) {
+  response.cookies.set(
+    "rg_payment_continuation",
+    allow ? createPaymentContinuationGrant(orderNumber, sessionSecret()) : "",
+    {
+      ...cookieOptions(),
+      sameSite: "strict",
+      maxAge: allow ? PAYMENT_CONTINUATION_SECONDS : 0,
+      path: `/pedido/${encodeURIComponent(orderNumber)}/pagamento`
+    }
+  );
+  return response;
+}
+
+export function hasPaymentContinuation(request: Request, orderNumber: string) {
+  try {
+    const grant = cookieValueFromHeader(request.headers.get("cookie"), "rg_payment_continuation");
+    return verifyPaymentContinuationGrant(orderNumber, grant, sessionSecret());
   } catch {
     return false;
   }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
+import { MercadoPagoPaymentRecovery } from "@/components/MercadoPagoPaymentRecovery";
 import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { OrderConversionTracker } from "@/components/OrderConversionTracker";
 import { StoreShell } from "@/components/StoreShell";
@@ -9,14 +10,13 @@ import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCategories } from "@/lib/catalog";
 import { prisma } from "@/lib/db";
 import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
-import { mercadoPagoPaymentAwaiting, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
+import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
 import { hasOrderAccess } from "@/lib/order-access";
 import {
   isPaymentConfirmed,
   mercadoPagoReturnMessage,
   paymentMethodLabel,
-  paymentModeForEnvironment,
   paymentProviderLabel,
   paymentStatusLabel,
   simulatedPaymentConfirmedStatus,
@@ -78,11 +78,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const simulated = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
+  const isMercadoPago = order.payment?.provider === "MERCADO_PAGO";
   const displayStatus = !paymentConfirmed && !canceled ? "PENDING_PAYMENT" : order.status;
   const showTracker = !simulated && order.payment?.providerStatus !== simulatedPaymentPendingStatus;
-  const mercadoPagoMessage = mercadoPagoReturnMessage(query.mp);
-  const awaitingMercadoPago = mercadoPagoPaymentAwaiting(order);
-  const canResumeMercadoPago = Boolean(savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment()));
+  const awaitingMercadoPago = isMercadoPago && !paymentConfirmed && !canceled;
+  const returnedFromMercadoPago = awaitingMercadoPago && Boolean(mercadoPagoReturnMessage(query.mp));
+  const displayPaymentStatus = canceled ? "Pedido cancelado" : simulated ? "Simulação concluída" :
+    isMercadoPago && paymentConfirmed ? "Pagamento confirmado" :
+    paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING");
   const separateFreight = isSeparateFreight(order);
   const pixAccount =
     order.payment?.method === "PIX"
@@ -110,14 +113,28 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         <p className="eyebrow">Pedido RosaGiro</p>
         <h1>{displayStatus === "SHIPPED" ? "Pedido enviado." : displayStatus === "FULFILLING" ? "Pedido em separação." : canceled ? "Pedido cancelado." : paymentConfirmed ? "Compra confirmada." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
         <p>{order.customerName}, acompanhe aqui o status do pedido e confira os dados antes da entrega.</p>
-        {mercadoPagoMessage ? <p className="payment-return-note">{mercadoPagoMessage}</p> : null}
+        {returnedFromMercadoPago ? (
+          <p className="payment-return-note">Você voltou do Mercado Pago. Verifique a situação do pagamento abaixo.</p>
+        ) : null}
         <div className="confirmation-card">
           <CopyOrderNumber orderNumber={order.orderNumber} />
           <small>
-            {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`} /{" "}
-            {canceled ? "Pedido cancelado" : simulated ? "Simulação concluída" : paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING")} / {separateFreight ? "Valor dos produtos" : "Total"}: {money(order.totalCents)}
+            {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
+            {awaitingMercadoPago ? null : ` / ${displayPaymentStatus}`}
+            {` / ${separateFreight ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
         </div>
+        {awaitingMercadoPago ? (
+          <div className="order-payment-recovery">
+            <MercadoPagoPaymentRecovery
+              key={order.orderNumber}
+              orderNumber={order.orderNumber}
+              supportHref={buildOrderPaymentWhatsAppHref(order.orderNumber, order.totalCents, storeProfile.whatsapp, "payment_review")}
+              initialStatus={mercadoPagoPaymentHold(order.payment) ?? "unknown"}
+              refreshOrderOnFinalState
+            />
+          </div>
+        ) : null}
         {order.trackingCode ? (
           <div className="address-match-card">
             <span>Rastreamento da entrega</span>
@@ -132,26 +149,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             <small>{separateFreightNotice}</small>
           </div>
         ) : null}
-        {awaitingMercadoPago ? (
-          <div className="address-match-card needs-review">
-            <span>Mercado Pago</span>
-            <strong>{canResumeMercadoPago ? "Pagamento disponível" : "Pagamento a conferir"}</strong>
-            <small>Se você já tentou pagar, confira se houve cobrança antes de tentar novamente.</small>
-            {canResumeMercadoPago ? (
-              <a className="button primary" href={`/pedido/${encodeURIComponent(order.orderNumber)}/pagamento`}>
-                Continuar pagamento no Mercado Pago
-              </a>
-            ) : (
-              <WhatsAppLink
-                className="button whatsapp"
-                href={buildOrderPaymentWhatsAppHref(order.orderNumber, order.totalCents, storeProfile.whatsapp, "payment_review")}
-              >
-                Conferir pagamento pelo WhatsApp
-              </WhatsAppLink>
-            )}
-          </div>
-        ) : null}
-        {pixAccount && !canceled && !paymentConfirmed && order.payment?.provider !== "MERCADO_PAGO" ? (
+        {pixAccount && !canceled && !paymentConfirmed && !isMercadoPago ? (
           <>
             <PixPaymentInfo account={pixAccount} orderNumber={order.orderNumber} totalCents={order.totalCents} />
             <WhatsAppLink className="button whatsapp" href={paymentWhatsAppHref}>
