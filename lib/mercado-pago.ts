@@ -7,6 +7,7 @@ import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
 import { isMercadoPagoProcessingStatus, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { verifyMercadoPagoPaymentEvidence } from "@/lib/mercado-pago-payment-evidence";
+import { recordPaymentReviewIssues, type ReviewPaymentIdentity } from "@/lib/record-payment-review-issue";
 import { isMercadoPagoMode, paymentModeForEnvironment, type PaymentMethodValue, type MercadoPagoMode } from "@/lib/payments";
 import { configuredMercadoPagoInstallments, getStoreProfile } from "@/lib/store-profile";
 import type { Prisma } from "@/src/generated/prisma/client";
@@ -393,14 +394,13 @@ function isMercadoPagoSimulatorNotification(input: {
   );
 }
 
-async function fetchPaymentDetails(paymentId: string) {
-  const config = mercadoPagoConfig();
+async function fetchPaymentDetails(paymentId: string, accessToken: string) {
   const response = await fetch(`${MERCADO_PAGO_API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`, {
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
     headers: {
-      Authorization: `Bearer ${config.accessToken}`
+      Authorization: `Bearer ${accessToken}`
     }
   });
   const payload = (await response.json().catch(() => ({}))) as MercadoPagoPaymentResponse & Record<string, unknown>;
@@ -411,17 +411,24 @@ async function fetchPaymentDetails(paymentId: string) {
 }
 
 export async function reconcileMercadoPagoPaymentForOrder(orderNumber: string, paymentId: string, totalCents: number) {
-  const { mode } = mercadoPagoConfig();
-  const details = await fetchPaymentDetails(paymentId);
+  const { accessToken, mode } = mercadoPagoConfig();
+  const details = await fetchPaymentDetails(paymentId, accessToken);
   const evidence = verifyMercadoPagoPaymentEvidence(details, { orderNumber, paymentId, totalCents, mode });
-  if (evidence === "review") return evidence;
-  const settled = await applyPaymentDetails(details, "verification");
+  if (evidence === "review") {
+    if (details?.external_reference === orderNumber) {
+      const order = await prisma.order.findUnique({ where: { orderNumber }, include: { payment: true } });
+      if (order) await recordPaymentReviewIssues(order, details, { paymentId, mode }, "verification_review");
+    }
+    return evidence;
+  }
+  const settled = await applyPaymentDetails(details, { paymentId, mode }, "verification");
   if (evidence === "approved") return settled.status === "PAID" ? "paid" : "review";
   return settled.status === String(details.status).toUpperCase() ? evidence : "review";
 }
 
 async function applyPaymentDetails(
   paymentDetails: MercadoPagoPaymentResponse & Record<string, unknown>,
+  identity: ReviewPaymentIdentity,
   source: "webhook" | "verification" = "webhook"
 ) {
   const externalReference = cleanText(paymentDetails.external_reference);
@@ -479,6 +486,7 @@ async function applyPaymentDetails(
 
   if (receivedAmountCents !== order.totalCents) {
     const message = `Valor Mercado Pago não confere: recebido ${receivedAmountCents ?? "desconhecido"} cents, pedido ${order.totalCents} cents.`;
+    await recordPaymentReviewIssues(order, paymentDetails, identity);
     await recordProviderStatus(message);
     return { status: "AMOUNT_MISMATCH", orderNumber: externalReference };
   }
@@ -489,16 +497,20 @@ async function applyPaymentDetails(
       return { status: "PAYMENT_ID_MISSING", orderNumber: externalReference };
     }
     try {
-      await markOrderPaid(externalReference, {
+      const settledOrder = await markOrderPaid(externalReference, {
         ...providerUpdate,
         source: "mercado_pago",
         providerPaymentId,
         providerStatus,
         paidAt
       });
+      // The locked settlement snapshot holds the winning ID even if two approvals arrived concurrently.
+      if (order.payment.provider === "MERCADO_PAGO") await recordPaymentReviewIssues(settledOrder, paymentDetails, identity);
       return { status: "PAID", orderNumber: externalReference };
     } catch (error) {
       if (!(error instanceof OrderError)) throw error;
+      const current = await prisma.order.findUnique({ where: { orderNumber: externalReference }, include: { payment: true } });
+      if (current) await recordPaymentReviewIssues(current, paymentDetails, identity, "settlement_blocked");
       await recordProviderStatus(error.message);
       return { status: "SETTLEMENT_FAILED", orderNumber: externalReference };
     }
@@ -507,6 +519,7 @@ async function applyPaymentDetails(
   const failedStatuses = new Set(["rejected", "cancelled", "canceled"]);
   const manualReviewStatuses = new Set(["refunded", "charged_back"]);
   const failed = failedStatuses.has(providerStatus);
+  await recordPaymentReviewIssues(order, paymentDetails, identity);
   await recordProviderStatus(
     failed || manualReviewStatuses.has(providerStatus) ? `Mercado Pago retornou ${providerStatus}.` : null,
     failed
@@ -597,8 +610,9 @@ export async function processMercadoPagoWebhook(request: Request, payload: Merca
     return { httpStatus: 200, body: { ok: true, status: "SIMULATOR_RECEIVED", dataId } };
   }
 
-  const paymentDetails = await fetchPaymentDetails(dataId);
-  const result = await applyPaymentDetails(paymentDetails);
+  const { accessToken, mode } = mercadoPagoConfig();
+  const paymentDetails = await fetchPaymentDetails(dataId, accessToken);
+  const result = await applyPaymentDetails(paymentDetails, { paymentId: dataId, mode });
 
   await prisma.paymentWebhookEvent.update({
     where: { id: event.id },

@@ -28,7 +28,8 @@ function shortValue(value: string | null, emptyLabel = "Não registrado") {
 }
 
 export default async function AdminPaymentsPage() {
-  const [admin, snapshot, locale] = await Promise.all([requireAdmin(), getPaymentDiagnosticSnapshot(), getAdminLocale()]);
+  const admin = await requireAdmin("/admin/pagamentos");
+  const [snapshot, locale] = await Promise.all([getPaymentDiagnosticSnapshot(), getAdminLocale()]);
   const t = createAdminTranslator(locale);
   const emptyValue = t("Não registrado", "未记录");
   const localizedChecks = snapshot.configChecks.map((item) => localizePaymentCheck(item, snapshot.modeLabel, locale));
@@ -44,6 +45,9 @@ export default async function AdminPaymentsPage() {
           {t("Confira o modo de pagamento e o registro de recebimento dos pedidos.", "查看付款模式和订单的到账记录。")}
         </p>
         <div className="admin-actions">
+          <Link className="button secondary" href="/admin/pagamentos/revisao" prefetch={false}>
+            {t("Revisar pagamentos", "复核付款异常")}
+          </Link>
           <Link className="button secondary" href="/admin/pedidos" prefetch={false}>
             {t("Ver pedidos", "查看订单")}
           </Link>

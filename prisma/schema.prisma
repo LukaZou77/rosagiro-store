@@ -34,6 +34,14 @@ enum PaymentProvider {
   MERCADO_PAGO
 }
 
+enum PaymentReviewIssueKind {
+  AMOUNT_MISMATCH
+  CANCELED_APPROVAL
+  MULTIPLE_APPROVALS
+  PAYMENT_DISPUTE
+  SETTLEMENT_BLOCKED
+}
+
 enum PaymentStatus {
   PENDING
   PAID
@@ -535,6 +543,7 @@ model Order {
   customer                Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items                   OrderItem[]
   payment                 Payment?
+  paymentReviewIssues     PaymentReviewIssue[]
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
 
@@ -592,6 +601,23 @@ model Payment {
   order                     Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   createdAt                 DateTime        @default(now())
   updatedAt                 DateTime        @updatedAt
+}
+
+model PaymentReviewIssue {
+  id                String                 @id @default(cuid())
+  orderId           String
+  kind              PaymentReviewIssueKind
+  providerPaymentId String                 @db.VarChar(30)
+  providerStatus    String?                @db.VarChar(40)
+  expectedCents     Int?
+  observedCents     Int?
+  firstSeenAt       DateTime               @default(now())
+  lastSeenAt        DateTime               @default(now())
+  order             Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, kind, providerPaymentId])
+  @@index([firstSeenAt])
+  @@index([kind, firstSeenAt])
 }
 
 model PaymentWebhookEvent {
