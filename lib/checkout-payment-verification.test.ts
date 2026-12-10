@@ -24,6 +24,7 @@ function pendingOrder() {
       providerStatus: null as string | null,
       syncError: null as string | null,
       providerPaymentId: null as string | null,
+      continuationVersion: 0,
       providerPreferenceId: "TEST",
       providerInitPoint: liveUrl,
       providerSandboxInitPoint: null,
@@ -74,7 +75,7 @@ beforeEach(() => {
 
 function request(grantFor = orderNumber) {
   const orderAccess = `${orderAccessCookieName(grantFor, secret)}=${createOrderAccessGrant(grantFor, secret)}`;
-  const continuation = `rg_payment_continuation=${createPaymentContinuationGrant(orderNumber, secret)}`;
+  const continuation = `rg_payment_continuation=${createPaymentContinuationGrant(orderNumber, secret, 0)}`;
   return new Request(`${origin}/pedido/${orderNumber}/pagamento/verificar`, {
     method: "POST",
     headers: { origin, cookie: `${orderAccess}; ${continuation}` }
@@ -127,4 +128,15 @@ test("verification rejects a mismatched order access grant before reading disput
   assert.equal(response.status, 403);
   assert.equal(response.headers.has("set-cookie"), false);
   assert.equal(findUnique.mock.callCount(), 0);
+});
+
+test("a completed handoff invalidates a verification already in progress in another tab", async () => {
+  lookup = () => {
+    order.payment.continuationVersion++;
+    return { kind: "preference", id: "TEST", initPoint: liveUrl, sandboxInitPoint: null };
+  };
+  const response = await POST(request(), context);
+  assert.deepEqual(await response.json(), { state: "expired" });
+  assert.equal(updatePayment.mock.callCount(), 0);
+  assert.match(response.headers.get("set-cookie") ?? "", /rg_payment_continuation=;.*Max-Age=0/i);
 });

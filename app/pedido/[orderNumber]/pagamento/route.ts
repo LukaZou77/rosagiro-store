@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { prisma } from "@/lib/db";
 import { mercadoPagoPaymentHold, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
-import { hasOrderRequestAccess, hasPaymentContinuation, setPaymentContinuationCookie } from "@/lib/order-access";
+import { getPaymentContinuationVersion, hasOrderRequestAccess, setPaymentContinuationCookie } from "@/lib/order-access";
+import type { Prisma } from "@/src/generated/prisma/client";
 import {
   checkoutPaymentProviderHeader,
   checkoutPaymentStatusHeader,
@@ -17,10 +18,11 @@ const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-r
 
 type RouteContext = { params: Promise<{ orderNumber: string }> };
 
-function findOrderPayment(orderNumber: string) {
-  return prisma.order.findUnique({
+function findOrderPayment(orderNumber: string, db: Pick<Prisma.TransactionClient, "order"> = prisma) {
+  return db.order.findUnique({
     where: { orderNumber },
     select: {
+      id: true,
       status: true,
       paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues,
       payment: {
@@ -28,6 +30,7 @@ function findOrderPayment(orderNumber: string) {
           ...buyerPaymentAdjustmentSelect.payment.select,
           status: true,
           paidAt: true,
+          continuationVersion: true,
           providerPreferenceId: true,
           providerInitPoint: true,
           providerSandboxInitPoint: true
@@ -76,10 +79,25 @@ export async function GET(request: Request, { params }: RouteContext) {
   }
 
   const trackingUrl = new URL(`/pedido/${encodeURIComponent(orderNumber)}`, request.url);
-  if (!hasPaymentContinuation(request, orderNumber)) return NextResponse.redirect(trackingUrl, { headers });
+  const version = getPaymentContinuationVersion(request, orderNumber);
+  if (version === null) return NextResponse.redirect(trackingUrl, { headers });
 
-  const order = await findOrderPayment(orderNumber);
-  const checkoutUrl = order && !deriveBuyerPaymentAdjustment(order) && savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment());
+  const checkoutUrl = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
+    const order = await findOrderPayment(orderNumber, tx);
+    if (!order?.payment || order.payment.continuationVersion !== version || deriveBuyerPaymentAdjustment(order)) return null;
+    const url = savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment());
+    if (!url) return null;
+    // All tabs that verified before this handoff share one opportunity to open the hosted checkout.
+    const claimed = await tx.payment.updateMany({
+      where: {
+        orderId: order.id, continuationVersion: version, status: order.payment.status, paidAt: null,
+        providerStatus: order.payment.providerStatus, providerPaymentId: order.payment.providerPaymentId
+      },
+      data: { continuationVersion: { increment: 1 } }
+    });
+    return claimed.count === 1 ? url : null;
+  });
   const response = NextResponse.redirect(checkoutUrl || trackingUrl, { headers });
-  return setPaymentContinuationCookie(response, orderNumber, false);
+  return setPaymentContinuationCookie(response, orderNumber, null);
 }

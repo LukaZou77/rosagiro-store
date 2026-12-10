@@ -32,14 +32,16 @@ test("PostgreSQL serializes duplicate approvals, manual reconciliation and provi
   const prefix = `rg-payment-test-${randomUUID()}`;
   const productSlug = `${prefix}-product`;
   const paidAt = new Date("2026-11-01T14:00:00Z");
-  const providerPaymentId = `${prefix}-payment`;
+  const paymentId = () => BigInt(`0x${randomUUID().replaceAll("-", "").slice(0, 24)}`).toString();
+  const providerPaymentId = paymentId();
+  const secondApprovalId = paymentId();
   const webhookId = `${prefix}-webhook`;
   const ids: string[] = [];
 
   async function fixture(label: string, status: "PENDING_PAYMENT" | "SHIPPED", method: "PIX" | "SIMULATED") {
     const order = await prisma.order.create({
       data: {
-        orderNumber: `${prefix}-${label}`,
+        orderNumber: `RG-${randomUUID().toUpperCase()}-${label.toUpperCase()}`,
         status,
         customerName: "Cliente teste",
         customerEmail: "payment-test@example.test",
@@ -73,28 +75,42 @@ test("PostgreSQL serializes duplicate approvals, manual reconciliation and provi
     return order;
   }
 
+  function notify(id: string, eventId: string) {
+    const signature = createHmac("sha256", "payment-postgres-test-secret")
+      .update(`id:${id};request-id:test-request;ts:123;`).digest("hex");
+    return processMercadoPagoWebhook(new Request("https://example.test/api/webhooks/mercado-pago", {
+      headers: { "x-request-id": "test-request", "x-signature": `ts=123,v1=${signature}` }
+    }), { id: eventId, type: "payment", data: { id } });
+  }
+
   try {
     const order = await fixture("callback", "PENDING_PAYMENT", "PIX");
+    await prisma.payment.update({ where: { orderId: order.id }, data: { provider: "MERCADO_PAGO" } });
     const webhookFetch = context.mock.method(globalThis, "fetch", async (input: string) => {
-      assert.equal(input, `https://api.mercadopago.com/v1/payments/${providerPaymentId}`);
+      const id = new URL(input).pathname.split("/").at(-1);
+      assert.ok(id === providerPaymentId || id === secondApprovalId);
       return new Response(JSON.stringify({
-        id: providerPaymentId,
+        id,
         external_reference: order.orderNumber,
         status: "approved",
+        live_mode: true,
+        currency_id: "BRL",
+        captured: true,
         transaction_amount: 628.70,
         date_approved: paidAt.toISOString()
       }));
     });
-    const signature = createHmac("sha256", "payment-postgres-test-secret")
-      .update(`id:${providerPaymentId};request-id:test-request;ts:123;`).digest("hex");
     const callbacks = await Promise.all(Array.from({ length: 8 }, () =>
-      processMercadoPagoWebhook(new Request("https://example.test/api/webhooks/mercado-pago", {
-        headers: { "x-request-id": "test-request", "x-signature": `ts=123,v1=${signature}` }
-      }), { id: webhookId, type: "payment", data: { id: providerPaymentId } })
+      notify(providerPaymentId, webhookId)
     ));
     assert.ok(callbacks.some((result) => result.body.status === "PAID"));
     assert.ok(callbacks.every((result) => result.httpStatus === 200 && ["PAID", "DUPLICATE"].includes(result.body.status)));
     assert.equal(await prisma.paymentWebhookEvent.count({ where: { dedupeKey: `mercado_pago:${webhookId}` } }), 1);
+    await notify(secondApprovalId, `${webhookId}-second-approval`);
+    assert.deepEqual(await prisma.paymentReviewIssue.findMany({
+      where: { orderId: order.id },
+      select: { kind: true, providerPaymentId: true }
+    }), [{ kind: "MULTIPLE_APPROVALS", providerPaymentId: secondApprovalId }]);
 
     const confirmed = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { payment: true } });
     assert.equal(confirmed.status, "PAID");
@@ -115,6 +131,33 @@ test("PostgreSQL serializes duplicate approvals, manual reconciliation and provi
     assert.equal(await prisma.adminNotification.count({ where: { entityId: shipped.id, notificationType: "ORDER_PAID" } }), 1);
 
     webhookFetch.mock.restore();
+    const retry = await fixture("retry", "PENDING_PAYMENT", "PIX");
+    const activeId = paymentId();
+    const declinedId = paymentId();
+    await prisma.payment.update({
+      where: { orderId: retry.id },
+      data: { provider: "MERCADO_PAGO", providerPaymentId: activeId, providerStatus: "in_process" }
+    });
+    const retryFetch = context.mock.method(globalThis, "fetch", async (input: string) => {
+      const id = new URL(input).pathname.split("/").at(-1);
+      assert.ok(id === declinedId || id === activeId);
+      return Response.json({
+        id, status: "rejected", external_reference: retry.orderNumber, transaction_amount: 628.70,
+        live_mode: true, currency_id: "BRL"
+      });
+    });
+    await notify(declinedId, `${webhookId}-old-rejection`);
+    assert.equal((await notify(declinedId, `${webhookId}-old-rejection`)).body.status, "DUPLICATE");
+    const afterOldRejection = await prisma.payment.findUniqueOrThrow({ where: { orderId: retry.id } });
+    assert.equal(afterOldRejection.providerPaymentId, activeId);
+    assert.equal(afterOldRejection.providerStatus, "in_process");
+    assert.equal(afterOldRejection.status, "PENDING");
+    await notify(activeId, `${webhookId}-current-rejection`);
+    const afterCurrentRejection = await prisma.payment.findUniqueOrThrow({ where: { orderId: retry.id } });
+    assert.equal(afterCurrentRejection.providerPaymentId, activeId);
+    assert.equal(afterCurrentRejection.status, "FAILED");
+    retryFetch.mock.restore();
+
     const legacyPix = await fixture("gateway-race", "PENDING_PAYMENT", "PIX");
     let markGatewayStarted!: () => void;
     let finishGatewayRequest!: () => void;
@@ -148,7 +191,7 @@ test("PostgreSQL serializes duplicate approvals, manual reconciliation and provi
     assert.equal((await startOrderPayment(legacyPix.orderNumber)).external, false);
     assert.equal(preferenceFetch.mock.callCount(), 1);
   } finally {
-    await prisma.paymentWebhookEvent.deleteMany({ where: { dedupeKey: `mercado_pago:${webhookId}` } });
+    await prisma.paymentWebhookEvent.deleteMany({ where: { dedupeKey: { startsWith: `mercado_pago:${webhookId}` } } });
     await prisma.adminNotification.deleteMany({ where: { entityId: { in: ids } } });
     await prisma.productDailyMetric.deleteMany({ where: { productSlug } });
     await prisma.order.deleteMany({ where: { id: { in: ids } } });

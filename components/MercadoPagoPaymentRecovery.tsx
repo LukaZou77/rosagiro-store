@@ -21,13 +21,13 @@ const statusCopy = {
   error: ["Não foi possível verificar o pagamento agora", "Tente novamente em instantes ou fale com o atendimento."]
 } as const;
 
-type VerificationResult = "paid" | "processing" | "available" | "review" | "canceled";
+type VerificationResult = "paid" | "processing" | "available" | "review" | "canceled" | "expired";
 type Status = keyof typeof statusCopy;
 type Verification = { status: "available"; paymentHoldVersion: number; expiresAt: number }
   | { status: Exclude<Status, "available">; paymentHoldVersion: number };
 
 function isVerificationResult(value: unknown): value is VerificationResult {
-  return value === "paid" || value === "processing" || value === "available" || value === "review" || value === "canceled";
+  return value === "paid" || value === "processing" || value === "available" || value === "review" || value === "canceled" || value === "expired";
 }
 
 export function MercadoPagoPaymentRecovery({

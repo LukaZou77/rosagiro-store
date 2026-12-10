@@ -144,6 +144,21 @@ test("approved detail blocked by buyer verification or settlement records an act
   assert.deepEqual(kinds(), ["SETTLEMENT_BLOCKED"]);
 });
 
+test("an approval callback needs the same identity and captured payment evidence as buyer verification", async () => {
+  for (const fields of [{ captured: false }, { date_approved: null }, { date_approved: "2999-01-01T00:00:00Z" }]) {
+    details = { ...approved, ...fields };
+    assert.equal((await notify()).body.status, "PAYMENT_REVIEW");
+    assert.deepEqual(kinds(), ["SETTLEMENT_BLOCKED"]);
+  }
+  issues.clear();
+  for (const fields of [{ currency_id: "USD" }, { live_mode: false }, { id: "9981" }]) {
+    details = { ...approved, ...fields };
+    await notify();
+  }
+  assert.equal(settlementCalls, 0);
+  assert.deepEqual(kinds(), []);
+});
+
 test("duplicate approvals for the winning ID are normal, while a failed evidence write leaves webhook retryable", async () => {
   await notify();
   assert.deepEqual(kinds(), []);

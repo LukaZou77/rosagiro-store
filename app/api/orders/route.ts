@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { checkoutAttemptFromPayload, CheckoutAttemptError, CheckoutRejectedError } from "@/lib/checkout-attempt";
-import { findCheckoutOrder } from "@/lib/checkout-idempotency";
+import { checkoutAttemptFromPayload, checkoutRecoveryAttemptId, CheckoutAttemptError, CheckoutRejectedError } from "@/lib/checkout-attempt";
+import { findCheckoutOrder, recoverCheckoutOrder } from "@/lib/checkout-idempotency";
 import { initializeCheckoutPayment } from "@/lib/checkout-payment";
 import { assertPaymentCanStart, MercadoPagoError } from "@/lib/mercado-pago";
 import { assertOrderAccessConfigured, setOrderAccessCookie } from "@/lib/order-access";
@@ -17,14 +17,21 @@ export async function POST(request: Request) {
     let payload: unknown;
     try { payload = await request.json(); }
     catch { return NextResponse.json({ error: "Não foi possível ler o pedido. Atualize o checkout." }, { status: 400 }); }
-    const attempt = checkoutAttemptFromPayload(payload);
-    // Recover before checking changed stock, prices or gateway configuration.
-    let order = await findCheckoutOrder(attempt);
-    if (!order) {
-      const input = parseCheckoutPayload(payload);
-      assertPaymentCanStart(input.paymentMethod);
+    const recoveryId = checkoutRecoveryAttemptId(payload);
+    let order;
+    if (recoveryId) {
       persistenceStarted = true;
-      order = await createOrder(input, attempt);
+      order = await recoverCheckoutOrder(recoveryId);
+    } else {
+      const attempt = checkoutAttemptFromPayload(payload);
+      // Recover before checking changed stock, prices or gateway configuration.
+      order = await findCheckoutOrder(attempt);
+      if (!order) {
+        const input = parseCheckoutPayload(payload);
+        assertPaymentCanStart(input.paymentMethod);
+        persistenceStarted = true;
+        order = await createOrder(input, attempt);
+      }
     }
     const result = await initializeCheckoutPayment(order.orderNumber);
     const response = NextResponse.json(result, { status: "paymentPending" in result ? 202 : 200 });

@@ -12,7 +12,7 @@ import {
   PAYMENT_CONTINUATION_SECONDS,
   verifyOrderAccessGrant,
   verifyOrderShareGrant,
-  verifyPaymentContinuationGrant
+  paymentContinuationVersion
 } from "@/lib/order-access-core";
 
 function sessionSecret() {
@@ -81,26 +81,26 @@ export async function hasOrderRequestAccess(request: Request, orderNumber: strin
   }
 }
 
-export function setPaymentContinuationCookie(response: NextResponse, orderNumber: string, allow: boolean) {
+export function setPaymentContinuationCookie(response: NextResponse, orderNumber: string, version: number | null) {
   response.cookies.set(
     "rg_payment_continuation",
-    allow ? createPaymentContinuationGrant(orderNumber, sessionSecret()) : "",
+    version !== null ? createPaymentContinuationGrant(orderNumber, sessionSecret(), version) : "",
     {
       ...cookieOptions(),
       sameSite: "strict",
-      maxAge: allow ? PAYMENT_CONTINUATION_SECONDS : 0,
+      maxAge: version !== null ? PAYMENT_CONTINUATION_SECONDS : 0,
       path: `/pedido/${encodeURIComponent(orderNumber)}/pagamento`
     }
   );
   return response;
 }
 
-export function hasPaymentContinuation(request: Request, orderNumber: string) {
+export function getPaymentContinuationVersion(request: Request, orderNumber: string) {
   try {
     const grant = cookieValueFromHeader(request.headers.get("cookie"), "rg_payment_continuation");
-    return verifyPaymentContinuationGrant(orderNumber, grant, sessionSecret());
+    return paymentContinuationVersion(orderNumber, grant, sessionSecret());
   } catch {
-    return false;
+    return null;
   }
 }
 

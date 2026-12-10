@@ -435,10 +435,9 @@ async function applyPaymentDetails(
   const externalReference = cleanText(paymentDetails.external_reference);
   const providerPaymentId = cleanText(paymentDetails.id);
   const providerStatus = cleanText(paymentDetails.status) || "unknown";
+  const failed = ["rejected", "cancelled", "canceled"].includes(providerStatus);
   const providerStatusDetail = cleanText(paymentDetails.status_detail) || null;
   const payload = toJsonValue(paymentDetails);
-  const parsedPaidAt = paymentDetails.date_approved ? new Date(paymentDetails.date_approved) : null;
-  const paidAt = parsedPaidAt && !Number.isNaN(parsedPaidAt.getTime()) ? parsedPaidAt : new Date();
 
   if (!externalReference) {
     return { status: "MISSING_EXTERNAL_REFERENCE" };
@@ -469,16 +468,18 @@ async function applyPaymentDetails(
     ...(source === "webhook" ? { lastWebhookAt: new Date() } : {})
   };
 
-  async function recordProviderStatus(syncError: string | null, failed = false) {
+  async function recordProviderStatus(syncError: string | null, markFailed = false) {
     const updated = await prisma.payment.updateMany({
       where: {
         orderId,
         status: { not: "PAID" },
+        // A delayed failure for an earlier attempt cannot release another payment's hold.
+        ...(failed ? { OR: [{ providerPaymentId: null }, { providerPaymentId }] } : {}),
         ...(source === "verification" ? { provider: "MERCADO_PAGO", order: { status: "PENDING_PAYMENT" } } : {})
       },
       data: {
         ...providerUpdate,
-        status: failed ? "FAILED" : isMercadoPagoProcessingStatus(providerStatus) ? "PENDING" : undefined,
+        status: markFailed ? "FAILED" : isMercadoPagoProcessingStatus(providerStatus) ? "PENDING" : undefined,
         syncError
       }
     });
@@ -514,9 +515,15 @@ async function applyPaymentDetails(
       await recordProviderStatus("Pagamento com ocorrência registrada no Mercado Pago; revisão necessária.");
       return { status: "PAYMENT_REVIEW", orderNumber: externalReference };
     }
-    if (!providerPaymentId) {
-      await recordProviderStatus("Mercado Pago retornou um pagamento aprovado sem identificação.");
-      return { status: "PAYMENT_ID_MISSING", orderNumber: externalReference };
+    const evidence = verifyMercadoPagoPaymentEvidence(paymentDetails, {
+      ...identity, orderNumber: order.orderNumber, totalCents: order.totalCents
+    });
+    if (evidence !== "approved" || !paymentDetails.date_approved) {
+      if (isVerifiedPaymentReviewIdentity(order, paymentDetails, identity)) {
+        await recordPaymentReviewIssues(order, paymentDetails, identity, "verification_review");
+        await recordProviderStatus("A confirmação da captura do pagamento requer revisão.");
+      }
+      return { status: "PAYMENT_REVIEW", orderNumber: externalReference };
     }
     try {
       const settledOrder = await markOrderPaid(externalReference, {
@@ -524,7 +531,7 @@ async function applyPaymentDetails(
         source: "mercado_pago",
         providerPaymentId,
         providerStatus,
-        paidAt
+        paidAt: new Date(paymentDetails.date_approved)
       });
       // The locked settlement snapshot holds the winning ID even if two approvals arrived concurrently.
       if (order.payment.provider === "MERCADO_PAGO") await recordPaymentReviewIssues(settledOrder, paymentDetails, identity);
@@ -538,9 +545,7 @@ async function applyPaymentDetails(
     }
   }
 
-  const failedStatuses = new Set(["rejected", "cancelled", "canceled"]);
   const manualReviewStatuses = new Set(["refunded", "charged_back"]);
-  const failed = failedStatuses.has(providerStatus);
   await recordPaymentReviewIssues(order, paymentDetails, identity);
   await recordProviderStatus(
     failed || manualReviewStatuses.has(providerStatus) ? `Mercado Pago retornou ${providerStatus}.` : null,

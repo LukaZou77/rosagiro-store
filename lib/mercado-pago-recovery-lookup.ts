@@ -1,4 +1,5 @@
 import { mercadoPagoCheckoutUrl } from "./mercado-pago-checkout-url";
+import { verifyMercadoPagoPaymentEvidence } from "./mercado-pago-payment-evidence";
 import type { MercadoPagoMode } from "./payments";
 
 type LookupInput = {
@@ -46,7 +47,11 @@ function paymentId(value: unknown) {
   return /^[1-9]\d{0,29}$/.test(String(value)) ? String(value) : null;
 }
 
-function paymentSearchResult(page: unknown, input: LookupInput): MercadoPagoCheckoutLookup | null {
+async function paymentSearchResult(
+  page: unknown,
+  input: LookupInput,
+  readPayment: (id: string) => Promise<unknown>
+): Promise<MercadoPagoCheckoutLookup | null> {
   // The reference example wraps one object in an array. The official SDK
   // describes the object directly. Both must prove all matches were returned.
   if (Array.isArray(page) && page.length === 1) page = page[0];
@@ -72,7 +77,11 @@ function paymentSearchResult(page: unknown, input: LookupInput): MercadoPagoChec
     if (row.live_mode !== undefined && row.live_mode !== expectedMode) return review;
     if (row.transaction_amount_refunded !== undefined && cents(row.transaction_amount_refunded) !== 0) return review;
     if (failedStatuses.has(row.status)) {
-      if (row.live_mode !== expectedMode) return review;
+      if (row.live_mode === undefined) {
+        // Search projections can omit the mode. Only the exact verified failure can release a retry.
+        const evidence = verifyMercadoPagoPaymentEvidence(await readPayment(id), { ...input, paymentId: id });
+        if (evidence !== "failed") return review;
+      }
       continue;
     }
     // A candidate is a hint for a second authenticated detail read. Search
@@ -139,11 +148,12 @@ export async function lookupMercadoPagoCheckout(input: LookupInput): Promise<Mer
   if (!input.orderNumber || !input.accessToken || !Number.isSafeInteger(input.totalCents) || input.totalCents < 1 ||
       (input.mode !== "mercado_pago_sandbox" && input.mode !== "mercado_pago_live")) return review;
 
+  const signal = AbortSignal.timeout(8_000);
   async function get(path: string, params?: Record<string, string>): Promise<unknown> {
     const url = new URL(path, "https://api.mercadopago.com");
     if (params) url.search = new URLSearchParams(params).toString();
     const response = await fetch(url, {
-      method: "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8_000),
+      method: "GET", cache: "no-store", redirect: "error", signal,
       headers: { Authorization: `Bearer ${input.accessToken}` }
     });
     if (!response.ok) throw new Error("Consulta Mercado Pago indisponível.");
@@ -151,7 +161,8 @@ export async function lookupMercadoPagoCheckout(input: LookupInput): Promise<Mer
   }
 
   const query = { external_reference: input.orderNumber, offset: "0", limit: String(searchLimit) };
-  const payment = paymentSearchResult(await get("/v1/payments/search", { ...query, sort: "date_created", criteria: "desc" }), input);
+  const page = await get("/v1/payments/search", { ...query, sort: "date_created", criteria: "desc" });
+  const payment = await paymentSearchResult(page, input, id => get(`/v1/payments/${id}`));
   if (payment) return payment;
 
   let id = input.existingPreferenceId;

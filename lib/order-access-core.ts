@@ -12,7 +12,7 @@ const SHARE_PURPOSE = "order-share";
 
 const PAYMENT_PURPOSE = "payment-continuation";
 
-type GrantPurpose = typeof COOKIE_PURPOSE | typeof SHARE_PURPOSE | typeof PAYMENT_PURPOSE;
+type GrantPurpose = typeof COOKIE_PURPOSE | typeof SHARE_PURPOSE | `payment-continuation:${number}`;
 
 type CreateGrantOptions = {
   now?: number;
@@ -127,17 +127,22 @@ export function verifyOrderShareGrant(
   return verifyGrant(orderNumber, token, SHARE_PURPOSE, secret, now);
 }
 
-export function createPaymentContinuationGrant(orderNumber: string, secret: string, options?: CreateGrantOptions) {
-  return createGrant(orderNumber, PAYMENT_PURPOSE, PAYMENT_CONTINUATION_SECONDS * 1000, secret, options);
+export function createPaymentContinuationGrant(orderNumber: string, secret: string, version: number, options?: CreateGrantOptions) {
+  const grant = createGrant(orderNumber, `${PAYMENT_PURPOSE}:${version}`, PAYMENT_CONTINUATION_SECONDS * 1000, secret, options);
+  return `${version}~${grant}`;
 }
 
-export function verifyPaymentContinuationGrant(
+export function paymentContinuationVersion(
   orderNumber: string,
   token: string | null | undefined,
   secret: string,
   now = Date.now()
 ) {
-  return verifyGrant(orderNumber, token, PAYMENT_PURPOSE, secret, now);
+  if (!token) return null;
+  const match = /^(0|[1-9]\d{0,9})~(.+)$/.exec(token);
+  if (!match) return null;
+  const version = Number(match[1]);
+  return verifyGrant(orderNumber, match[2], `${PAYMENT_PURPOSE}:${version}`, secret, now) ? version : null;
 }
 
 export function orderAccessAllowed(input: {

@@ -84,7 +84,7 @@ test("holds partial pages, contradictory matches, duplicate IDs and unresolved p
       { status_detail: "partially_refunded" },
       { transaction_amount: "78.291" }, { transaction_amount_refunded: 0.01 },
       { id: 9007199254740992 }, { status: "refunded" }, { status: "charged_back" },
-      { status: "unrecognized" }, { status: "cancelled", live_mode: undefined }
+      { status: "unrecognized" }
     ].map(fields => payments({ ...paid, ...fields }))
   ]) {
     provider(t, result);
@@ -96,6 +96,21 @@ test("only clear failed payments allow the original preference lookup to continu
   for (const status of ["rejected", "cancelled", "canceled"]) {
     provider(t, payments({ ...paid, status }), preferences());
     assert.deepEqual(await lookupMercadoPagoCheckout(input), { kind: "not_found" });
+  }
+});
+
+test("resolves failed search rows without a mode from the exact payment before resuming the saved preference", async (t) => {
+  const saved = { ...input, existingPreferenceId: id };
+  for (const status of ["rejected", "cancelled", "canceled"]) {
+    const row = { ...paid, status, live_mode: undefined };
+    const detail = { ...row, transaction_amount: 78.29, live_mode: true };
+    const urls = provider(t, payments(row), detail, pref);
+    assert.deepEqual(await lookupMercadoPagoCheckout(saved), recovered);
+    assert.deepEqual(urls.map(url => url.pathname), ["/v1/payments/search", "/v1/payments/123", `/checkout/preferences/${id}`]);
+    for (const fields of [{ live_mode: false }, { id: 5 }, { status: "pending" }, { transaction_amount_refunded: 1 }]) {
+      provider(t, payments(row), { ...detail, ...fields });
+      assert.deepEqual(await lookupMercadoPagoCheckout(saved), review);
+    }
   }
 });
 

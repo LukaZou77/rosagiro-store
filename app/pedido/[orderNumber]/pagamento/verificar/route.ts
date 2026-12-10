@@ -26,13 +26,15 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   try {
-    const state = await reconcileCheckoutPayment(orderNumber);
-    return setPaymentContinuationCookie(NextResponse.json({ state }, { headers }), orderNumber, state === "available");
+    const result = await reconcileCheckoutPayment(orderNumber);
+    const state = typeof result === "string" ? result : "available";
+    return setPaymentContinuationCookie(NextResponse.json({ state }, { headers }), orderNumber,
+      typeof result === "string" ? null : result.continuationVersion);
   } catch {
     const response = NextResponse.json(
       { error: "Não foi possível verificar o pagamento agora. Aguarde e tente novamente neste pedido." },
       { status: 503, headers }
     );
-    return setPaymentContinuationCookie(response, orderNumber, false);
+    return setPaymentContinuationCookie(response, orderNumber, null);
   }
 }

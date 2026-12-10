@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseBrazilianDocument } from "./brazilian-document";
+import { checkoutAttemptIdFromDigest, checkoutAttemptIdPattern, checkoutRecoveryKeyPattern } from "./checkout-recovery-key";
 
 export type CheckoutAttempt = { id: string; requestHash: string };
 
@@ -16,12 +17,27 @@ const digits = (value: unknown) => text(value).replace(/\D/g, "");
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
+export function checkoutRecoveryAttemptId(payload: unknown): string | null {
+  const data = record(payload);
+  if (!("checkoutRecoveryKey" in data)) return null;
+  const key = data.checkoutRecoveryKey;
+  if (typeof key !== "string" || !checkoutRecoveryKeyPattern.test(key)) {
+    throw new CheckoutAttemptError("Não foi possível verificar esta tentativa de pedido.", 400);
+  }
+  // Derive the identifier from the secret. An attempt ID alone cannot authorize recovery.
+  const id = checkoutAttemptIdFromDigest(Uint8Array.from(createHash("sha256").update(key).digest()));
+  if (text(data.checkoutAttemptId).toLowerCase() !== id) {
+    throw new CheckoutAttemptError("Não foi possível verificar esta tentativa de pedido.", 400);
+  }
+  return id;
+}
+
 // Bind the unguessable attempt ID to the original buyer/cart, without storing another
 // copy of their contact data. Attribution is deliberately not part of purchase identity.
 export function checkoutAttemptFromPayload(payload: unknown): CheckoutAttempt {
   const data = record(payload);
   const id = text(data.checkoutAttemptId).toLowerCase();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) {
+  if (!checkoutAttemptIdPattern.test(id)) {
     throw new CheckoutAttemptError("Atualize o checkout antes de enviar o pedido. Seu carrinho foi mantido.", 400);
   }
   const customer = record(data.customer);

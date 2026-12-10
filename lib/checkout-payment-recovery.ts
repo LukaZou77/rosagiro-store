@@ -11,7 +11,8 @@ import { isPaymentConfirmed } from "@/lib/payments";
 // record is never sufficient reason to open a new external preference.
 const MAX_RECOVERY_AGE_MS = 90 * 24 * 60 * 60_000;
 
-export type CheckoutPaymentRecoveryState = "paid" | "processing" | "available" | "review" | "canceled";
+type CheckoutPaymentRecoveryState = "paid" | "processing" | "review" | "canceled" | "expired";
+type VerifiedContinuation = { continuationVersion: number };
 
 const orderPaymentSelect = {
   id: true,
@@ -23,6 +24,7 @@ const orderPaymentSelect = {
       ...buyerPaymentAdjustmentSelect.payment.select,
       status: true,
       paidAt: true,
+      continuationVersion: true,
       providerPreferenceId: true,
       providerInitPoint: true,
       providerSandboxInitPoint: true
@@ -46,7 +48,7 @@ function finalPaymentState(order: OrderWithPayment | null): CheckoutPaymentRecov
   return null;
 }
 
-export async function reconcileCheckoutPayment(orderNumber: string): Promise<CheckoutPaymentRecoveryState> {
+export async function reconcileCheckoutPayment(orderNumber: string): Promise<CheckoutPaymentRecoveryState | VerifiedContinuation> {
   const order = await findOrder(orderNumber);
   const final = finalPaymentState(order);
   if (final) return final;
@@ -54,6 +56,7 @@ export async function reconcileCheckoutPayment(orderNumber: string): Promise<Che
   if (Date.now() - order.createdAt.getTime() >= MAX_RECOVERY_AGE_MS) return "review";
 
   const { payment } = order;
+  const verifiedVersion = payment.continuationVersion;
   const config = mercadoPagoConfig();
   const lookup = await lookupMercadoPagoCheckout({
     orderNumber,
@@ -104,6 +107,8 @@ export async function reconcileCheckoutPayment(orderNumber: string): Promise<Che
       return "review";
     }
 
+    // Another tab may have opened the hosted checkout while the provider lookup was running.
+    if (current.payment.continuationVersion !== verifiedVersion) return "expired";
     const restoredPayment = {
       ...current.payment,
       providerPreferenceId: lookup.id,
@@ -122,7 +127,7 @@ export async function reconcileCheckoutPayment(orderNumber: string): Promise<Che
         ...(!current.payment.providerPaymentId ? { providerStatus: "preference_reconciled", syncError: null } : {})
       }
     });
-    return "available";
+    return { continuationVersion: verifiedVersion };
   });
   return saved;
 }

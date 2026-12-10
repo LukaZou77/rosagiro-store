@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test";
 import type { Prisma } from "@/src/generated/prisma/client";
 import { orderAccessCookieName, verifyOrderAccessGrant } from "./order-access-core";
+import { checkoutAttemptIdFromDigest } from "./checkout-recovery-key";
 import { MAX_WHOLESALE_LINE_QUANTITY, checkoutPriceChangedNotice } from "./wholesale-order";
 
 const checkoutOrigin = "https://checkout.example.test";
@@ -69,6 +70,7 @@ describe("checkout API with isolated PostgreSQL", {
   let preferences: Preference[] = [];
   let unexpectedFetches = 0;
   let addressFailure: boolean;
+  let beforeAddressValidation: (() => Promise<void>) | undefined;
   const originalFetch = globalThis.fetch;
   const originalEnv = Object.entries(checkoutEnvironment).map(([key]) => [key, process.env[key]] as const);
 
@@ -78,6 +80,7 @@ describe("checkout API with isolated PostgreSQL", {
     mock.module(new URL("./google-address.ts", import.meta.url).href, {
       exports: {
         validateCheckoutAddress: async () => {
+          await beforeAddressValidation?.();
           if (addressFailure) throw new Error("Injected transient address lookup failure.");
           return {
             status: "NOT_CHECKED",
@@ -108,6 +111,7 @@ describe("checkout API with isolated PostgreSQL", {
   beforeEach(() => {
     Object.assign(process.env, checkoutEnvironment);
     addressFailure = false;
+    beforeAddressValidation = undefined;
     providerReply = successfulPreference;
     preferences = [];
     unexpectedFetches = 0;
@@ -202,7 +206,7 @@ describe("checkout API with isolated PostgreSQL", {
 
   async function withFixture(run: (fixture: {
     productId: string;
-    payload: (quantity?: number, reviewedSubtotalCents?: number) => ReturnType<typeof buildPayload>;
+    payload: (quantity?: number, reviewedSubtotalCents?: number, checkoutAttemptId?: string) => ReturnType<typeof buildPayload>;
     orders: () => Promise<SavedOrder[]>;
   }) => Promise<void>) {
     const prefix = `rg-checkout-test-${randomUUID()}`;
@@ -243,8 +247,7 @@ describe("checkout API with isolated PostgreSQL", {
       });
       await run({
         productId,
-        payload(quantity = 200, reviewedSubtotalCents = 50_000) {
-          const checkoutAttemptId = randomUUID();
+        payload(quantity = 200, reviewedSubtotalCents = 50_000, checkoutAttemptId = randomUUID()) {
           attempts.add(checkoutAttemptId);
           return buildPayload({ checkoutAttemptId, prefix, customerEmail, phone, quantity, reviewedSubtotalCents });
         },
@@ -365,6 +368,97 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(replay.body.redirectTo, preferences[0]?.redirect);
       assert.equal(preferences.length, 1);
       assert.equal((await orders()).length, 1);
+    });
+  });
+
+  function recoveryPayload() {
+    const checkoutRecoveryKey = randomBytes(32).toString("hex");
+    const checkoutAttemptId = checkoutAttemptIdFromDigest(Uint8Array.from(createHash("sha256").update(checkoutRecoveryKey).digest()));
+    return { checkoutAttemptId, checkoutRecoveryKey };
+  }
+
+  function waitForAddressValidation() {
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => {
+      beforeAddressValidation = async () => {
+        resolve();
+        await blocked;
+      };
+    });
+    return { entered, release };
+  }
+
+  test("only the cross-tab recovery secret restores an existing order cookie after a lost response", async () => {
+    await withFixture(async ({ payload, orders }) => {
+      const proof = recoveryPayload();
+      assert.equal((await post(payload(200, 50_000, proof.checkoutAttemptId))).status, 200);
+      const [order] = await orders();
+      const wrongKey = await post({ ...proof, checkoutRecoveryKey: randomBytes(32).toString("hex") });
+      assert.equal(wrongKey.status, 400);
+      assert.equal(wrongKey.body.orderCreated, undefined);
+      assertNoAccess(wrongKey);
+      const onlyId = await post({ checkoutAttemptId: proof.checkoutAttemptId });
+      assertConflict(onlyId);
+      const recovered = await post(proof);
+      assert.equal(assertGrantedOrder(recovered), order.orderNumber);
+      assert.equal((await orders()).length, 1);
+      assert.equal(preferences.length, 1);
+    });
+  });
+
+  test("recovery that reaches PostgreSQL before a delayed original response fences the old attempt", async () => {
+    await withFixture(async ({ payload, orders }) => {
+      const proof = recoveryPayload();
+      const request = payload(200, 50_000, proof.checkoutAttemptId);
+      const { entered, release } = waitForAddressValidation();
+      const original = post(request);
+      try {
+        await entered;
+        const closed = await post(proof);
+        assert.equal(closed.status, 400);
+        assert.equal(closed.body.orderCreated, false);
+        assertNoAccess(closed);
+      } finally {
+        release();
+      }
+      const late = await original;
+      assert.equal(late.status, 400);
+      assert.equal(late.body.orderCreated, false);
+      assertNoAccess(late);
+      assert.equal((await orders()).length, 0);
+      assert.equal(preferences.length, 0);
+      const replacement = await post(payload());
+      assert.equal(replacement.status, 200);
+      assert.equal((await orders()).length, 1);
+      assert.equal(preferences.length, 1);
+    });
+  });
+
+  test("recovery during a delayed provider response confirms the committed order once", async () => {
+    await withFixture(async ({ payload, orders }) => {
+      const proof = recoveryPayload();
+      const request = payload(200, 50_000, proof.checkoutAttemptId);
+      let release!: () => void;
+      const blocked = new Promise<void>((resolve) => { release = resolve; });
+      const entered = new Promise<void>((resolve) => {
+        providerReply = async (preference) => {
+          resolve();
+          await blocked;
+          return successfulPreference(preference);
+        };
+      });
+      const original = post(request);
+      let recoveredNumber;
+      try {
+        await entered;
+        recoveredNumber = assertPending(await post(proof));
+      } finally {
+        release();
+      }
+      assert.equal(assertGrantedOrder(await original), recoveredNumber);
+      assert.equal((await orders()).length, 1);
+      assert.equal(preferences.length, 1);
     });
   });
 

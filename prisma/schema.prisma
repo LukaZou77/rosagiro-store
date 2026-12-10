@@ -597,6 +597,7 @@ model Payment {
   paidAt                    DateTime?
   providerPreferenceId      String?         @unique
   initializationStartedAt   DateTime?
+  continuationVersion       Int             @default(0)
   providerPaymentId         String?         @unique
   providerExternalReference String?
   providerInitPoint         String?

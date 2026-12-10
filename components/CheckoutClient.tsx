@@ -15,11 +15,15 @@ import { invalidBrazilianDocumentMessage, parseBrazilianDocument } from "@/lib/b
 import type { CartSummary } from "@/lib/cart-summary";
 import {
   cartAfterCheckout,
+  confirmCheckoutRecovery,
   getCheckoutRecovery,
   getServerCheckoutRecovery,
   saveCheckoutRecovery,
+  saveSharedCheckoutRecovery,
+  startSharedCheckoutAttempt,
   submitCheckoutAttempt,
   subscribeCheckoutRecovery,
+  withCheckoutRecoveryLock,
   type CheckoutAttempt
 } from "@/lib/checkout-attempt-client";
 import { cepDigits, formatCep, lookupCep } from "@/lib/cep";
@@ -40,6 +44,8 @@ const addressSearchPrompt = "Digite rua, bairro ou cidade para buscar sugestões
 const addressLookupPendingMessage = "Aguarde a consulta do endereço para continuar.";
 const checkoutStepOrder = ["contact", "address", "payment"] as const;
 const summaryUnavailableMessage = "Não foi possível carregar o resumo do pedido.";
+const recoveryUnavailableMessage = "Não foi possível guardar a recuperação do pedido neste navegador. Abra a loja no Chrome ou Safari atualizado ou fale com o atendimento.";
+const recoveryVerificationUnavailableMessage = "Não foi possível verificar o pedido neste navegador. Fale com o atendimento antes de enviar outro pedido.";
 const paymentStatusMessages = new Map([
   ["PENDING", "Aguardando pagamento."],
   ["PAID", "Pagamento confirmado."],
@@ -178,7 +184,7 @@ export function CheckoutClient({
   const mercadoPagoPayment = savedPaymentState?.mercadoPago ?? confirmedOrder?.externalRedirect;
   const localPaymentHref = confirmedOrder?.redirectTo === `/pagamento-simulado/${confirmedOrder?.orderNumber}`
     ? confirmedOrder.redirectTo : "";
-  const canRetryCheckout = recovery?.status === "pending" && !recovery.conflict;
+  const canRetryCheckout = recovery?.status === "resume" || (recovery?.status === "pending" && !recovery.conflict);
 
   useEffect(() => {
     if (recoveryStatus) recoveryHeadingRef.current?.focus();
@@ -266,6 +272,7 @@ export function CheckoutClient({
   );
   const total = subtotal;
   const emptyCheckoutWhatsAppHref = useMemo(() => buildGeneralWhatsAppHref("checkout sem itens", whatsappPhone), [whatsappPhone]);
+  const recoveryWhatsAppHref = `${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent("Oi, preciso de ajuda para concluir um pedido na RosaGiro.")}`;
   const checkoutWhatsAppItems = useMemo(
     () =>
       items.map((item) => ({
@@ -843,68 +850,98 @@ export function CheckoutClient({
     };
   }, [cepLookup]);
 
-  async function submitAttempt(attempt: CheckoutAttempt) {
+  async function submitAttempt(payload?: Omit<CheckoutAttempt, "checkoutAttemptId">) {
     if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     setError("");
 
+    const previousRecovery = getCheckoutRecovery().recovery;
+    const allowLegacyReplay = !payload && previousRecovery?.status === "pending" && !previousRecovery.shared;
     try {
-      saveCheckoutRecovery({ status: "pending", attempt });
-      const result = await submitCheckoutAttempt(attempt);
+      await withCheckoutRecoveryLock(async () => {
+        const previous = getCheckoutRecovery().recovery;
+        if (payload && previous) return;
+        const pending = payload ? await startSharedCheckoutAttempt(payload) : previous;
+        if (payload && !pending) {
+          setError(recoveryUnavailableMessage);
+          return;
+        }
+        if (!pending || (pending.status !== "pending" && pending.status !== "resume")) return;
+        if (pending.status === "pending" && pending.conflict) return;
 
-      if (result.status === "unknown") return;
-      if (result.status === "conflict") {
-        saveCheckoutRecovery({ status: "pending", attempt, conflict: true });
-        return;
-      }
-      if (result.status === "rejected") {
-        replaceCepLookup(cepDigits(attempt.address.cep), null);
-        resetAddressSearch();
-        setContact(attempt.customer);
-        setContactTouched({ name: true, phone: true });
-        setAddress({ ...attempt.address, complement: attempt.address.complement || "" });
-        setCepStatus("idle");
-        setCepMessage(manualCepMessage);
-        setPaymentMethod(attempt.paymentMethod);
-        setFreightSeparateAccepted(attempt.freightSeparateAccepted);
-        saveCheckoutRecovery(null);
-        if (result.message === invalidBrazilianDocumentMessage) {
-          failStep("contact", result.message, "cpf");
-        } else {
+        const attempt = pending.status === "pending" ? pending.attempt : null;
+        const sharedAttemptId = pending.status === "resume" ? pending.reference.attemptId
+          : pending.shared ? pending.attempt.checkoutAttemptId : undefined;
+        const request = pending.status === "resume" ? {
+          checkoutAttemptId: pending.reference.attemptId, checkoutRecoveryKey: pending.reference.checkoutRecoveryKey
+        }
+          : pending.attempt;
+        const result = await submitCheckoutAttempt(request);
+
+        if (result.status === "unknown") return;
+        if (result.status === "conflict") {
+          if (pending.status === "pending") saveCheckoutRecovery({ ...pending, conflict: true });
+          return;
+        }
+        if (result.status === "rejected") {
+          if (sharedAttemptId && !saveSharedCheckoutRecovery(null)) {
+            setError(recoveryVerificationUnavailableMessage);
+            return;
+          }
+          saveCheckoutRecovery(null);
           if (result.message === checkoutPriceChangedNotice) {
             setSummaryState(null);
             setSummaryError(null);
             setSummaryRetry((current) => current + 1);
           }
+          if (!attempt) {
+            failStep("contact", result.message);
+            return;
+          }
+          replaceCepLookup(cepDigits(attempt.address.cep), null);
+          resetAddressSearch();
+          setContact(attempt.customer);
+          setContactTouched({ name: true, phone: true });
+          setAddress({ ...attempt.address, complement: attempt.address.complement || "" });
+          setCepStatus("idle");
+          setCepMessage(manualCepMessage);
+          setPaymentMethod(attempt.paymentMethod);
+          setFreightSeparateAccepted(attempt.freightSeparateAccepted);
+          if (result.message === invalidBrazilianDocumentMessage) {
+            failStep("contact", result.message, "cpf");
+            return;
+          }
           setActiveStep("payment");
           setError(result.message);
+          return;
         }
-        return;
-      }
 
-      setPaymentPendingMessage(result.message || "");
-      if (result.order.externalRedirect) trackShoppingStage("payment_ready");
-      if (result.order.paymentPending) trackShoppingStage("payment_init_pending");
-      setContact(emptyContact);
-      setContactTouched({ name: false, phone: false });
-      replaceCepLookup("", null);
-      resetAddressSearch();
-      setAddress(emptyAddress);
-      setCepStatus("idle");
-      setCepMessage(manualCepMessage);
-      setFreightSeparateAccepted(false);
-      setPaymentMethod("PIX");
-      setActiveStep("contact");
-      saveCheckoutRecovery({ status: "confirmed", order: result.order });
-      try {
-        const currentCart = readCart();
-        const remainingCart = cartAfterCheckout(currentCart, attempt.items);
-        if (remainingCart.length < currentCart.length) writeCart(remainingCart);
-      } catch {
-        setCartCleanupFailed(true);
-      }
-
+        setPaymentPendingMessage(result.message || "");
+        if (result.order.externalRedirect) trackShoppingStage("payment_ready");
+        if (result.order.paymentPending) trackShoppingStage("payment_init_pending");
+        setContact(emptyContact);
+        setContactTouched({ name: false, phone: false });
+        replaceCepLookup("", null);
+        resetAddressSearch();
+        setAddress(emptyAddress);
+        setCepStatus("idle");
+        setCepMessage(manualCepMessage);
+        setFreightSeparateAccepted(false);
+        setPaymentMethod("PIX");
+        setActiveStep("contact");
+        try {
+          const currentCart = readCart();
+          const orderedItems = pending.status === "resume" ? pending.reference.items : pending.attempt.items;
+          const remainingCart = cartAfterCheckout(currentCart, orderedItems);
+          if (remainingCart.length < currentCart.length) writeCart(remainingCart);
+        } catch {
+          setCartCleanupFailed(true);
+        }
+        confirmCheckoutRecovery(result.order, sharedAttemptId);
+      }, allowLegacyReplay);
+    } catch {
+      setError(payload ? recoveryUnavailableMessage : recoveryVerificationUnavailableMessage);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -937,17 +974,8 @@ export function CheckoutClient({
       return;
     }
 
-    let checkoutAttemptId: string;
-    try {
-      checkoutAttemptId = crypto.randomUUID();
-    } catch {
-      setError("Não foi possível iniciar o pedido neste navegador. Abra o site em um navegador atualizado ou fale com o atendimento.");
-      return;
-    }
-
     const formData = new FormData(event.currentTarget);
     void submitAttempt({
-      checkoutAttemptId,
       items: cart,
       reviewedSubtotalCents: subtotal,
       customer: {
@@ -963,9 +991,21 @@ export function CheckoutClient({
     });
   }
 
-  function verifyPendingCheckout() {
-    const pending = getCheckoutRecovery().recovery;
-    if (pending?.status === "pending" && !pending.conflict) void submitAttempt(pending.attempt);
+  async function startAnotherCheckout() {
+    try {
+      await withCheckoutRecoveryLock(async () => {
+        const receipt = getCheckoutRecovery().recovery;
+        if (receipt?.status !== "confirmed" || receipt.order.orderNumber !== confirmedOrder?.orderNumber) return;
+        if (!saveSharedCheckoutRecovery(null)) {
+          setError(recoveryUnavailableMessage);
+          return;
+        }
+        saveCheckoutRecovery(null);
+        setError("");
+      });
+    } catch {
+      setError(recoveryUnavailableMessage);
+    }
   }
 
   if (recovery) {
@@ -1006,7 +1046,7 @@ export function CheckoutClient({
                   Ver detalhes do pedido
                 </Link>
                 {cart.length ? (
-                  <button type="button" className="button secondary" onClick={() => saveCheckoutRecovery(null)}>
+                  <button type="button" className="button secondary" onClick={startAnotherCheckout}>
                     Iniciar outro pedido
                   </button>
                 ) : null}
@@ -1027,7 +1067,7 @@ export function CheckoutClient({
               </p>
               <div className="empty-actions">
                 {canRetryCheckout ? (
-                  <button type="button" className="button primary" disabled={submitting} onClick={verifyPendingCheckout}>
+                  <button type="button" className="button primary" disabled={submitting} onClick={() => void submitAttempt()}>
                     {submitting ? "Verificando..." : "Verificar pedido"}
                   </button>
                 ) : null}
@@ -1037,6 +1077,7 @@ export function CheckoutClient({
               </div>
             </>
           )}
+          {error ? <p role="alert">{error}</p> : null}
           {!recoveryPersisted ? (
             <p role="alert">O navegador não conseguiu guardar os dados de recuperação. Se você atualizar ou fechar esta página, talvez precise falar com o atendimento.</p>
           ) : null}
@@ -1443,6 +1484,7 @@ export function CheckoutClient({
             ))}
             <div className="form-error" role="alert">
               {error}
+              {error === recoveryUnavailableMessage ? <p><WhatsAppLink href={recoveryWhatsAppHref}>Falar no WhatsApp</WhatsAppLink></p> : null}
             </div>
             <div className="checkout-step-actions">
               <button className="button secondary" type="button" onClick={() => goToStep("address")}>

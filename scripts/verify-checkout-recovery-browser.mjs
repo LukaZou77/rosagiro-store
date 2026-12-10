@@ -149,8 +149,10 @@ async function verifyCepChanges(page, form, releaseDelayedCep, releaseGenericCep
 }
 
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   const requests = [];
+  const createdAttempts = new Set();
   const paymentChecks = [];
   const pageErrors = [];
   let failNextSummary = false;
@@ -162,7 +164,7 @@ try {
   const delayedCep = new Promise((resolve) => { releaseDelayedCep = resolve; });
   const genericCep = new Promise((resolve) => { releaseGenericCep = resolve; });
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.route("**/*", async (route) => {
+  await context.route("**/*", async (route) => {
     const { origin, pathname: path } = new URL(route.request().url());
     if (origin === "https://viacep.com.br") {
       if (path === "/ws/01310100/json/") await delayedCep;
@@ -208,10 +210,25 @@ try {
       address: { cep: "04543-011", state: "SP", city: "São Paulo", street: "Rua Jardim", district: "" }
     } });
     if (path === "/api/orders") {
-      requests.push(route.request().postDataJSON());
+      const request = route.request().postDataJSON();
+      requests.push(request);
       if (mockResponse === "non-json") return route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Erro</h1>" });
       if (mockResponse === "rejected") return route.fulfill({ status: 400, json: { error: "Confira o endereço.", orderCreated: false } });
+      if (mockResponse === "lost-before-creation") {
+        if (!request.checkoutRecoveryKey) return route.abort("connectionreset");
+        return route.fulfill({ status: 400, json: {
+          error: "O pedido anterior não chegou a ser registrado. Confira seu carrinho e envie o pedido novamente.", orderCreated: false
+        } });
+      }
       const order = { orderNumber: number, orderCreated: true, redirectTo: `/pedido/${number}`, externalRedirect: false };
+      if (mockResponse === "lost-after-creation") {
+        createdAttempts.add(request.checkoutAttemptId);
+        return route.abort("connectionreset");
+      }
+      if (request.checkoutRecoveryKey) {
+        assert.equal(createdAttempts.has(request.checkoutAttemptId), true);
+        return route.fulfill({ json: order });
+      }
       if (mockResponse === "pending") {
         return route.fulfill({ status: 202, json: { ...order, paymentPending: true, error: "Seu pedido foi salvo." } });
       }
@@ -229,7 +246,7 @@ try {
     }
     return route.abort();
   });
-  await page.addInitScript((initialCart) => {
+  await context.addInitScript((initialCart) => {
     if (localStorage.getItem("bela-viva-cart") === null) localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
     const originalFetch = window.fetch;
     window.fetch = (input, init) =>
@@ -334,8 +351,11 @@ try {
     number: "51", complement: "", district: "Vila Olímpia"
   });
   assert.equal(await page.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
-  const confirmedRecord = await page.evaluate(() => sessionStorage.getItem("rosagiro:checkout-recovery:v1"));
+  const confirmedRecord = await page.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2"));
+  assert.match(confirmedRecord, new RegExp(number));
   assert.doesNotMatch(confirmedRecord, /teste@example.test|12\.abc\.345\/01de-35|Rua Jardim/);
+  const sessionReceipt = await page.evaluate(() => sessionStorage.getItem("rosagiro:checkout-recovery:v1"));
+  assert.doesNotMatch(sessionReceipt, /teste@example.test|12\.abc\.345\/01de-35|Rua Jardim/);
   await page.reload();
   await orderDetails.waitFor();
   assert.equal(await orderNumber.inputValue(), number);
@@ -390,6 +410,7 @@ try {
 
   await page.evaluate((initialCart) => {
     localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+    localStorage.removeItem("rosagiro:checkout-recovery:v2");
     sessionStorage.removeItem("rosagiro:checkout-recovery:v1");
   }, cart);
   await page.reload();
@@ -405,8 +426,10 @@ try {
   await document.fill("280.012.389-38");
   await advanceToPayment(form);
   await form.evaluate((node) => node.requestSubmit());
-  await page.getByRole("alert").filter({ hasText: "não conseguiu guardar os dados de recuperação" }).waitFor();
+  await verify.waitFor();
+  assert.equal(await page.getByRole("alert").filter({ hasText: "não conseguiu guardar os dados de recuperação" }).count(), 0);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("rosagiro:checkout-recovery:v1")), null);
+  assert.match(await page.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2")), /checkoutRecoveryKey/);
 
   mockResponse = "success";
   await verify.click();
@@ -451,8 +474,121 @@ try {
   await expiredPayment.waitFor({ timeout: 5_000 });
   assert.equal(await paymentLink.count(), 0);
   assert.equal(page.url(), `http://127.0.0.1:9242/pedido/${number}`);
+
+  await page.evaluate((initialCart) => {
+    localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+    localStorage.removeItem("rosagiro:checkout-recovery:v2");
+  }, cart);
+  const checkoutUrl = "http://127.0.0.1:9242/";
+  async function prepareCheckout(tab) {
+    tab.on("pageerror", (error) => pageErrors.push(error.message));
+    await tab.goto(checkoutUrl);
+    const checkout = tab.locator("#checkout-form");
+    await checkout.getByRole("textbox", { name: "E-mail", exact: true }).fill(emailAddress);
+    await checkout.getByRole("textbox", { name: "CPF ou CNPJ", exact: true }).fill(companyDocument);
+    await advanceToPayment(checkout);
+    return checkout;
+  }
+  const firstTab = await context.newPage();
+  const secondTab = await context.newPage();
+  const [firstCheckout, secondCheckout] = await Promise.all([prepareCheckout(firstTab), prepareCheckout(secondTab)]);
+  const beforeTabs = requests.length;
+  mockResponse = "lost-after-creation";
+  await Promise.all([firstCheckout, secondCheckout].map((checkout) => checkout.evaluate((form) => {
+    setTimeout(() => { if (form.isConnected) form.requestSubmit(); }, 250);
+  })));
+  const pendingHeading = (tab) => tab.getByRole("heading", { name: "Pedido aguardando confirmação.", exact: true });
+  await Promise.all([pendingHeading(firstTab).waitFor(), pendingHeading(secondTab).waitFor()]);
+  assert.equal(requests.length - beforeTabs, 1);
+  assert.equal(createdAttempts.size, 1);
+  const storedReference = await secondTab.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2"));
+  assert.doesNotMatch(storedReference, /teste@example.test|12\.abc\.345\/01de-35|Praça da Sé|Pessoa Teste|11999999999/);
+  const { checkoutRecoveryKey, attemptId } = JSON.parse(storedReference);
+  assert.equal(attemptId, requests[beforeTabs].checkoutAttemptId);
+  assert.match(checkoutRecoveryKey, /^[0-9a-f]{64}$/);
+  await Promise.all([firstTab.close(), secondTab.close(), page.close()]);
+
+  const reopened = await context.newPage();
+  await reopened.goto(checkoutUrl);
+  await pendingHeading(reopened).waitFor();
+  assert.equal(await reopened.evaluate(() => sessionStorage.getItem("rosagiro:checkout-recovery:v1")), null);
+  mockResponse = "success";
+  await reopened.getByRole("button", { name: "Verificar pedido", exact: true }).click();
+  await reopened.getByRole("heading", { name: "Pedido criado.", exact: true }).waitFor();
+  assert.deepEqual(requests[beforeTabs + 1], { checkoutAttemptId: attemptId, checkoutRecoveryKey });
+  assert.equal(requests.length - beforeTabs, 2);
+  assert.equal(createdAttempts.size, 1);
+  assert.equal(await reopened.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
+  const reopenedReceipt = await reopened.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2"));
+  assert.match(reopenedReceipt, new RegExp(number));
+  assert.doesNotMatch(reopenedReceipt, new RegExp(checkoutRecoveryKey));
+  assert.deepEqual(Object.keys(JSON.parse(reopenedReceipt)).sort(), ["expiresAt", "orderNumber", "status"]);
+
+  await reopened.evaluate((initialCart) => {
+    const key = "rosagiro:checkout-recovery:v2";
+    const expired = { ...JSON.parse(localStorage.getItem(key)), expiresAt: Date.now() - 1_000 };
+    localStorage.setItem(key, JSON.stringify(expired));
+    localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+  }, cart);
+  await reopened.reload();
+  await reopened.locator("#checkout-form").waitFor();
+  await reopened.waitForFunction(() => !localStorage.getItem("rosagiro:checkout-recovery:v2"));
+
+  const missingTab = await context.newPage();
+  const missingCheckout = await prepareCheckout(missingTab);
+  mockResponse = "lost-before-creation";
+  const beforeMissing = requests.length;
+  await missingCheckout.evaluate((form) => form.requestSubmit());
+  await pendingHeading(missingTab).waitFor();
+  await missingTab.getByRole("button", { name: "Verificar pedido", exact: true }).waitFor();
+  assert.equal(requests.length - beforeMissing, 1);
+  await missingTab.close();
+  await reopened.reload();
+  await reopened.getByRole("button", { name: "Verificar pedido", exact: true }).click();
+  await reopened.getByRole("alert").filter({ hasText: "O pedido anterior não chegou a ser registrado." }).waitFor();
+  assert.equal(await reopened.locator('[data-checkout-step="contact"].is-active').count(), 1);
+  assert.equal(await reopened.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2")), null);
+  assert.deepEqual(await reopened.evaluate(() => JSON.parse(localStorage.getItem("bela-viva-cart"))), cart);
+  assert.equal(requests.length - beforeMissing, 2);
+
+  await reopened.evaluate((initialCart) => {
+    localStorage.removeItem("rosagiro:checkout-recovery:v2");
+    localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+    sessionStorage.setItem("rosagiro:checkout-recovery:v1", JSON.stringify({
+      status: "confirmed",
+      order: { orderNumber: "RG-LEGADO-1", redirectTo: "/pedido/RG-LEGADO-1", externalRedirect: false }
+    }));
+  }, cart);
+  await reopened.reload();
+  await reopened.getByRole("heading", { name: "Pedido criado.", exact: true }).waitFor();
+  assert.equal(await reopened.getByRole("textbox", { name: "Número do pedido", exact: true }).inputValue(), "RG-LEGADO-1");
+
+  await reopened.evaluate(() => sessionStorage.removeItem("rosagiro:checkout-recovery:v1"));
+  const deniedCheckout = await prepareCheckout(reopened);
+  const beforeDenied = requests.length;
+  await reopened.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === window.localStorage && key === "rosagiro:checkout-recovery:v2") throw Error("Storage blocked");
+      return save.call(this, key, value);
+    };
+  });
+  await deniedCheckout.evaluate((form) => form.requestSubmit());
+  const deniedMessage = "Não foi possível guardar a recuperação do pedido neste navegador.";
+  await reopened.getByRole("alert").filter({ hasText: deniedMessage }).waitFor();
+  assert.match(await reopened.getByRole("link", { name: "Falar no WhatsApp", exact: true }).getAttribute("href"), /wa\.me/);
+  assert.deepEqual(await reopened.evaluate(() => JSON.parse(localStorage.getItem("bela-viva-cart"))), cart);
+  assert.equal(await deniedCheckout.locator('[name="email"]').inputValue(), emailAddress);
+  assert.equal(requests.length, beforeDenied);
+
+  const noLockTab = await context.newPage();
+  const noLockCheckout = await prepareCheckout(noLockTab);
+  await noLockTab.evaluate(() => Object.defineProperty(navigator, "locks", { configurable: true, value: undefined }));
+  await noLockCheckout.evaluate((form) => form.requestSubmit());
+  await noLockTab.getByRole("alert").filter({ hasText: deniedMessage }).waitFor();
+  assert.equal(requests.length, beforeDenied);
   assert.deepEqual(pageErrors, []);
-  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, explicit payment check, stale continuation after processing or review, expiring continuation on the order page and after tab resume, protected link, storage denial, and cart and private snapshot cleanup.");
+  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, CEP, persistent confirmation, clipboard, payment verification, simultaneous tabs sharing one attempt, lost response recovery after tab close, v1 receipt compatibility, denied storage and locks, cart preservation and private snapshot cleanup.");
 } finally {
   await browser.close();
 }

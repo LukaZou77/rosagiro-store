@@ -136,7 +136,7 @@ test("tab recovery can reload a snapshot, drops contact data on confirmation and
 
   const cardAttempt = { ...attempt, paymentMethod: "CREDIT_CARD" };
   entries.set("rosagiro:checkout-recovery:v1", JSON.stringify({ status: "pending", attempt: cardAttempt }));
-  assert.deepEqual(getCheckoutRecovery().recovery, { status: "pending", attempt: cardAttempt, conflict: undefined });
+  assert.deepEqual(getCheckoutRecovery().recovery, { status: "pending", attempt: cardAttempt });
 
   entries.set("rosagiro:checkout-recovery:v1", JSON.stringify({ status: "pending", attempt: { ...attempt, paymentMethod: "INVALID" } }));
   assert.deepEqual(getCheckoutRecovery().recovery, { status: "unreadable" });

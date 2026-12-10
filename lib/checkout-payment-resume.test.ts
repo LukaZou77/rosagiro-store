@@ -28,6 +28,7 @@ let hasDetailGrant: boolean;
 
 function fixture() {
   return {
+    id: "fixture-order-id",
     orderNumber,
     status: "PENDING_PAYMENT",
     customerName: "Cliente Teste",
@@ -49,6 +50,7 @@ function fixture() {
     payment: {
       provider: "MERCADO_PAGO",
       status: "PENDING",
+      continuationVersion: 0,
       method: "PIX",
       paidAt: null as Date | null,
       syncError: null as string | null,
@@ -61,8 +63,17 @@ function fixture() {
   };
 }
 
+const orderDb = { findUnique: async () => { reads++; return order; } };
+const transaction = {
+  order: orderDb, $queryRaw: async () => [],
+  payment: { updateMany: async ({ where }: { where: { continuationVersion: number } }) => {
+    if (!order || order.payment.continuationVersion !== where.continuationVersion) return { count: 0 };
+    order.payment.continuationVersion++;
+    return { count: 1 };
+  } }
+};
 mock.module(moduleUrl("lib/db.ts"), { exports: {
-  prisma: { order: { findUnique: async () => { reads++; return order; } } }
+  prisma: { order: orderDb, $transaction: (run: (tx: typeof transaction) => unknown) => run(transaction) }
 } });
 mock.module(moduleUrl("lib/auth.ts"), { exports: { getAdmin: async () => null } });
 mock.module("next/headers", { exports: {
@@ -112,8 +123,16 @@ function request(grantFor?: string, method = "GET", continuation?: string) {
 }
 
 function verifiedRequest() {
-  return request(orderNumber, "GET", createPaymentContinuationGrant(orderNumber, secret));
+  return request(orderNumber, "GET", createPaymentContinuationGrant(orderNumber, secret, order?.payment.continuationVersion ?? 0));
 }
+
+test("two verified tabs open a single checkout, and the next verification can resume the same order", async () => {
+  const firstTab = verifiedRequest();
+  const secondTab = verifiedRequest();
+  const replies = await Promise.all([GET(firstTab, context), GET(secondTab, context)]);
+  assert.deepEqual(replies.map((res) => res.headers.get("location")).sort(), [liveUrl, trackingUrl].sort());
+  assert.equal((await GET(verifiedRequest(), context)).headers.get("location"), liveUrl);
+});
 
 test("resuming a payment requires the matching order grant before reading payment data", async () => {
   for (const grant of [undefined, "RG-DIFFERENT-1001"]) {
@@ -160,9 +179,9 @@ test("the payment status check reflects the saved preference, approval and cance
 });
 
 test("a saved preference needs a fresh continuation grant for this order", async () => {
-  const wrongOrder = createPaymentContinuationGrant("RG-DIFFERENT-1001", secret);
+  const wrongOrder = createPaymentContinuationGrant("RG-DIFFERENT-1001", secret, 0);
   const now = Date.now() - PAYMENT_CONTINUATION_SECONDS * 1000 - 1;
-  const expired = createPaymentContinuationGrant(orderNumber, secret, { now });
+  const expired = createPaymentContinuationGrant(orderNumber, secret, 0, { now });
   const wrongPurpose = createOrderAccessGrant(orderNumber, secret);
   for (const grant of [undefined, wrongOrder, expired, wrongPurpose]) {
     assert.equal((await GET(request(orderNumber, "GET", grant), context)).headers.get("location"), trackingUrl);

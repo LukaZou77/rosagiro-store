@@ -255,7 +255,7 @@ test("payment callbacks preserve SHIPPED and paid records", async () => {
     order.status = "SHIPPED";
     const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
       id: paymentId, external_reference: order.orderNumber, status, transaction_amount: 628.70,
-      currency_id: "BRL", live_mode: true
+      currency_id: "BRL", live_mode: true, captured: true, date_approved: originalPaidAt.toISOString()
     }), { status: 200 }));
     const signature = createHmac("sha256", "test-only-secret").update(`id:${paymentId};request-id:req-1;ts:123;`).digest("hex");
     const request = new Request("https://example.test/api/webhooks/mercado-pago", { headers: {
