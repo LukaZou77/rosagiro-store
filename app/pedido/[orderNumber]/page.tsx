@@ -8,6 +8,7 @@ import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { OrderConversionTracker } from "@/components/OrderConversionTracker";
 import { StoreShell } from "@/components/StoreShell";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
+import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { getCategories } from "@/lib/catalog";
 import { prisma } from "@/lib/db";
 import { isSeparateFreight } from "@/lib/freight-policy";
@@ -70,25 +71,26 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
     getCategories(),
     prisma.order.findUnique({
       where: { orderNumber },
-      include: { items: true, payment: true }
+      include: { items: true, payment: true, paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues }
     }),
     getStoreProfile()
   ]);
 
   if (!order) notFound();
+  const adjustment = deriveBuyerPaymentAdjustment(order);
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const simulated = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
   const shipped = order.status === "SHIPPED";
   const closed = canceled || shipped;
   const isMercadoPago = order.payment?.provider === "MERCADO_PAGO";
-  const showTracker = !simulated && order.payment?.providerStatus !== simulatedPaymentPendingStatus;
-  const awaitingMercadoPago = isMercadoPago && !paymentConfirmed && !closed;
+  const showTracker = !adjustment && !simulated && order.payment?.providerStatus !== simulatedPaymentPendingStatus;
+  const awaitingMercadoPago = isMercadoPago && !adjustment && !paymentConfirmed && !closed;
   const returnedFromMercadoPago = awaitingMercadoPago && Boolean(mercadoPagoReturnMessage(query.mp));
   const displayPaymentStatus = canceled ? "Pedido cancelado" : simulated ? "Simulação concluída" :
     isMercadoPago && paymentConfirmed ? "Pagamento confirmado" :
     paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING");
-  const showPaymentStatus = !awaitingMercadoPago && (!shipped || paymentConfirmed || simulated);
+  const showPaymentStatus = Boolean(adjustment) || (!awaitingMercadoPago && (!shipped || paymentConfirmed || simulated));
   const separateFreight = isSeparateFreight(order);
   const pixAccount =
     order.payment?.method === "PIX"
@@ -116,6 +118,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         <p className="eyebrow">Pedido RosaGiro</p>
         <h1>{shipped ? "Pedido enviado." : canceled ? "Pedido cancelado." :
           paymentConfirmed && order.status === "FULFILLING" ? "Pedido em separação." :
+          adjustment ? `${adjustment.label}.` :
           paymentConfirmed ? "Pagamento confirmado." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
         <p>{order.customerName}, confira aqui os detalhes do seu pedido.</p>
         {returnedFromMercadoPago ? (
@@ -126,9 +129,10 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <strong>{separateFreight ? "Pagamento dos produtos" : "Pagamento do pedido"}</strong>
           <small>
             {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
-            {showPaymentStatus ? ` / ${displayPaymentStatus}` : null}
+            {showPaymentStatus ? ` / ${adjustment?.label ?? displayPaymentStatus}` : null}
             {` / ${separateFreight ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
+          {adjustment ? <p>{adjustment.description}</p> : null}
         </div>
         {awaitingMercadoPago ? (
           <div className="order-payment-recovery">

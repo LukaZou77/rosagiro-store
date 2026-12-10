@@ -11,12 +11,14 @@ let authenticated = true;
 let updateCalls = 0;
 let paidMetricCalls = 0;
 let paidNoticeCalls = 0;
+type ReviewIssue = { orderId: string; kind: string; providerPaymentId: string; providerStatus: string | null };
 let order = fixture();
 function fixture() {
   return {
     id: "order-1", orderNumber: "RG-TEST-1", status: "PAID", totalCents: 62870,
     fulfillmentCarrier: null as string | null, trackingCode: null as string | null,
     shippingCarrier: "Original quote", items: [],
+    paymentReviewIssues: [] as ReviewIssue[],
     payment: {
       status: "PAID",
       paidAt: originalPaidAt as Date | null,
@@ -53,6 +55,29 @@ const db = {
     findUnique: async () => null,
     upsert: async () => ({ id: "event-1" }),
     update: async () => ({ id: "event-1" })
+  },
+  paymentReviewIssue: {
+    findFirst: async ({ where }: { where: Omit<ReviewIssue, "providerStatus"> }) =>
+      order.paymentReviewIssues.find(issue => issue.orderId === where.orderId &&
+        issue.kind === where.kind && issue.providerPaymentId === where.providerPaymentId) ?? null,
+    upsert: async ({ create, update }: { create: ReviewIssue; update: Record<string, unknown> }) => {
+      const existing = order.paymentReviewIssues.find(issue => issue.kind === create.kind &&
+        issue.providerPaymentId === create.providerPaymentId && issue.orderId === create.orderId);
+      if (existing) Object.assign(existing, update);
+      else order.paymentReviewIssues.push(create);
+    },
+    updateMany: async ({ where, data }: {
+      where: Omit<ReviewIssue, "providerStatus"> & { OR: [{ providerStatus: null }, { providerStatus: { notIn: string[] } }] };
+      data: { providerStatus: string };
+    }) => {
+      const existing = order.paymentReviewIssues.find(issue => issue.kind === where.kind &&
+        issue.providerPaymentId === where.providerPaymentId && issue.orderId === where.orderId);
+      if (existing && (existing.providerStatus === null || !where.OR[1].providerStatus.notIn.includes(existing.providerStatus))) {
+        Object.assign(existing, data);
+        return { count: 1 };
+      }
+      return { count: 0 };
+    }
   },
   $queryRaw: async () => [],
   $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(db)
@@ -224,24 +249,51 @@ test("payment callbacks preserve SHIPPED and paid records", async () => {
   process.env.MERCADO_PAGO_ACCESS_TOKEN = "test-only-token";
   process.env.MERCADO_PAGO_WEBHOOK_SECRET = "test-only-secret";
   process.env.NEXT_PUBLIC_SITE_URL = "https://example.test";
+  const paymentId = "1234567";
+  order.payment.providerPaymentId = paymentId;
   for (const status of ["approved", "rejected", "charged_back"]) {
     order.status = "SHIPPED";
     const fetchMock = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
-      id: "payment-1", external_reference: order.orderNumber, status, transaction_amount: 628.70
+      id: paymentId, external_reference: order.orderNumber, status, transaction_amount: 628.70,
+      currency_id: "BRL", live_mode: true
     }), { status: 200 }));
-    const signature = createHmac("sha256", "test-only-secret").update("id:payment-1;request-id:req-1;ts:123;").digest("hex");
+    const signature = createHmac("sha256", "test-only-secret").update(`id:${paymentId};request-id:req-1;ts:123;`).digest("hex");
     const request = new Request("https://example.test/api/webhooks/mercado-pago", { headers: {
       "x-request-id": "req-1", "x-signature": `ts=123,v1=${signature}`
     } });
-    const result = await processMercadoPagoWebhook(request, { id: status, type: "payment", data: { id: "payment-1" } });
+    const result = await processMercadoPagoWebhook(request, { id: status, type: "payment", data: { id: paymentId } });
     assert.equal(result.httpStatus, 200);
-    assert.notEqual(result.body.status, "SETTLEMENT_FAILED");
+    assert.equal(result.body.status, status === "approved" ? "PAID" : status.toUpperCase());
     assert.equal(order.status, "SHIPPED");
     assert.equal(order.payment.status, "PAID");
+    assert.equal(order.payment.paidAt, originalPaidAt);
     if (status === "approved") assert.equal(order.payment.syncError, null);
     else assert.match(order.payment.syncError || "", new RegExp(status));
     fetchMock.mock.restore();
   }
+  assert.equal(order.paymentReviewIssues.length, 1);
+  assert.equal(order.paymentReviewIssues[0].kind, "PAYMENT_DISPUTE");
+  assert.equal(order.paymentReviewIssues[0].providerStatus, "charged_back");
+  assert.equal(paidMetricCalls, 0);
+  assert.equal(paidNoticeCalls, 0);
+});
+
+test("settlement rechecks durable adjustment evidence under the order lock before changing payment or fulfillment", async () => {
+  for (const status of ["PENDING_PAYMENT", "SHIPPED"]) {
+    order = fixture();
+    order.status = status;
+    if (status === "PENDING_PAYMENT") {
+      order.payment.status = "PENDING";
+      order.payment.paidAt = null;
+    }
+    order.paymentReviewIssues.push({ orderId: order.id, kind: "PAYMENT_DISPUTE",
+      providerPaymentId: order.payment.providerPaymentId, providerStatus: "approved" });
+    const before = structuredClone(order);
+    await assert.rejects(markOrderPaid(order.orderNumber, mercadoPagoConfirmation()), /ocorrência registrada/);
+    assert.deepEqual(order, before);
+  }
+  assert.equal(paidMetricCalls, 0);
+  assert.equal(paidNoticeCalls, 0);
 });
 
 test("login return targets stay inside the admin area", () => {

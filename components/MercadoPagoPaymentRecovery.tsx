@@ -30,17 +30,21 @@ export function MercadoPagoPaymentRecovery({
   orderNumber,
   supportHref,
   initialStatus = "unknown",
+  reviewVersion = 0,
   refreshOrderOnFinalState = false
 }: {
   orderNumber: string;
   supportHref: string;
   initialStatus?: "unknown" | "processing" | "review";
+  reviewVersion?: number;
   refreshOrderOnFinalState?: boolean;
 }) {
   const router = useRouter();
   const requestRef = useRef<AbortController | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
-  const currentStatus = status ?? initialStatus;
+  const [verification, setVerification] = useState<{ status: Status; reviewVersion: number } | null>(null);
+  const staleApproval = verification && verification.reviewVersion !== reviewVersion &&
+    (verification.status === "paid" || verification.status === "available");
+  const currentStatus = staleApproval ? initialStatus : verification?.status ?? initialStatus;
   const [heading, description] = statusCopy[currentStatus];
   const terminal = currentStatus === "paid" || currentStatus === "canceled";
   const checking = currentStatus === "checking";
@@ -49,7 +53,7 @@ export function MercadoPagoPaymentRecovery({
 
   useEffect(() => {
     function clearAvailableOnRestore(event: PageTransitionEvent) {
-      if (event.persisted) setStatus((previous) => previous === "available" ? null : previous);
+      if (event.persisted) setVerification((previous) => previous?.status === "available" ? null : previous);
     }
 
     window.addEventListener("pageshow", clearAvailableOnRestore);
@@ -63,6 +67,8 @@ export function MercadoPagoPaymentRecovery({
 
   async function verifyPayment() {
     if (requestRef.current) return;
+    // A later checkout review can invalidate approvals from a request already in flight.
+    const setStatus = (status: Status) => setVerification({ status, reviewVersion });
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 36_000);
     requestRef.current = controller;

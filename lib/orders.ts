@@ -7,6 +7,7 @@ import { checkoutOrderSelect, runCheckoutCreation } from "@/lib/checkout-idempot
 import { createOrderNotificationSafely } from "@/lib/admin-notifications";
 import { cleanCustomerName, normalizeBrazilWhatsapp, upsertCustomerFromContact } from "@/lib/customers";
 import { prisma } from "@/lib/db";
+import { deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { validateCheckoutAddress } from "@/lib/google-address";
 import { discountCents, money, totalCents } from "@/lib/money";
 import {
@@ -377,6 +378,16 @@ export async function markOrderPaid(orderNumber: string, confirmation: PaymentCo
     }
     if (confirmation.source === "simulation" && !canConfirmSimulatedPayment(payment)) {
       throw new OrderError("Este pedido não está habilitado para testes de pagamento.", 403);
+    }
+    if (confirmation.source === "mercado_pago") {
+      const adjustment = await tx.paymentReviewIssue.findFirst({
+        where: { orderId: order.id, kind: "PAYMENT_DISPUTE", providerPaymentId: confirmation.providerPaymentId },
+        select: { id: true }
+      });
+      if (adjustment || (payment.providerPaymentId === confirmation.providerPaymentId &&
+          deriveBuyerPaymentAdjustment({ payment }))) {
+        throw new OrderError("Pagamento com ocorrência registrada no Mercado Pago; revisão necessária.");
+      }
     }
 
     const alreadyConfirmed = confirmation.source === "simulation"

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { prisma } from "@/lib/db";
 import { mercadoPagoConfig, reconcileMercadoPagoPaymentForOrder } from "@/lib/mercado-pago";
 import { mercadoPagoPaymentAwaiting, mercadoPagoPaymentHold, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
@@ -12,10 +13,26 @@ const MAX_RECOVERY_AGE_MS = 90 * 24 * 60 * 60_000;
 
 export type CheckoutPaymentRecoveryState = "paid" | "processing" | "available" | "review" | "canceled";
 
-const orderPaymentInclude = { payment: true } as const;
+const orderPaymentSelect = {
+  id: true,
+  status: true,
+  createdAt: true,
+  totalCents: true,
+  payment: {
+    select: {
+      ...buyerPaymentAdjustmentSelect.payment.select,
+      status: true,
+      paidAt: true,
+      providerPreferenceId: true,
+      providerInitPoint: true,
+      providerSandboxInitPoint: true
+    }
+  },
+  paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues
+} as const;
 
 function findOrder(orderNumber: string) {
-  return prisma.order.findUnique({ where: { orderNumber }, include: orderPaymentInclude });
+  return prisma.order.findUnique({ where: { orderNumber }, select: orderPaymentSelect });
 }
 
 type OrderWithPayment = NonNullable<Awaited<ReturnType<typeof findOrder>>>;
@@ -23,6 +40,7 @@ type OrderWithPayment = NonNullable<Awaited<ReturnType<typeof findOrder>>>;
 function finalPaymentState(order: OrderWithPayment | null): CheckoutPaymentRecoveryState | null {
   if (!order) return "review";
   if (order.status === "CANCELED") return "canceled";
+  if (deriveBuyerPaymentAdjustment(order)) return "review";
   const payment = order.payment;
   if (isPaymentConfirmed(payment?.status, payment?.paidAt, payment?.providerStatus)) return "paid";
   return null;
@@ -73,7 +91,7 @@ export async function reconcileCheckoutPayment(orderNumber: string): Promise<Che
   const saved = await prisma.$transaction(async (transaction) => {
     // Initialization and settlement follow the same order lock.
     await transaction.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
-    const current = await transaction.order.findUnique({ where: { orderNumber }, include: orderPaymentInclude });
+    const current = await transaction.order.findUnique({ where: { orderNumber }, select: orderPaymentSelect });
     const reconciled = finalPaymentState(current);
     if (reconciled) return reconciled;
     if (

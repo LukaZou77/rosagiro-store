@@ -7,7 +7,8 @@ import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
 import { isMercadoPagoProcessingStatus, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { verifyMercadoPagoPaymentEvidence } from "@/lib/mercado-pago-payment-evidence";
-import { recordPaymentReviewIssues, type ReviewPaymentIdentity } from "@/lib/record-payment-review-issue";
+import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
+import { hasMercadoPagoRefundEvidence, isVerifiedPaymentReviewIdentity, recordPaymentReviewIssues, type ReviewPaymentIdentity } from "@/lib/record-payment-review-issue";
 import { isMercadoPagoMode, paymentModeForEnvironment, type PaymentMethodValue, type MercadoPagoMode } from "@/lib/payments";
 import { configuredMercadoPagoInstallments, getStoreProfile } from "@/lib/store-profile";
 import type { Prisma } from "@/src/generated/prisma/client";
@@ -445,10 +446,15 @@ async function applyPaymentDetails(
 
   const order = await prisma.order.findUnique({
     where: { orderNumber: externalReference },
-    include: { payment: true }
+    include: { payment: true, paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues }
   });
   if (!order || !order.payment) {
     return { status: "ORDER_NOT_FOUND", orderNumber: externalReference };
+  }
+  const hasAdjustment = hasMercadoPagoRefundEvidence(paymentDetails) ||
+    ["refunded", "charged_back", "in_mediation"].includes(providerStatus);
+  if (hasAdjustment && !isVerifiedPaymentReviewIdentity(order, paymentDetails, identity)) {
+    return { status: "PAYMENT_IDENTITY_MISMATCH", orderNumber: externalReference };
   }
   const orderId = order.id;
 
@@ -484,6 +490,14 @@ async function applyPaymentDetails(
     }
   }
 
+  if (!hasAdjustment && order.payment.providerPaymentId === providerPaymentId &&
+      deriveBuyerPaymentAdjustment(order)) {
+    // Keep historical syncError-only evidence across delayed approved/pending/rejected notices.
+    // Still record any independently verifiable mismatch for the admin review queue.
+    await recordPaymentReviewIssues(order, paymentDetails, identity);
+    return { status: "PAYMENT_REVIEW", orderNumber: externalReference };
+  }
+
   if (receivedAmountCents !== order.totalCents) {
     const message = `Valor Mercado Pago não confere: recebido ${receivedAmountCents ?? "desconhecido"} cents, pedido ${order.totalCents} cents.`;
     await recordPaymentReviewIssues(order, paymentDetails, identity);
@@ -492,6 +506,14 @@ async function applyPaymentDetails(
   }
 
   if (providerStatus === "approved") {
+    if (hasMercadoPagoRefundEvidence(paymentDetails) || order.paymentReviewIssues?.some(issue =>
+      issue.providerPaymentId === providerPaymentId)) {
+      // Partial refunds retain status=approved at the provider. They must not trigger
+      // stock/fulfillment settlement or erase previously recorded adjustment evidence.
+      await recordPaymentReviewIssues(order, paymentDetails, identity);
+      await recordProviderStatus("Pagamento com ocorrência registrada no Mercado Pago; revisão necessária.");
+      return { status: "PAYMENT_REVIEW", orderNumber: externalReference };
+    }
     if (!providerPaymentId) {
       await recordProviderStatus("Mercado Pago retornou um pagamento aprovado sem identificação.");
       return { status: "PAYMENT_ID_MISSING", orderNumber: externalReference };

@@ -145,7 +145,12 @@ export function CheckoutClient({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [paymentPendingMessage, setPaymentPendingMessage] = useState("");
-  const [paymentState, setPaymentState] = useState<{ href: string; status: string; mercadoPago: boolean } | null>(null);
+  const [paymentState, setPaymentState] = useState<{
+    href: string;
+    status: string;
+    mercadoPago: boolean;
+    reviewVersion: number;
+  } | null>(null);
   const [cartCleanupFailed, setCartCleanupFailed] = useState(false);
   const { recovery, persisted: recoveryPersisted, ready: recoveryReady } = useSyncExternalStore(
     subscribeCheckoutRecovery, getCheckoutRecovery, getServerCheckoutRecovery
@@ -192,11 +197,12 @@ export function CheckoutClient({
         .then((response) => {
           if (!signal.aborted && response.ok) {
             const status = response.headers.get(checkoutPaymentStatusHeader) || "";
-            setPaymentState({
+            setPaymentState((previous) => ({
               href: paymentHref,
               status,
-              mercadoPago: response.headers.get(checkoutPaymentProviderHeader) === "MERCADO_PAGO" || status === "MERCADO_PAGO"
-            });
+              mercadoPago: response.headers.get(checkoutPaymentProviderHeader) === "MERCADO_PAGO" || status === "MERCADO_PAGO",
+              reviewVersion: (previous?.reviewVersion ?? 0) + (status === "REVIEW" ? 1 : 0)
+            }));
           }
         })
         .catch(() => { /* The order detail link remains available when status cannot be loaded. */ });
@@ -986,6 +992,7 @@ export function CheckoutClient({
                   orderNumber={confirmedOrder.orderNumber}
                   supportHref={`${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent(`Oi, preciso de ajuda para conferir o pagamento do pedido ${confirmedOrder.orderNumber}.`)}`}
                   initialStatus={initialMercadoPagoStatus}
+                  reviewVersion={savedPaymentState?.reviewVersion}
                 />
               ) : <p role="status">{paymentMessage}</p>}
               {cartCleanupFailed ? <p role="alert">O carrinho ainda pode mostrar os itens deste pedido. Confira antes de fazer outra compra.</p> : null}

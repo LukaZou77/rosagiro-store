@@ -33,6 +33,7 @@ function fixture() {
     customerName: "Cliente Teste",
     totalCents: 62300,
     items: [],
+    paymentReviewIssues: [] as Array<{ kind: "PAYMENT_DISPUTE"; providerPaymentId: string; providerStatus: string | null }>,
     addressMatchStatus: "NOT_CHECKED",
     shippingQuoteStatus: "SEPARATE_PAYMENT",
     shippingCents: 0,
@@ -45,6 +46,7 @@ function fixture() {
       status: "PENDING",
       method: "PIX",
       paidAt: null as Date | null,
+      syncError: null as string | null,
       providerStatus: null as string | null,
       providerPaymentId: null as string | null,
       providerPreferenceId: "TEST" as string | null,
@@ -256,6 +258,35 @@ test("paid and canceled order pages hide payment actions even with a saved link"
   order = { ...fixture(), status: "CANCELED" };
   const canceled = renderToStaticMarkup(await OrderPage(context));
   assert.doesNotMatch(canceled, /data-payment-recovery|Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
+});
+
+test("a refund or dispute supersedes payment confirmation without hiding fulfillment", async () => {
+  const base = fixture();
+  const settledPayment = { ...base.payment, status: "PAID", paidAt: new Date(), providerStatus: "approved", providerPaymentId: "73500" };
+  for (const providerStatus of ["refunded", "approved", "charged_back"]) {
+    for (const status of ["PAID", "SHIPPED", "CANCELED"]) {
+      order = { ...base, status, payment: settledPayment, paymentReviewIssues: [{ kind: "PAYMENT_DISPUTE", providerPaymentId: "73500", providerStatus }] };
+      const html = renderToStaticMarkup(await OrderPage(context));
+      assert.match(html, providerStatus === "charged_back" ? /Contestação registrada/ : /Reembolso/);
+      assert.doesNotMatch(html, /Pagamento confirmado|data-payment-recovery|Continuar pagamento no Mercado Pago/);
+      if (status === "SHIPPED") assert.match(html, /<h1>Pedido enviado\.<\/h1>/);
+      if (status === "CANCELED") assert.match(html, /<h1>Pedido cancelado\.<\/h1>/);
+      const response = await HEAD(request(orderNumber, "HEAD"), context);
+      assert.equal(response.headers.get(checkoutPaymentStatusHeader), status === "CANCELED" ? "CANCELED" : "REVIEW");
+    }
+  }
+  order = { ...base, status: "PAID", payment: settledPayment, paymentReviewIssues: [{ kind: "PAYMENT_DISPUTE", providerPaymentId: "99900", providerStatus: "refunded" }] };
+  assert.match(renderToStaticMarkup(await OrderPage(context)), /<h1>Pagamento confirmado\.<\/h1>/);
+  assert.equal((await HEAD(request(orderNumber, "HEAD"), context)).headers.get(checkoutPaymentStatusHeader), "PAID");
+});
+
+test("a saved payment link returns to order details when the same transaction has a refund", async () => {
+  order!.payment.providerPaymentId = "73500";
+  order!.paymentReviewIssues = [{ kind: "PAYMENT_DISPUTE", providerPaymentId: "73500", providerStatus: "refunded" }];
+  const response = await GET(verifiedRequest(), context);
+  assert.equal(response.headers.get("location"), trackingUrl);
+  assert.match(response.headers.get("set-cookie") || "", /rg_payment_continuation=;.*Max-Age=0/i);
+  assert.doesNotMatch(renderToStaticMarkup(await OrderPage(context)), /data-payment-recovery|Continuar pagamento no Mercado Pago/);
 });
 
 test("freight progress follows the recorded amount independently of product payment and stock", async () => {

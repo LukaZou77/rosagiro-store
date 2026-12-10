@@ -342,6 +342,25 @@ try {
   assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
   assert.deepEqual(paymentChecks, [{}, {}]);
 
+  const paymentCard = page.getByRole("region", { name: "Pagamento pelo Mercado Pago" });
+  const originalPaymentCard = await paymentCard.elementHandle();
+  mockPaymentStatus = "REVIEW";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await paymentCard.getByText("Pagamento precisa de conferência").waitFor();
+  assert.equal(await paymentLink.count(), 0);
+
+  mockVerificationState = "paid";
+  await verifyPayment.click();
+  await paymentCard.getByText("Pagamento confirmado", { exact: true }).waitFor();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await paymentCard.getByText("Pagamento precisa de conferência").waitFor();
+  assert.equal(await paymentCard.getByText("Pagamento confirmado", { exact: true }).count(), 0);
+  assert.equal(await originalPaymentCard.evaluate((card) => card.isConnected), true);
+  await originalPaymentCard.dispose();
+
+  mockPaymentStatus = "MERCADO_PAGO";
+  mockVerificationState = "available";
+
   await page.evaluate((initialCart) => {
     localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
     sessionStorage.removeItem("rosagiro:checkout-recovery:v1");
@@ -378,7 +397,7 @@ try {
   assert.equal(await paymentLink.count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
   assert.deepEqual(pageErrors, []);
-  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, explicit payment check and protected link, storage denial, and cart and private snapshot cleanup.");
+  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, explicit payment check, stale approval and continuation after a fresh payment review, protected link, storage denial, and cart and private snapshot cleanup.");
 } finally {
   await browser.close();
 }
