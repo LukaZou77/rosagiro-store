@@ -13,7 +13,16 @@ const mocks = {
 };
 const bundle = await build({
   stdin: {
-    contents: `import { createRoot } from 'react-dom/client'; import { CheckoutClient } from './components/CheckoutClient'; createRoot(document.getElementById('root')).render(<CheckoutClient trustSignals={[]} testPayments={false} />);`,
+    contents: `
+      import { createRoot } from 'react-dom/client';
+      import { CheckoutClient } from './components/CheckoutClient';
+      import { MercadoPagoPaymentRecovery } from './components/MercadoPagoPaymentRecovery';
+      const orderNumber = location.pathname.split('/')[2];
+      const screen = orderNumber
+        ? <MercadoPagoPaymentRecovery orderNumber={orderNumber} supportHref="https://wa.me/5511999999999" refreshOrderOnFinalState />
+        : <CheckoutClient trustSignals={[]} testPayments={false} />;
+      createRoot(document.getElementById('root')).render(screen);
+    `,
     loader: "tsx",
     resolveDir: process.cwd()
   },
@@ -170,7 +179,7 @@ try {
       });
     }
     if (origin !== "http://127.0.0.1:9242") return route.abort();
-    if (path === "/") return route.fulfill({ contentType: "text/html", body: `<link rel="stylesheet" href="/checkout.css"><div id="root"></div><script src="/checkout-bundle.js"></script>` });
+    if (path === "/" || path === `/pedido/${number}`) return route.fulfill({ contentType: "text/html", body: `<link rel="stylesheet" href="/checkout.css"><div id="root"></div><script src="/checkout-bundle.js"></script>` });
     if (path === "/checkout.css") return route.fulfill({ contentType: "text/css", body: css });
     if (path === "/checkout-bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundleJs });
     if (path === "/api/cart/summary") {
@@ -252,11 +261,13 @@ try {
   await continueContact.click();
   assert.equal(await email.getAttribute("aria-invalid"), "true");
   assert.equal(await email.getAttribute("aria-describedby"), "checkout-step-error");
+  await email.and(page.locator(":focus")).waitFor();
   await email.fill(emailAddress);
   await document.fill("12.ABC.345/01DE-36");
   await continueContact.click();
   assert.equal(await document.getAttribute("aria-invalid"), "true");
   assert.equal(await document.getAttribute("aria-describedby"), "checkout-document-help checkout-step-error");
+  await document.and(page.locator(":focus")).waitFor();
   await document.fill(companyDocument);
   await document.evaluate((input) => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
@@ -344,6 +355,22 @@ try {
 
   const paymentCard = page.getByRole("region", { name: "Pagamento pelo Mercado Pago" });
   const originalPaymentCard = await paymentCard.elementHandle();
+  mockPaymentStatus = "PROCESSING";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await paymentCard.getByText("Pagamento em processamento", { exact: true }).waitFor({ timeout: 5_000 });
+  assert.equal(await paymentLink.count(), 0);
+  await verifyPayment.click();
+  await paymentLink.waitFor();
+
+  mockPaymentStatus = "MERCADO_PAGO";
+  const neutralStatus = page.waitForResponse((response) =>
+    response.url().endsWith(`/pedido/${number}/pagamento`) && response.request().method() === "HEAD"
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const neutralHeaders = await (await neutralStatus).allHeaders();
+  assert.equal(neutralHeaders["x-rosagiro-payment-status"], "MERCADO_PAGO");
+  assert.equal(await paymentLink.count(), 1);
+
   mockPaymentStatus = "REVIEW";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await paymentCard.getByText("Pagamento precisa de conferência").waitFor();
@@ -396,8 +423,36 @@ try {
   await page.getByRole("status").filter({ hasText: "Pagamento confirmado." }).waitFor();
   assert.equal(await paymentLink.count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("bela-viva-cart")), "[]");
+
+  await page.clock.install();
+  await page.goto(`http://127.0.0.1:9242/pedido/${number}`);
+  await verifyPayment.click();
+  await paymentLink.waitFor();
+  await page.clock.fastForward(90_000);
+  const expiredPayment = paymentCard.getByText("Verificação de pagamento expirada", { exact: true });
+  await expiredPayment.waitFor({ timeout: 5_000 });
+  assert.equal(await paymentLink.count(), 0);
+
+  await verifyPayment.click();
+  await paymentLink.waitFor();
+  const tabResumeTime = await page.evaluate(() => Date.now() + 90_000);
+  // A sleeping tab's wall time may advance without running its payment timer.
+  await page.clock.setSystemTime(tabResumeTime);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expiredPayment.waitFor({ timeout: 5_000 });
+  assert.equal(await paymentLink.count(), 0);
+  await verifyPayment.click();
+  await paymentLink.waitFor();
+  assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
+
+  const clickAfterExpiryTime = await page.evaluate(() => Date.now() + 90_000);
+  await page.clock.setSystemTime(clickAfterExpiryTime);
+  await paymentLink.evaluate((link) => link.click());
+  await expiredPayment.waitFor({ timeout: 5_000 });
+  assert.equal(await paymentLink.count(), 0);
+  assert.equal(page.url(), `http://127.0.0.1:9242/pedido/${number}`);
   assert.deepEqual(pageErrors, []);
-  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, explicit payment check, stale approval and continuation after a fresh payment review, protected link, storage denial, and cart and private snapshot cleanup.");
+  console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, checkout recovery, CEP changes and selection, stale and pending lookups, manual fallback, submitted address, persistent order confirmation, clipboard, explicit payment check, stale continuation after processing or review, expiring continuation on the order page and after tab resume, protected link, storage denial, and cart and private snapshot cleanup.");
 } finally {
   await browser.close();
 }

@@ -149,7 +149,7 @@ export function CheckoutClient({
     href: string;
     status: string;
     mercadoPago: boolean;
-    reviewVersion: number;
+    paymentHoldVersion: number;
   } | null>(null);
   const [cartCleanupFailed, setCartCleanupFailed] = useState(false);
   const { recovery, persisted: recoveryPersisted, ready: recoveryReady } = useSyncExternalStore(
@@ -201,7 +201,7 @@ export function CheckoutClient({
               href: paymentHref,
               status,
               mercadoPago: response.headers.get(checkoutPaymentProviderHeader) === "MERCADO_PAGO" || status === "MERCADO_PAGO",
-              reviewVersion: (previous?.reviewVersion ?? 0) + (status === "REVIEW" ? 1 : 0)
+              paymentHoldVersion: (previous?.paymentHoldVersion ?? 0) + (status === "REVIEW" || status === "PROCESSING" ? 1 : 0)
             }));
           }
         })
@@ -992,7 +992,7 @@ export function CheckoutClient({
                   orderNumber={confirmedOrder.orderNumber}
                   supportHref={`${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent(`Oi, preciso de ajuda para conferir o pagamento do pedido ${confirmedOrder.orderNumber}.`)}`}
                   initialStatus={initialMercadoPagoStatus}
-                  reviewVersion={savedPaymentState?.reviewVersion}
+                  paymentHoldVersion={savedPaymentState?.paymentHoldVersion}
                 />
               ) : <p role="status">{paymentMessage}</p>}
               {cartCleanupFailed ? <p role="alert">O carrinho ainda pode mostrar os itens deste pedido. Confira antes de fazer outra compra.</p> : null}

@@ -1,8 +1,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { PAYMENT_CONTINUATION_SECONDS } from "@/lib/payments";
+
+export { PAYMENT_CONTINUATION_SECONDS };
 
 export const ORDER_ACCESS_COOKIE_DAYS = 30;
 export const ORDER_SHARE_GRANT_MINUTES = 15;
-export const PAYMENT_CONTINUATION_SECONDS = 90;
 
 const TOKEN_VERSION = "v1";
 const COOKIE_PURPOSE = "order-cookie";

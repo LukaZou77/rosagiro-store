@@ -1,41 +1,65 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import type { RecoveryState } from "@/lib/order-recovery-core";
 import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import styles from "./OrderRecoveryClient.module.css";
 
 const endpoint = "/api/pedidos/recuperar";
+const requestError = "Não foi possível consultar agora. Tente novamente.";
+const expiredNotice = "Essa verificação expirou. Informe seu WhatsApp para gerar outro código.";
 
-async function recoveryRequest<T>(body: object, signal?: AbortSignal): Promise<T> {
+type PendingRecoveryScreen = Extract<RecoveryState, { state: "pending" }> & { linkDeadline: number | null };
+type RecoveryScreen = Exclude<RecoveryState, { state: "pending" }> | PendingRecoveryScreen;
+
+class RecoveryRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function recoveryRequest<T>(body: object, signal?: AbortSignal) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal
+  }).catch(() => {
+    throw new Error(requestError);
   });
-  const result = await response.json();
-  if (!response.ok) {
-    throw new Error(result.error || "Não foi possível consultar agora. Tente novamente.");
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    throw new RecoveryRequestError(typeof result?.error === "string" ? result.error : requestError, response.status);
   }
-  return result as T;
+  return { data: result as T, responseDate: response.headers.get("Date") };
+}
+
+async function requestRecoveryScreen(body: object, signal?: AbortSignal): Promise<RecoveryScreen> {
+  const { data, responseDate } = await recoveryRequest<RecoveryState>(body, signal);
+  if (data.state !== "pending") return data;
+  const remainingMs = Date.parse(data.expiresAt) - Date.parse(responseDate ?? "");
+  const linkDeadline = Number.isFinite(remainingMs) ? Date.now() + Math.max(0, remainingMs) : null;
+  return { ...data, linkDeadline };
 }
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "America/Sao_Paulo" });
 
 export function OrderRecoveryClient({ available }: { available: boolean }) {
-  const [screen, setScreen] = useState<RecoveryState>({ state: "idle" });
+  const [screen, setScreen] = useState<RecoveryScreen>({ state: "idle" });
   const [phone, setPhone] = useState("");
   const [restoring, setRestoring] = useState(available);
   const [busy, setBusy] = useState(false);
   const [useDifferentNumber, setUseDifferentNumber] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [expiredDeadline, setExpiredDeadline] = useState<number | null>(null);
+  const pendingDeadline = screen.state === "pending" ? screen.linkDeadline : null;
+  const pendingCodeExpired = pendingDeadline !== null && expiredDeadline === pendingDeadline;
 
   useEffect(() => {
     if (!available) return;
     const controller = new AbortController();
-    void recoveryRequest<RecoveryState>({ action: "consultar" }, controller.signal)
+    void requestRecoveryScreen({ action: "consultar" }, controller.signal)
       .then(setScreen)
       .catch((failure: unknown) => {
         if (!controller.signal.aborted && failure instanceof Error) setError(failure.message);
@@ -46,6 +70,19 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
     return () => controller.abort();
   }, [available]);
 
+  useEffect(() => {
+    if (pendingDeadline === null) return;
+    const markExpired = () => {
+      if (Date.now() >= pendingDeadline) setExpiredDeadline(pendingDeadline);
+    };
+    const timeout = window.setTimeout(markExpired, Math.max(0, pendingDeadline - Date.now()));
+    window.addEventListener("focus", markExpired);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("focus", markExpired);
+    };
+  }, [pendingDeadline]);
+
   async function perform(action: () => Promise<void>) {
     setBusy(true);
     setNotice("");
@@ -53,7 +90,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
     try {
       await action();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Não foi possível consultar agora.");
+      setError(failure instanceof Error ? failure.message : requestError);
     } finally {
       setBusy(false);
     }
@@ -62,7 +99,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void perform(async () => {
-      const next = await recoveryRequest<RecoveryState>({ action: "iniciar", whatsapp: phone });
+      const next = await requestRecoveryScreen({ action: "iniciar", whatsapp: phone });
       trackShoppingStage("recovery_requested");
       setScreen(next);
       setUseDifferentNumber(false);
@@ -71,7 +108,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
 
   function check(cursor?: string) {
     void perform(async () => {
-      const next = await recoveryRequest<RecoveryState>({ action: "consultar", cursor });
+      const next = await requestRecoveryScreen({ action: "consultar", cursor });
       if (cursor && next.state === "verified") {
         setScreen((previous) => previous.state === "verified"
           ? { ...next, orders: [...previous.orders, ...next.orders] }
@@ -80,19 +117,42 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
       }
       setScreen(next);
       if (next.state === "pending") {
-        setNotice("A mensagem ainda não chegou. Confira se você a enviou do WhatsApp informado acima e tente novamente.");
+        setNotice("A mensagem ainda não chegou. Confira se você a enviou pelo WhatsApp usado na compra e tente novamente.");
       } else if (next.state === "idle") {
-        setNotice("Essa verificação expirou. Informe seu WhatsApp para gerar outro código.");
+        setNotice(expiredNotice);
       }
     });
   }
 
   function openOrder(orderNumber: string) {
     void perform(async () => {
-      const { orderHref } = await recoveryRequest<{ orderHref: string }>({ action: "abrir", orderNumber });
-      trackShoppingStage("recovered_order_open");
-      window.location.assign(orderHref);
+      try {
+        const { data: { orderHref } } = await recoveryRequest<{ orderHref: string }>({ action: "abrir", orderNumber });
+        trackShoppingStage("recovered_order_open");
+        window.location.assign(orderHref);
+      } catch (failure) {
+        if (!(failure instanceof RecoveryRequestError) || failure.status !== 403) throw failure;
+        const next = await requestRecoveryScreen({ action: "consultar" });
+        if (next.state === "verified") throw failure;
+        setScreen(next);
+        if (next.state === "idle") setNotice(expiredNotice);
+      }
     });
+  }
+
+  function changeWhatsApp() {
+    setPhone("");
+    setUseDifferentNumber(true);
+    setNotice("");
+    setError("");
+  }
+
+  function checkWhatsAppLink(event: MouseEvent<HTMLAnchorElement>) {
+    if (pendingDeadline === null || Date.now() < pendingDeadline) return;
+    // A background tab may resume before its expiry timer runs.
+    event.preventDefault();
+    setExpiredDeadline(pendingDeadline);
+    if (!busy) check();
   }
 
   if (!available) return <p role="status">O acompanhamento automático está indisponível no momento.</p>;
@@ -122,17 +182,31 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
         </form>
       ) : screen.state === "pending" ? (
         <div className={styles.stage}>
-          <h2>Envie a mensagem pelo WhatsApp</h2>
-          <p>Abra a conversa, envie a mensagem pronta sem alterar o código e volte para esta página. O código vale por 15 minutos.</p>
+          <h2>{pendingCodeExpired ? "Código expirado" : "Envie a mensagem pelo WhatsApp"}</h2>
+          {pendingCodeExpired ? (
+            <p role="status">O prazo deste código terminou. Se já enviou a mensagem, confira seus pedidos abaixo.</p>
+          ) : (
+            <p>Abra a conversa pelo WhatsApp usado na compra, envie a mensagem pronta sem alterar o código e volte para esta página. O código expira 15 minutos após ser gerado.</p>
+          )}
           <div className={styles.actions}>
-            <a className="button whatsapp" data-order-recovery-proof="" href={screen.whatsappHref} target="_blank" rel="noopener noreferrer">
-              Abrir WhatsApp
-            </a>
+            {pendingCodeExpired ? null : (
+              <a
+                className="button whatsapp"
+                data-order-recovery-proof=""
+                href={screen.whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={checkWhatsAppLink}
+                onAuxClick={checkWhatsAppLink}
+              >
+                Abrir WhatsApp
+              </a>
+            )}
             <button className="button primary" type="button" onClick={() => check()} disabled={busy}>
               {busy ? "Verificando…" : "Já enviei, ver meus pedidos"}
             </button>
           </div>
-          <button className={styles.textButton} type="button" onClick={() => { setPhone(""); setUseDifferentNumber(true); }} disabled={busy}>
+          <button className={styles.textButton} type="button" onClick={changeWhatsApp} disabled={busy}>
             Gerar novo código ou usar outro WhatsApp
           </button>
         </div>
@@ -159,7 +233,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
               Ver pedidos anteriores
             </button>
           ) : null}
-          <button className={styles.textButton} type="button" onClick={() => { setPhone(""); setUseDifferentNumber(true); }} disabled={busy}>
+          <button className={styles.textButton} type="button" onClick={changeWhatsApp} disabled={busy}>
             Usar outro WhatsApp
           </button>
         </div>

@@ -34,7 +34,12 @@ function fixture() {
     totalCents: 62300,
     items: [],
     paymentReviewIssues: [] as Array<{ kind: "PAYMENT_DISPUTE"; providerPaymentId: string; providerStatus: string | null }>,
+    street: "Rua das Acácias", number: "19-B", complement: "Bloco 3, apto. 04" as string | null,
+    district: "Vila Nova", city: "São Paulo", state: "SP", cep: "01234000",
+    addressMatchFormatted: null as string | null,
+    addressMatchMessage: null as string | null,
     addressMatchStatus: "NOT_CHECKED",
+    shippingMethod: "PADRAO",
     shippingQuoteStatus: "SEPARATE_PAYMENT",
     shippingCents: 0,
     shippingWeightGrams: 0,
@@ -233,6 +238,33 @@ test("an unauthorized order page links to recovery without loading or showing a 
   assert.match(html, /Falar com atendimento/);
   assert.doesNotMatch(html, new RegExp(`${orderNumber}|Cliente Teste|Copiar número do pedido`));
   assert.equal(reads, 0);
+});
+
+test("buyer sees the address entered at checkout even when the validator omits the apartment", async () => {
+  for (const status of ["VALIDATED", "NEEDS_REVIEW", "DISABLED"]) {
+    order!.addressMatchStatus = status;
+    order!.addressMatchFormatted = status === "DISABLED" ? null : "Rua das Acácias, São Paulo, Brasil";
+    order!.addressMatchMessage = status === "DISABLED" ? "Google Maps API key não configurada" : null;
+    const html = renderToStaticMarkup(await OrderPage(context));
+    for (const part of ["Rua das Acácias, 19-B", "Bloco 3, apto. 04", "Vila Nova", "São Paulo", "01234-000"]) {
+      assert.ok(html.includes(part), `Missing saved address part: ${part}`);
+    }
+    assert.doesNotMatch(html, /API key|Rua das Acácias, São Paulo, Brasil/);
+  }
+  hasDetailGrant = false;
+  assert.doesNotMatch(renderToStaticMarkup(await OrderPage(context)), /Acácias|Bloco 3|01234-000/);
+});
+
+test("pickup and older orders keep the applicable address without a fabricated delivery destination", async () => {
+  Object.assign(order!, { shippingMethod: "RETIRADA_LOCAL", complement: null });
+  const pickup = renderToStaticMarkup(await OrderPage(context));
+  assert.match(pickup, /Endereço informado no pedido/);
+  assert.ok(pickup.includes("Rua das Acácias, 19-B</strong>"));
+  Object.assign(order!, {
+    street: "", number: "", city: "", district: "", state: "", cep: "",
+    addressMatchFormatted: "Endereço histórico de teste"
+  });
+  assert.match(renderToStaticMarkup(await OrderPage(context)), /Endereço histórico de teste/);
 });
 
 test("the pending order page offers verification when no preference was recorded", async () => {

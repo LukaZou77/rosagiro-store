@@ -10,6 +10,7 @@ import { StoreShell } from "@/components/StoreShell";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { getCategories } from "@/lib/catalog";
+import { formatCep } from "@/lib/cep";
 import { prisma } from "@/lib/db";
 import { isSeparateFreight } from "@/lib/freight-policy";
 import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
@@ -28,14 +29,6 @@ import { noIndexMetadata } from "@/lib/seo";
 import { orderTrackingPath } from "@/lib/site-config";
 import { getPublicPixPaymentAccount, getStoreProfile, pixPaymentAccountFromPayload } from "@/lib/store-profile";
 import { buildOrderPaymentWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
-
-const addressMatchLabels: Record<string, string> = {
-  VALIDATED: "Endereço validado",
-  NEEDS_REVIEW: "Endereço para conferência",
-  FAILED: "Validação indisponível",
-  DISABLED: "Validação não configurada",
-  NOT_CHECKED: "Validação não executada"
-};
 
 type PageProps = {
   params: Promise<{ orderNumber: string }>;
@@ -92,6 +85,9 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
     paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING");
   const showPaymentStatus = Boolean(adjustment) || (!awaitingMercadoPago && (!shipped || paymentConfirmed || simulated));
   const separateFreight = isSeparateFreight(order);
+  const streetLine = [order.street, order.number, order.complement].filter(Boolean).join(", ");
+  const localityLine = [order.district, [order.city, order.state].filter(Boolean).join("/"),
+    order.cep && `CEP ${formatCep(order.cep)}`].filter(Boolean).join(" · ");
   const pixAccount =
     order.payment?.method === "PIX"
       ? pixPaymentAccountFromPayload(order.payment.providerPayload) || getPublicPixPaymentAccount(storeProfile)
@@ -162,9 +158,12 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           </>
         ) : null}
         <div className={`address-match-card ${order.addressMatchStatus.toLowerCase().replace("_", "-")}`}>
-          <span>{addressMatchLabels[order.addressMatchStatus] || "Endereço salvo"}</span>
-          <strong>{order.addressMatchFormatted || `${order.street}, ${order.number} - ${order.city}/${order.state}`}</strong>
-          <small>{order.addressMatchMessage || (closed ? "Endereço informado no pedido." : "Confira o endereço antes do envio.")}</small>
+          <span>{order.shippingMethod === "RETIRADA_LOCAL" ? "Endereço informado no pedido" : "Endereço de entrega"}</span>
+          {streetLine && <strong>{streetLine}</strong>}
+          {localityLine && <strong>{localityLine}</strong>}
+          {!streetLine && !localityLine && order.addressMatchFormatted && <strong>{order.addressMatchFormatted}</strong>}
+          {order.addressMatchStatus === "VALIDATED" && <small>Endereço validado.</small>}
+          {order.addressMatchStatus === "NEEDS_REVIEW" && !closed && <small>Confira os dados do endereço antes do envio.</small>}
         </div>
         {!separateFreight ? (
           <div className={`address-match-card ${order.shippingQuoteStatus.toLowerCase().replace("_", "-")}`}>

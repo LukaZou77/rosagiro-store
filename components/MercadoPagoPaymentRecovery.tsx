@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
+import { PAYMENT_CONTINUATION_SECONDS } from "@/lib/payments";
 import { orderTrackingPath } from "@/lib/site-config";
 import styles from "./MercadoPagoPaymentRecovery.module.css";
 
@@ -13,6 +14,7 @@ const statusCopy = {
   paid: ["Pagamento confirmado", "Recebemos o pagamento deste pedido."],
   processing: ["Pagamento em processamento", "O Mercado Pago está analisando o pagamento. Volte mais tarde para verificar de novo."],
   available: ["Pagamento disponível", "Você pode continuar com o pagamento deste pedido."],
+  expired: ["Verificação de pagamento expirada", "Verifique o pagamento novamente para continuar neste pedido."],
   review: ["Pagamento precisa de conferência", "Fale com o atendimento antes de tentar pagar novamente."],
   canceled: ["Pedido cancelado", "O pagamento está indisponível para este pedido."],
   access: ["O acesso ao pedido precisa ser confirmado", "Use o WhatsApp informado na compra para recuperar o acesso."],
@@ -21,6 +23,8 @@ const statusCopy = {
 
 type VerificationResult = "paid" | "processing" | "available" | "review" | "canceled";
 type Status = keyof typeof statusCopy;
+type Verification = { status: "available"; paymentHoldVersion: number; expiresAt: number }
+  | { status: Exclude<Status, "available">; paymentHoldVersion: number };
 
 function isVerificationResult(value: unknown): value is VerificationResult {
   return value === "paid" || value === "processing" || value === "available" || value === "review" || value === "canceled";
@@ -30,21 +34,21 @@ export function MercadoPagoPaymentRecovery({
   orderNumber,
   supportHref,
   initialStatus = "unknown",
-  reviewVersion = 0,
+  paymentHoldVersion = 0,
   refreshOrderOnFinalState = false
 }: {
   orderNumber: string;
   supportHref: string;
   initialStatus?: "unknown" | "processing" | "review";
-  reviewVersion?: number;
+  paymentHoldVersion?: number;
   refreshOrderOnFinalState?: boolean;
 }) {
   const router = useRouter();
   const requestRef = useRef<AbortController | null>(null);
-  const [verification, setVerification] = useState<{ status: Status; reviewVersion: number } | null>(null);
-  const staleApproval = verification && verification.reviewVersion !== reviewVersion &&
-    (verification.status === "paid" || verification.status === "available");
-  const currentStatus = staleApproval ? initialStatus : verification?.status ?? initialStatus;
+  const [verification, setVerification] = useState<Verification | null>(null);
+  const staleVerification = verification && verification.paymentHoldVersion !== paymentHoldVersion &&
+    (verification.status === "paid" || verification.status === "available" || verification.status === "expired");
+  const currentStatus = staleVerification ? initialStatus : verification?.status ?? initialStatus;
   const [heading, description] = statusCopy[currentStatus];
   const terminal = currentStatus === "paid" || currentStatus === "canceled";
   const checking = currentStatus === "checking";
@@ -52,23 +56,52 @@ export function MercadoPagoPaymentRecovery({
   const paymentHref = `/pedido/${encodeURIComponent(orderNumber)}/pagamento`;
 
   useEffect(() => {
-    function clearAvailableOnRestore(event: PageTransitionEvent) {
-      if (event.persisted) setVerification((previous) => previous?.status === "available" ? null : previous);
-    }
-
-    window.addEventListener("pageshow", clearAvailableOnRestore);
     return () => {
       const request = requestRef.current;
       requestRef.current = null;
       request?.abort();
-      window.removeEventListener("pageshow", clearAvailableOnRestore);
     };
   }, []);
 
+  useEffect(() => {
+    if (currentStatus !== "available" || verification?.status !== "available") return;
+    const { expiresAt, paymentHoldVersion } = verification;
+
+    function expireAvailability() {
+      setVerification((current) => current === verification ? { status: "expired", paymentHoldVersion } : current);
+    }
+
+    function refreshAvailability() {
+      if (Date.now() >= expiresAt) expireAvailability();
+    }
+
+    function refreshOnRestore(event: PageTransitionEvent) {
+      if (event.persisted) {
+        setVerification((current) => current === verification ? null : current);
+      } else {
+        refreshAvailability();
+      }
+    }
+
+    const timeout = window.setTimeout(expireAvailability, Math.max(0, expiresAt - Date.now()));
+    window.addEventListener("focus", refreshAvailability);
+    window.addEventListener("pageshow", refreshOnRestore);
+    document.addEventListener("visibilitychange", refreshAvailability);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("focus", refreshAvailability);
+      window.removeEventListener("pageshow", refreshOnRestore);
+      document.removeEventListener("visibilitychange", refreshAvailability);
+    };
+  }, [currentStatus, verification]);
+
   async function verifyPayment() {
     if (requestRef.current) return;
-    // A later checkout review can invalidate approvals from a request already in flight.
-    const setStatus = (status: Status) => setVerification({ status, reviewVersion });
+    // A later checkout hold can invalidate approvals from a request already in flight.
+    const setStatus = (status: Exclude<Status, "available">) => setVerification({ status, paymentHoldVersion });
+    // The server issues the grant during this request. Starting the local timer here
+    // lets the UI expire conservatively without comparing browser and server clocks.
+    const expiresAt = Date.now() + PAYMENT_CONTINUATION_SECONDS * 1000;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 36_000);
     requestRef.current = controller;
@@ -97,7 +130,11 @@ export function MercadoPagoPaymentRecovery({
         setStatus("error");
         return;
       }
-      setStatus(data.state);
+      if (data.state === "available" && Date.now() < expiresAt) {
+        setVerification({ status: "available", paymentHoldVersion, expiresAt });
+      } else {
+        setStatus(data.state === "available" ? "expired" : data.state);
+      }
       if (refreshOrderOnFinalState && (data.state === "paid" || data.state === "canceled")) router.refresh();
     } catch {
       if (requestRef.current === controller) setStatus("error");
@@ -124,8 +161,18 @@ export function MercadoPagoPaymentRecovery({
           >
             {checking ? "Verificando…" : "Verificar pagamento"}
           </button>
-          {currentStatus === "available" ? (
-            <a className="button primary" href={paymentHref}>Continuar pagamento no Mercado Pago</a>
+          {currentStatus === "available" && verification?.status === "available" ? (
+            <a
+              className="button primary"
+              href={paymentHref}
+              onClick={(event) => {
+                if (Date.now() < verification.expiresAt) return;
+                event.preventDefault();
+                setVerification({ status: "expired", paymentHoldVersion });
+              }}
+            >
+              Continuar pagamento no Mercado Pago
+            </a>
           ) : null}
           {currentStatus === "access" ? (
             <Link className="button primary" href={orderTrackingPath} prefetch={false}>Acompanhar pedido</Link>
