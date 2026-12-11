@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
-import type { RecoveryState } from "@/lib/order-recovery-core";
+import type { RecoveryResponse, RecoveryState } from "@/lib/order-recovery-core";
 import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import styles from "./OrderRecoveryClient.module.css";
 
@@ -34,8 +34,15 @@ async function recoveryRequest<T>(body: object, signal?: AbortSignal) {
   return { data: result as T, responseDate: response.headers.get("Date") };
 }
 
-async function requestRecoveryScreen(body: object, signal?: AbortSignal): Promise<RecoveryScreen> {
-  const { data, responseDate } = await recoveryRequest<RecoveryState>(body, signal);
+async function requestRecoveryScreen(body: object, signal?: AbortSignal): Promise<RecoveryScreen | null> {
+  const { data, responseDate } = await recoveryRequest<RecoveryResponse>(body, signal);
+  if ("orderHref" in data) {
+    if (!signal?.aborted) {
+      trackShoppingStage("recovered_order_open");
+      window.location.replace(data.orderHref);
+    }
+    return null;
+  }
   if (data.state !== "pending") return data;
   const remainingMs = Date.parse(data.expiresAt) - Date.parse(responseDate ?? "");
   const linkDeadline = Number.isFinite(remainingMs) ? Date.now() + Math.max(0, remainingMs) : null;
@@ -44,7 +51,7 @@ async function requestRecoveryScreen(body: object, signal?: AbortSignal): Promis
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "America/Sao_Paulo" });
 
-export function OrderRecoveryClient({ available }: { available: boolean }) {
+export function OrderRecoveryClient({ available, orderNumber }: { available: boolean; orderNumber?: string }) {
   const [screen, setScreen] = useState<RecoveryScreen>({ state: "idle" });
   const [phone, setPhone] = useState("");
   const [restoring, setRestoring] = useState(available);
@@ -59,16 +66,19 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
   useEffect(() => {
     if (!available) return;
     const controller = new AbortController();
-    void requestRecoveryScreen({ action: "consultar" }, controller.signal)
-      .then(setScreen)
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted && failure instanceof Error) setError(failure.message);
+    void requestRecoveryScreen({ action: "consultar", orderNumber }, controller.signal)
+      .then((next) => {
+        if (!next || controller.signal.aborted) return;
+        setScreen(next);
+        setRestoring(false);
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setRestoring(false);
+      .catch((failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(failure instanceof Error ? failure.message : requestError);
+        setRestoring(false);
       });
     return () => controller.abort();
-  }, [available]);
+  }, [available, orderNumber]);
 
   useEffect(() => {
     if (pendingDeadline === null) return;
@@ -100,6 +110,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
     event.preventDefault();
     void perform(async () => {
       const next = await requestRecoveryScreen({ action: "iniciar", whatsapp: phone });
+      if (!next) return;
       trackShoppingStage("recovery_requested");
       setScreen(next);
       setUseDifferentNumber(false);
@@ -108,7 +119,8 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
 
   function check(cursor?: string) {
     void perform(async () => {
-      const next = await requestRecoveryScreen({ action: "consultar", cursor });
+      const next = await requestRecoveryScreen({ action: "consultar", cursor, orderNumber: cursor ? undefined : orderNumber });
+      if (!next) return;
       if (cursor && next.state === "verified") {
         setScreen((previous) => previous.state === "verified"
           ? { ...next, orders: [...previous.orders, ...next.orders] }
@@ -133,6 +145,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
       } catch (failure) {
         if (!(failure instanceof RecoveryRequestError) || failure.status !== 403) throw failure;
         const next = await requestRecoveryScreen({ action: "consultar" });
+        if (!next) return;
         if (next.state === "verified") throw failure;
         setScreen(next);
         if (next.state === "idle") setNotice(expiredNotice);
@@ -213,6 +226,7 @@ export function OrderRecoveryClient({ available }: { available: boolean }) {
       ) : (
         <div className={styles.stage}>
           <h2>Seus pedidos</h2>
+          {orderNumber && screen.orders.length ? <p>Não foi possível localizar o pedido do link para este WhatsApp. Confira seus pedidos abaixo.</p> : null}
           {screen.orders.length ? (
             <ul className={styles.orders}>
               {screen.orders.map((order) => (

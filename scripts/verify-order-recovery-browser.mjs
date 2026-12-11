@@ -7,6 +7,8 @@ const origin = "http://127.0.0.1:9245";
 const recoveryUrl = origin + "/acompanhar-pedido";
 const orderNumber = "RG-QA-1001";
 const orderPath = "/pedido/" + orderNumber;
+const olderOrderNumber = "RG-QA-1000";
+const olderOrderPath = "/pedido/" + olderOrderNumber;
 const phone = "(11) 99999-9999";
 const serverTime = new Date("2026-11-19T15:00:00Z");
 const buyerTime = new Date("2026-11-19T17:00:00Z");
@@ -28,9 +30,9 @@ const bundle = await build({
     contents: `import { createRoot } from "react-dom/client";
       import { OrderRecoveryClient } from "./components/OrderRecoveryClient";
       import { CopyOrderNumber } from "./components/CopyOrderNumber";
-      createRoot(document.getElementById("root")).render(location.pathname === "${orderPath}"
-        ? <CopyOrderNumber orderNumber="${orderNumber}" />
-        : <OrderRecoveryClient available={true} />);`,
+      createRoot(document.getElementById("root")).render(location.pathname.startsWith("/pedido/")
+        ? <CopyOrderNumber orderNumber={location.pathname.split("/").at(-1)} />
+        : <OrderRecoveryClient available={true} orderNumber={new URLSearchParams(location.search).get("pedido") ?? undefined} />);`,
     loader: "tsx",
     resolveDir: process.cwd()
   },
@@ -57,7 +59,7 @@ async function createDevice(width) {
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/recovery.js") return route.fulfill({ contentType: "text/javascript", body: output(".js") });
     if (url.pathname === "/recovery.css") return route.fulfill({ contentType: "text/css", body: output(".css") });
-    if (url.pathname === "/acompanhar-pedido" || url.pathname === orderPath) {
+    if (url.pathname === "/acompanhar-pedido" || url.pathname === orderPath || url.pathname === olderOrderPath) {
       return route.fulfill({
         contentType: "text/html; charset=utf-8",
         body: '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/recovery.css"><div id="root"></div><script src="/recovery.js"></script>'
@@ -83,6 +85,9 @@ async function createDevice(width) {
     const hasSession = (await request.headerValue("cookie"))?.includes("rg_order_recovery=fixture");
     const state = hasSession ? mock.state : "idle";
     if (payload.action === "consultar") {
+      if (state === "verified" && payload.orderNumber === olderOrderNumber) {
+        return route.fulfill({ json: { orderHref: olderOrderPath }, headers });
+      }
       const screens = { idle: { state: "idle" }, pending, verified };
       return route.fulfill({ json: screens[state], headers });
     }
@@ -94,12 +99,12 @@ async function createDevice(width) {
   return { context, mock };
 }
 
-async function openRecovery({ context }) {
+async function openRecovery({ context }, knownOrderNumber) {
   const page = await context.newPage();
   page.setDefaultTimeout(5_000);
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.clock.install({ time: buyerTime });
-  await page.goto(recoveryUrl);
+  await page.goto(knownOrderNumber ? `${recoveryUrl}?pedido=${knownOrderNumber}` : recoveryUrl);
   return page;
 }
 
@@ -174,8 +179,30 @@ try {
   await page.getByRole("button", { name: verifyAction }).click();
   await phoneField(page).waitFor();
 
+  const knownOrderDevice = await createDevice(375);
+  page = await openRecovery(knownOrderDevice, olderOrderNumber);
+  await startRecovery(page);
+  await page.close();
+  page = await openRecovery(knownOrderDevice, olderOrderNumber);
+  await page.getByRole("link", { name: "Abrir WhatsApp" }).waitFor();
+  knownOrderDevice.mock.state = "verified";
+  const actionsBeforeVerification = knownOrderDevice.mock.actions.length;
+  await page.getByRole("button", { name: verifyAction }).click();
+  await page.waitForURL(origin + olderOrderPath);
+  assert.deepEqual(knownOrderDevice.mock.actions.slice(actionsBeforeVerification), ["consultar"]);
+
+  page = await openRecovery(knownOrderDevice, olderOrderNumber);
+  await page.waitForURL(origin + olderOrderPath);
+
+  const unrelatedOrderNumber = "RG-NOT-MY-ORDER";
+  page = await openRecovery(knownOrderDevice, unrelatedOrderNumber);
+  await page.getByText(/Não foi possível localizar o pedido do link/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Ver pedido " + unrelatedOrderNumber }).count(), 0);
+  await page.getByRole("button", { name: "Ver pedido " + orderNumber }).click();
+  await page.waitForURL(origin + orderPath);
+
   assert.deepEqual(pageErrors, []);
-  console.log("Order recovery browser checks passed for reopen, new device, copy, offline, stale verification and code expiry.");
+  console.log("Order recovery browser checks passed for reopen, new device, direct older order, wrong order, copy, offline, stale verification and code expiry.");
 } finally {
   await browser.close();
 }

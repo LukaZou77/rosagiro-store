@@ -15,7 +15,9 @@ type OrderConversionTrackerProps = {
   items: Array<{ productSlug: string; productName: string; productBrand: string; productSkuName: string | null; unitPriceCents: number; quantity: number }>;
 };
 
-export function OrderConversionTracker({ orderStatus, paymentConfirmed }: OrderConversionTrackerProps) {
+const MIN_POLL_RESTART_INTERVAL_MS = 30_000;
+
+export function OrderConversionTracker({ orderNumber, orderStatus, paymentConfirmed }: OrderConversionTrackerProps) {
   const router = useRouter();
 
   useEffect(() => {
@@ -24,6 +26,11 @@ export function OrderConversionTracker({ orderStatus, paymentConfirmed }: OrderC
     let attempt = 0;
     let cancelled = false;
     let timeoutId: number | undefined;
+    let lastRestartAt = -Infinity;
+
+    function canRefresh() {
+      return !cancelled && document.visibilityState === "visible" && navigator.onLine !== false;
+    }
 
     function clearScheduledRefresh() {
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
@@ -32,36 +39,56 @@ export function OrderConversionTracker({ orderStatus, paymentConfirmed }: OrderC
 
     function scheduleRefresh() {
       clearScheduledRefresh();
-      if (cancelled || document.visibilityState !== "visible" || navigator.onLine === false) return;
+      if (!canRefresh()) return;
       const delay = purchaseStatusPollDelay(attempt);
       if (delay === null) return;
 
       timeoutId = window.setTimeout(() => {
         timeoutId = undefined;
-        if (cancelled || document.visibilityState !== "visible" || navigator.onLine === false) return;
+        if (!canRefresh()) return;
         attempt += 1;
         router.refresh();
         scheduleRefresh();
       }, delay);
     }
 
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") scheduleRefresh();
-      else clearScheduledRefresh();
+    function scheduleReturnCheck() {
+      if (!canRefresh()) {
+        clearScheduledRefresh();
+        return;
+      }
+      // Confirmation can arrive just after the first read on a returning phone.
+      // Resume bounded polling, coalescing focus, restore and connectivity events.
+      const now = performance.now();
+      if (now - lastRestartAt >= MIN_POLL_RESTART_INTERVAL_MS) {
+        lastRestartAt = now;
+        attempt = 0;
+      } else if (timeoutId !== undefined) {
+        return;
+      }
+      scheduleRefresh();
     }
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("online", scheduleRefresh);
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) scheduleReturnCheck();
+    }
+
+    document.addEventListener("visibilitychange", scheduleReturnCheck);
+    window.addEventListener("focus", scheduleReturnCheck);
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("online", scheduleReturnCheck);
     window.addEventListener("offline", clearScheduledRefresh);
     scheduleRefresh();
     return () => {
       cancelled = true;
       clearScheduledRefresh();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("online", scheduleRefresh);
+      document.removeEventListener("visibilitychange", scheduleReturnCheck);
+      window.removeEventListener("focus", scheduleReturnCheck);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("online", scheduleReturnCheck);
       window.removeEventListener("offline", clearScheduledRefresh);
     };
-  }, [orderStatus, paymentConfirmed, router]);
+  }, [orderNumber, orderStatus, paymentConfirmed, router]);
 
   return null;
 }

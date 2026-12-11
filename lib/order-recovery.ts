@@ -80,7 +80,18 @@ function orderPhonePredicate(whatsappDigits: string) {
   return Prisma.sql`regexp_replace("customerPhone", '[^0-9]', '', 'g') IN (${countryNumber}, ${nationalNumber})`;
 }
 
-export async function consultOrderRecovery(token: string | undefined, secret: string, cursor?: string): Promise<RecoveryState> {
+async function findMatchingOrderReference(orderNumber: string, phone: Prisma.Sql) {
+  return (await prisma.$queryRaw<OrderReference[]>`
+    SELECT "orderNumber", "createdAt" FROM "Order"
+    WHERE "orderNumber" = ${orderNumber} AND ${phone}
+  `)[0];
+}
+
+export async function consultOrderRecovery(
+  token: string | undefined,
+  secret: string,
+  { cursor, orderNumber }: { cursor: string | null; orderNumber: string | null }
+): Promise<RecoveryState | { orderNumber: string }> {
   const challenge = await loadChallenge(token);
   if (!challenge || !token) return { state: "idle" };
   if (!challenge.verifiedAt) {
@@ -92,12 +103,10 @@ export async function consultOrderRecovery(token: string | undefined, secret: st
   }
 
   const phone = orderPhonePredicate(challenge.whatsappDigits);
-  const anchor = cursor
-    ? (await prisma.$queryRaw<OrderReference[]>`
-        SELECT "orderNumber", "createdAt" FROM "Order"
-        WHERE "orderNumber" = ${cursor} AND ${phone}
-      `)[0]
-    : null;
+  const requested = orderNumber ? await findMatchingOrderReference(orderNumber, phone) : null;
+  if (requested) return { orderNumber: requested.orderNumber };
+
+  const anchor = cursor ? await findMatchingOrderReference(cursor, phone) : null;
   const before = anchor
     ? Prisma.sql`AND ("createdAt", "orderNumber") < (${anchor.createdAt}, ${anchor.orderNumber})`
     : Prisma.empty;
@@ -118,11 +127,7 @@ export async function consultOrderRecovery(token: string | undefined, secret: st
 export async function canOpenRecoveredOrder(token: string | undefined, orderNumber: string) {
   const challenge = await loadChallenge(token);
   if (!challenge?.verifiedAt) return false;
-  const phone = orderPhonePredicate(challenge.whatsappDigits);
-  const verifiedOrder = (await prisma.$queryRaw<{ orderNumber: string }[]>`
-    SELECT "orderNumber" FROM "Order" WHERE "orderNumber" = ${orderNumber} AND ${phone}
-  `)[0];
-  return Boolean(verifiedOrder);
+  return Boolean(await findMatchingOrderReference(orderNumber, orderPhonePredicate(challenge.whatsappDigits)));
 }
 
 export async function verifyInboundOrderRecovery(message: YCloudInboundMessageData) {

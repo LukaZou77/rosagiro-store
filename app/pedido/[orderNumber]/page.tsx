@@ -16,6 +16,7 @@ import { isSeparateFreight } from "@/lib/freight-policy";
 import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
 import { hasOrderAccess } from "@/lib/order-access";
+import { recoveryOrderNumber } from "@/lib/order-recovery-core";
 import {
   isPaymentConfirmed,
   mercadoPagoReturnMessage,
@@ -43,6 +44,8 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
   const authorized = await hasOrderAccess(orderNumber);
   if (!authorized) {
     const categories = await getCategories();
+    const knownOrder = recoveryOrderNumber(orderNumber);
+    const recoveryHref = knownOrder ? `${orderTrackingPath}?pedido=${encodeURIComponent(knownOrder)}` : orderTrackingPath;
     const supportHref = `${buildWhatsAppBaseHref()}?text=${encodeURIComponent("Oi, preciso de um novo link seguro para acompanhar meu pedido.")}`;
     return (
       <StoreShell categories={categories}>
@@ -51,7 +54,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <h1>Recupere o acesso ao seu pedido.</h1>
           <p>Use o WhatsApp informado na compra para encontrar seu pedido, mesmo sem o número.</p>
           <div className="empty-actions">
-            <Link className="button primary" href={orderTrackingPath}>Acompanhar pedido</Link>
+            <Link className="button primary" href={recoveryHref} prefetch={false}>Acompanhar pedido</Link>
             <WhatsAppLink className="button whatsapp" href={supportHref}>Falar com atendimento</WhatsAppLink>
             <Link className="button secondary" href="/">Voltar ao início</Link>
           </div>
@@ -125,7 +128,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <strong>{separateFreight ? "Pagamento dos produtos" : "Pagamento do pedido"}</strong>
           <small>
             {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
-            {showPaymentStatus ? ` / ${adjustment?.label ?? displayPaymentStatus}` : null}
+            <span role="status">{showPaymentStatus ? ` / ${adjustment?.label ?? displayPaymentStatus}` : null}</span>
             {` / ${separateFreight ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
           {adjustment ? <p>{adjustment.description}</p> : null}

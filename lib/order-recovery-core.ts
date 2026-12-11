@@ -21,6 +21,8 @@ export type RecoveryState =
   | { state: "pending"; whatsappHref: string; expiresAt: string }
   | { state: "verified"; orders: RecoveryOrder[]; nextCursor: string | null };
 
+export type RecoveryResponse = RecoveryState | { orderHref: string };
+
 export function recoveryOrderNumber(input: unknown) {
   if (typeof input !== "string") return null;
   const value = input.trim();

@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 // Run from the project root with `node scripts/verify-checkout-recovery-browser.mjs`.
 // The browser uses the production CheckoutClient source with all requests intercepted.
 const mocks = {
-  "next/navigation": `export function useRouter() { return { push(path) { globalThis.checkoutNavigationTarget = path; throw Error('simulated navigation failure'); } }; }`,
+  "next/navigation": `const router = { refresh() { globalThis.refreshOrderSnapshot?.(); }, push(path) { globalThis.checkoutNavigationTarget = path; throw Error('simulated navigation failure'); } }; export function useRouter() { return router; }`,
   "next/link": `export default function Link({children, ...props}) { return <a {...props}>{children}</a> }`,
   "next/image": `export default function Image(props) { return <img {...props} /> }`,
   "@/components/CustomerSession": `const customer = { name: 'Pessoa Teste', whatsapp: '11999999999' }; const requireCustomerSession = () => true; export function useCustomerSession() { return { customer, requireCustomerSession }; }`
@@ -17,11 +17,19 @@ const bundle = await build({
       import { createRoot } from 'react-dom/client';
       import { CheckoutClient } from './components/CheckoutClient';
       import { MercadoPagoPaymentRecovery } from './components/MercadoPagoPaymentRecovery';
+      import { OrderConversionTracker } from './components/OrderConversionTracker';
       const orderNumber = location.pathname.split('/')[2];
-      const screen = orderNumber
-        ? <MercadoPagoPaymentRecovery orderNumber={orderNumber} supportHref="https://wa.me/5511999999999" refreshOrderOnFinalState />
-        : <CheckoutClient trustSignals={[]} testPayments={false} />;
-      createRoot(document.getElementById('root')).render(screen);
+      const root = createRoot(document.getElementById('root'));
+      function renderPage() {
+        const paid = Boolean(globalThis.savedOrderPaid);
+        root.render(orderNumber ? <>
+          <OrderConversionTracker orderNumber={orderNumber} orderStatus={paid ? "PAID" : "PENDING_PAYMENT"} paymentConfirmed={paid} totalCents={1000} items={[]} />
+          {paid ? <h1>Pagamento confirmado.</h1> : <MercadoPagoPaymentRecovery orderNumber={orderNumber} supportHref="https://wa.me/5511999999999" refreshOrderOnFinalState />}
+        </> : <CheckoutClient trustSignals={[]} testPayments={false} />);
+      }
+      globalThis.orderRefreshCount = 0;
+      globalThis.refreshOrderSnapshot = () => { globalThis.orderRefreshCount++; renderPage(); };
+      renderPage();
     `,
     loader: "tsx",
     resolveDir: process.cwd()
@@ -260,6 +268,52 @@ try {
       } }
     });
   }, cart);
+
+  // On the second phone, the buyer can return to a still-open order after polling has ended.
+  const lateOrder = await context.newPage();
+  await lateOrder.clock.install();
+  await lateOrder.goto(`http://127.0.0.1:9242/pedido/${number}`);
+  const lateVerify = lateOrder.getByRole("button", { name: "Verificar pagamento" });
+  async function exhaustAutomaticChecks() {
+    await lateVerify.waitFor();
+    for (let attempt = 0; attempt < 11; attempt++) await lateOrder.clock.fastForward(60_000);
+    assert.equal(await lateOrder.evaluate(() => window.orderRefreshCount), 11);
+  }
+  await exhaustAutomaticChecks();
+  const priorRefreshes = await lateOrder.evaluate(() => window.orderRefreshCount);
+  await lateOrder.evaluate(() => {
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await lateOrder.clock.fastForward(2_000);
+  assert.equal(await lateOrder.evaluate(() => window.orderRefreshCount), priorRefreshes + 1, "Restoring the order should read its latest status once");
+  assert.equal(await lateVerify.count(), 1);
+  await lateOrder.evaluate(() => {
+    window.savedOrderPaid = true;
+    window.dispatchEvent(new Event("focus"));
+  });
+  await lateOrder.clock.fastForward(2_000);
+  assert.equal(await lateOrder.evaluate(() => window.orderRefreshCount), priorRefreshes + 1);
+  await lateOrder.clock.fastForward(1_000);
+  assert.equal(await lateOrder.evaluate(() => window.orderRefreshCount), priorRefreshes + 2, "Confirmation after reconnect must also reach the open order");
+  await lateOrder.getByRole("heading", { name: "Pagamento confirmado." }).waitFor();
+  assert.equal(await lateOrder.getByRole("button", { name: "Verificar pagamento" }).count(), 0);
+  await lateOrder.clock.fastForward(60_000);
+  assert.equal(await lateOrder.evaluate(() => window.orderRefreshCount), priorRefreshes + 2);
+
+  // A buyer who keeps the page in front can still check after the automatic window.
+  await lateOrder.reload();
+  await exhaustAutomaticChecks();
+  await lateOrder.evaluate(() => { window.savedOrderPaid = true; });
+  mockVerificationState = "paid";
+  await lateVerify.click();
+  await lateOrder.getByRole("heading", { name: "Pagamento confirmado." }).waitFor();
+  assert.equal(await lateVerify.count(), 0);
+  assert.deepEqual(paymentChecks.splice(0), [{}]);
+  mockVerificationState = "review";
+  await lateOrder.close();
 
   await page.goto("http://127.0.0.1:9242/");
   const form = page.locator("#checkout-form");

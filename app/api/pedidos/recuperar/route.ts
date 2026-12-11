@@ -28,6 +28,10 @@ function badRequest() {
   return reply({ error: "Não foi possível ler a solicitação." }, 400);
 }
 
+function openRecoveredOrder(orderNumber: string) {
+  return setOrderAccessCookie(reply({ orderHref: "/pedido/" + encodeURIComponent(orderNumber) }), orderNumber);
+}
+
 export async function POST(request: NextRequest) {
   if (!sameOriginRequest(request.url, request.headers.get("origin"))) {
     return reply({ error: "Abra a página de acompanhamento da RosaGiro para continuar." }, 403);
@@ -74,8 +78,10 @@ export async function POST(request: NextRequest) {
 
     if (payload.action === "consultar") {
       const cursor = recoveryOrderNumber(payload.cursor);
-      if (payload.cursor != null && !cursor) return badRequest();
-      return reply(await consultOrderRecovery(token, secret, cursor ?? undefined));
+      const orderNumber = recoveryOrderNumber(payload.orderNumber);
+      if ((payload.cursor != null && !cursor) || (payload.orderNumber != null && !orderNumber)) return badRequest();
+      const result = await consultOrderRecovery(token, secret, { cursor, orderNumber });
+      return "orderNumber" in result ? openRecoveredOrder(result.orderNumber) : reply(result);
     }
 
     if (payload.action === "abrir") {
@@ -84,7 +90,7 @@ export async function POST(request: NextRequest) {
       if (!(await canOpenRecoveredOrder(token, orderNumber))) {
         return reply({ error: "Não foi possível abrir o pedido. Confirme seu WhatsApp novamente." }, 403);
       }
-      return setOrderAccessCookie(reply({ orderHref: "/pedido/" + encodeURIComponent(orderNumber) }), orderNumber);
+      return openRecoveredOrder(orderNumber);
     }
 
     return badRequest();

@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test";
+import { NextRequest } from "next/server";
 import type { Prisma } from "@/src/generated/prisma/client";
 import { orderAccessCookieName, verifyOrderAccessGrant } from "./order-access-core";
 import { checkoutAttemptIdFromDigest } from "./checkout-recovery-key";
+import { RECOVERY_API, RECOVERY_COOKIE, RECOVERY_PAGE_SIZE, recoveryTokenHash } from "./order-recovery-core";
 import { MAX_WHOLESALE_LINE_QUANTITY, checkoutPriceChangedNotice } from "./wholesale-order";
+import { RG_WHATSAPP_RECIPIENT } from "./ycloud-account";
 
 const checkoutOrigin = "https://checkout.example.test";
 const preferenceEndpoint = "https://api.mercadopago.com/checkout/preferences";
@@ -56,6 +59,7 @@ const checkoutEnvironment = {
   MERCADO_PAGO_WEBHOOK_SECRET: "checkout-integration-test-webhook",
   NEXT_PUBLIC_SITE_URL: checkoutOrigin,
   SESSION_SECRET: "checkout-integration-test-session-secret",
+  YCLOUD_WEBHOOK_SECRET: "checkout-integration-test-ycloud-secret",
   VERCEL_ENV: "preview",
   VERCEL_TARGET_ENV: "preview",
   ENABLE_SIMULATED_PAYMENTS: "false"
@@ -924,5 +928,76 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(saved[0].payment?.providerPreferenceId, null);
       assert.equal(preferences.length, 0);
     });
+  });
+
+  test("WhatsApp lookup opens the verified buyer's old linked order and only lists owned orders for a mismatched link", async () => {
+    const { POST: recover } = await import("../app/api/pedidos/recuperar/route");
+    const { startOrderRecovery, verifyInboundOrderRecovery } = await import("./order-recovery");
+    const secret = checkoutEnvironment.SESSION_SECRET;
+    const prefix = `RG-LOOKUP-${randomUUID()}`;
+    const customerEmail = `${prefix}@example.test`;
+    const phone = `55119${randomInt(10_000_000, 100_000_000)}`;
+    const differentPhone = `${phone.slice(0, -1)}${phone.endsWith("0") ? "1" : "0"}`;
+    const oldestOrder = `${prefix}-OLD`;
+    const unmatchedOrder = `${prefix}-UNMATCHED`;
+    const recentOrders = Array.from({ length: RECOVERY_PAGE_SIZE }, (_, index) => `${prefix}-${index}`);
+    const order = {
+      customerName: prefix, customerEmail, customerPhone: phone, customerCpf: "28001238938",
+      cep: "01001000", state: "SP", city: "Cidade Teste", district: "Bairro Teste", street: "Rua Teste", number: "1",
+      subtotalCents: 50_000, discountCents: 0, shippingCents: 0, totalCents: 50_000
+    };
+    const { token, state } = await startOrderRecovery(phone, secret);
+    const tokenHash = recoveryTokenHash(token);
+    assert.ok(tokenHash);
+
+    function consult(params: { orderNumber?: string; cursor?: string } = {}) {
+      return recover(new NextRequest(checkoutOrigin + RECOVERY_API, {
+        method: "POST",
+        headers: { origin: checkoutOrigin, "content-type": "application/json", cookie: `${RECOVERY_COOKIE}=${token}` },
+        body: JSON.stringify({ action: "consultar", ...params })
+      }));
+    }
+
+    try {
+      await prisma.order.createMany({ data: [
+        { ...order, orderNumber: oldestOrder, customerPhone: phone.slice(2), createdAt: new Date("2026-01-01T00:00:00Z") },
+        ...recentOrders.map((orderNumber) => ({ ...order, orderNumber })),
+        { ...order, orderNumber: unmatchedOrder, customerPhone: differentPhone }
+      ] });
+      const pending = await consult({ orderNumber: oldestOrder });
+      assert.equal(pending.headers.get("set-cookie"), null);
+      assert.equal((await pending.json()).state, "pending");
+      assert.equal(state.state, "pending");
+      const text = new URL(state.whatsappHref).searchParams.get("text");
+      assert.ok(text);
+      await verifyInboundOrderRecovery({
+        eventId: prefix, providerMessageId: prefix, sender: `+${phone}`, recipient: RG_WHATSAPP_RECIPIENT,
+        messageType: "text", message: { text: { body: text } }
+      });
+
+      const firstPage = await (await consult()).json();
+      assert.equal(firstPage.state, "verified");
+      assert.deepEqual(firstPage.orders.map(({ orderNumber }: { orderNumber: string }) => orderNumber).sort(), recentOrders.slice().sort());
+      assert.ok(firstPage.nextCursor);
+      const secondPage = await (await consult({ cursor: firstPage.nextCursor })).json();
+      assert.deepEqual(secondPage.orders.map(({ orderNumber }: { orderNumber: string }) => orderNumber), [oldestOrder]);
+
+      const linked = await consult({ orderNumber: oldestOrder });
+      assert.deepEqual(await linked.json(), { orderHref: `/pedido/${oldestOrder}` });
+      const grant = linked.cookies.get(orderAccessCookieName(oldestOrder, secret));
+      assert.equal(grant?.httpOnly, true);
+      assert.equal(verifyOrderAccessGrant(oldestOrder, grant?.value, secret), true);
+
+      for (const orderNumber of [unmatchedOrder, `${prefix}-MISSING`]) {
+        const fallback = await consult({ orderNumber });
+        assert.equal(fallback.headers.get("set-cookie"), null);
+        assert.deepEqual(await fallback.json(), firstPage);
+      }
+    } finally {
+      await prisma.$transaction([
+        prisma.order.deleteMany({ where: { customerEmail } }),
+        prisma.orderRecoveryChallenge.deleteMany({ where: { tokenHash } })
+      ]);
+    }
   });
 });

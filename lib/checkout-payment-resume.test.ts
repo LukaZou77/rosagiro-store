@@ -252,10 +252,10 @@ test("the order page offers verification before any continuation", async () => {
 test("an unauthorized order page links to recovery without loading or showing a private order", async () => {
   hasDetailGrant = false;
   const html = renderToStaticMarkup(await OrderPage(context));
-  assert.match(html, /href="\/acompanhar-pedido"/);
+  assert.ok(html.includes(`href="/acompanhar-pedido?pedido=${orderNumber}"`));
   assert.match(html, /mesmo sem o número/);
   assert.match(html, /Falar com atendimento/);
-  assert.doesNotMatch(html, new RegExp(`${orderNumber}|Cliente Teste|Copiar número do pedido`));
+  assert.doesNotMatch(html, /Cliente Teste|Copiar número do pedido/);
   assert.equal(reads, 0);
 });
 
@@ -309,6 +309,17 @@ test("paid and canceled order pages hide payment actions even with a saved link"
   order = { ...fixture(), status: "CANCELED" };
   const canceled = renderToStaticMarkup(await OrderPage(context));
   assert.doesNotMatch(canceled, /data-payment-recovery|Continuar pagamento no Mercado Pago|Conferir pagamento pelo WhatsApp/);
+});
+
+test("the authorized order keeps a live payment status as a delayed confirmation arrives without a return URL", async () => {
+  const pending = renderToStaticMarkup(await OrderPage(context));
+  assert.match(pending, /<span role="status"><\/span>/);
+  order!.status = "FULFILLING";
+  Object.assign(order!.payment, { status: "PAID", paidAt: new Date(), providerStatus: "approved" });
+  const settled = renderToStaticMarkup(await OrderPage(context));
+  assert.match(settled, /Pedido em separação/);
+  assert.match(settled, /<span role="status">[^<]*Pagamento confirmado<\/span>/);
+  assert.doesNotMatch(settled, /data-payment-recovery|Continuar pagamento no Mercado Pago/);
 });
 
 test("a refund or dispute supersedes payment confirmation without hiding fulfillment", async () => {
