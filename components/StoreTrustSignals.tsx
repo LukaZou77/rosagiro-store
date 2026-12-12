@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 
 export function StoreTrustSignals({
   signals,
@@ -25,7 +25,7 @@ export function StoreTrustSignals({
           <small key={signal}>{signal}</small>
         ))}
       </div>
-      {showLink ? <Link href="/informacoes-da-loja">Ver informações da loja</Link> : null}
+      {showLink ? <IntentLink href="/informacoes-da-loja">Ver informações da loja</IntentLink> : null}
     </aside>
   );
 }

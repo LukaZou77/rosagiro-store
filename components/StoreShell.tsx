@@ -39,7 +39,7 @@ export async function StoreShell({
       </a>
       <div className="store-alert" aria-label="Condições de compra">
         <span>{siteConfig.wholesale.headerStrip}</span>
-        <Link href="/informacoes-da-loja">{storeCnpjLabel(storeProfile)}</Link>
+        <IntentLink href="/informacoes-da-loja">{storeCnpjLabel(storeProfile)}</IntentLink>
         <Link className="store-order-tracking" href={orderTrackingPath}>Acompanhar pedido</Link>
         <WhatsAppLink href={generalWhatsAppHref}>{siteConfig.whatsapp.serviceLabel}</WhatsAppLink>
       </div>
@@ -74,14 +74,14 @@ export async function StoreShell({
         <nav aria-label="Links de suporte">
           <Link href={orderTrackingPath}>Acompanhar pedido</Link>
           {legalLinks.map((link) => (
-            <Link key={link.href} href={link.href}>
+            <IntentLink key={link.href} href={link.href}>
               {link.label}
-            </Link>
+            </IntentLink>
           ))}
-          <Link href="/guias">Guias</Link>
-          <Link href="/quem-somos">Quem somos</Link>
-          <Link href="/contato">Contato</Link>
-          <Link href="/informacoes-da-loja">Informações da loja</Link>
+          <IntentLink href="/guias">Guias</IntentLink>
+          <IntentLink href="/quem-somos">Quem somos</IntentLink>
+          <IntentLink href="/contato">Contato</IntentLink>
+          <IntentLink href="/informacoes-da-loja">Informações da loja</IntentLink>
         </nav>
         <div className="footer-trust-list" aria-label="Sinais de confiança">
           {trustSignals.map((signal) => (

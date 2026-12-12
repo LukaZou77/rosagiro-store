@@ -155,9 +155,9 @@ export default async function HomePage() {
           showLink={false}
         />
         <div className="home-trust-shortcuts">
-          <Link href="/informacoes-da-loja">Dados da loja</Link>
-          <Link href="/entrega">Entrega e retirada</Link>
-          <Link href="/trocas-e-devolucoes">Trocas</Link>
+          <IntentLink href="/informacoes-da-loja">Dados da loja</IntentLink>
+          <IntentLink href="/entrega">Entrega e retirada</IntentLink>
+          <IntentLink href="/trocas-e-devolucoes">Trocas</IntentLink>
           <WhatsAppLink href={whatsappHref}>WhatsApp</WhatsAppLink>
         </div>
       </section>
