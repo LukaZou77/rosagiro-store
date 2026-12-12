@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
 import { CatalogPagePicker } from "@/components/CatalogPagePicker";
@@ -89,25 +89,25 @@ function BrandPagination({ slug, page, totalPages }: { slug: string; page: numbe
       {page === 1 ? (
         <span className="disabled">Anterior</span>
       ) : (
-        <Link href={brandPageHref(slug, page - 1)}>Anterior</Link>
+        <IntentLink href={brandPageHref(slug, page - 1)}>Anterior</IntentLink>
       )}
       <div>
         {pages.map((item) => (
-          <Link
+          <IntentLink
             className={item === page ? "active" : ""}
             href={brandPageHref(slug, item)}
             key={item}
             aria-current={item === page ? "page" : undefined}
           >
             {item}
-          </Link>
+          </IntentLink>
         ))}
         {hasHiddenPages ? <CatalogPagePicker currentPage={page} totalPages={totalPages} pages={pageOptions} /> : null}
       </div>
       {page === totalPages ? (
         <span className="disabled">Próxima</span>
       ) : (
-        <Link href={brandPageHref(slug, page + 1)}>Próxima</Link>
+        <IntentLink href={brandPageHref(slug, page + 1)}>Próxima</IntentLink>
       )}
     </nav>
   );
@@ -143,9 +143,9 @@ export default async function BrandPage({ params, searchParams }: PageProps) {
       />
 
       <section className="catalog-header brand-catalog-header">
-        <Link className="back-link" href="/marcas">
+        <IntentLink className="back-link" href="/marcas">
           Ver todas as marcas
-        </Link>
+        </IntentLink>
         <p className="eyebrow">Marca no atacado</p>
         <h1>{brand.name} no atacado para revenda</h1>
         <p>{intro}</p>

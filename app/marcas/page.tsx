@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { StoreShell } from "@/components/StoreShell";
 import { getActiveBrandSummaries, getCategories } from "@/lib/catalog";
 import { brandDisplayDescription, storefrontMetadata } from "@/lib/seo";
@@ -40,7 +40,7 @@ export default async function BrandsPage() {
             {brands.map((brand) => {
               const description = brandDisplayDescription(brand.descriptionPt);
               return (
-                <Link className="brand-directory-card" href={`/marcas/${brand.slug}`} key={brand.slug}>
+                <IntentLink className="brand-directory-card" href={`/marcas/${brand.slug}`} key={brand.slug}>
                   <span className="brand-mark" aria-hidden="true">
                     {brand.logo}
                   </span>
@@ -52,7 +52,7 @@ export default async function BrandsPage() {
                   </span>
                   {description ? <p>{description}</p> : null}
                   <em>Ver produtos</em>
-                </Link>
+                </IntentLink>
               );
             })}
           </div>
@@ -60,7 +60,7 @@ export default async function BrandsPage() {
           <div className="empty-state brand-directory-empty">
             <h3>Nenhuma marca disponível</h3>
             <p>Assim que houver produtos ativos, as marcas aparecem aqui automaticamente.</p>
-            <Link href="/categoria/all">Ver catálogo</Link>
+            <IntentLink href="/categoria/all">Ver catálogo</IntentLink>
           </div>
         )}
       </section>

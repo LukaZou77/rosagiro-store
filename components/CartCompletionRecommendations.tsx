@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { useEffect, useRef, useState } from "react";
 import { notifyQuickPurchaseOpen, readCart, writeCart } from "@/components/CartCount";
 import { useCustomerSession } from "@/components/CustomerSession";
@@ -72,14 +72,14 @@ export function CartCompletionRecommendations({
 
           return (
             <article className="completion-item" key={recommendation.slug}>
-              <Link className="completion-image" href={`/produto/${recommendation.slug}`} aria-label={recommendation.name}>
+              <IntentLink className="completion-image" href={`/produto/${recommendation.slug}`} aria-label={recommendation.name}>
                 <OptimizedProductImage src={recommendation.image} alt={recommendation.name} fill sizes="96px" />
-              </Link>
+              </IntentLink>
               <div className="completion-copy">
                 <span>{recommendation.reason}</span>
-                <Link href={`/produto/${recommendation.slug}`}>
+                <IntentLink href={`/produto/${recommendation.slug}`}>
                   <strong>{recommendation.name}</strong>
-                </Link>
+                </IntentLink>
                 <small>{recommendation.brandName} / Disponível</small>
                 <small>Embalagem fechada com {recommendation.packagePieces} {recommendation.packagePieces === 1 ? "unidade" : "unidades"}</small>
                 <div className="completion-price">

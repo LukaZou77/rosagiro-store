@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CartCount } from "@/components/CartCount";
 import { CustomerSessionProvider } from "@/components/CustomerSession";
@@ -48,9 +49,9 @@ export async function StoreShell({
         </Link>
         <nav className="desktop-nav" aria-label="Categorias">
           {categories.slice(0, 5).map((category) => (
-            <Link key={category.slug} href={`/categoria/${category.slug}`}>
+            <IntentLink key={category.slug} href={`/categoria/${category.slug}`}>
               {category.label}
-            </Link>
+            </IntentLink>
           ))}
           {storefrontLinks.slice(1, 4).map((link) => (
             <Link key={link.href} href={link.href}>

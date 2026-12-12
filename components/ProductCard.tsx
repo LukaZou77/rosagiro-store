@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { shouldDisplayProductBrand } from "@/components/ProductBrandDisplay";
@@ -67,7 +67,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
 
   return (
     <article className={consultationOnly ? "product-card is-consultation" : available ? "product-card" : "product-card is-unavailable"}>
-      <Link
+      <IntentLink
         href={`/produto/${product.slug}`}
         className={product.image ? "product-image" : "product-image has-no-photo"}
         aria-label={product.image ? undefined : [product.name, product.volume].filter(Boolean).join(", ")}
@@ -83,15 +83,15 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
         ) : (
           <span className="product-image-unavailable">Imagem indisponível</span>
         )}
-      </Link>
+      </IntentLink>
       <div className="product-card-body">
         <div className="product-meta-line">
           {showBrand ? <span>{product.brand.name}</span> : null}
           <small className={`stock-chip ${stockTone}`}>{shortStockLabel}</small>
         </div>
-        <Link href={`/produto/${product.slug}`} className="product-card-title" title={product.name}>
+        <IntentLink href={`/produto/${product.slug}`} className="product-card-title" title={product.name}>
           <h3>{product.name}</h3>
-        </Link>
+        </IntentLink>
         {product.matchedCodes?.length ? (
           <div className="product-card-tags">
             <span className={buyingStyles.cardSearchCodes}>
@@ -125,9 +125,9 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
                 Estoque sob consulta
               </button>
             ) : !packagePieces ? (
-              <Link className="button secondary" href={`/produto/${product.slug}`}>
+              <IntentLink className="button secondary" href={`/produto/${product.slug}`}>
                 Consultar embalagem
-              </Link>
+              </IntentLink>
             ) : !packageOrderable ? (
               <button type="button" disabled>
                 Sem embalagem completa

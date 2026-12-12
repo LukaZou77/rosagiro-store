@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { CatalogPagePicker } from "@/components/CatalogPagePicker";
 import { ProductCard } from "@/components/ProductCard";
 import { StoreShell } from "@/components/StoreShell";
@@ -55,9 +55,9 @@ export default async function PromotionsPage({ searchParams }: {
             </div>
             {result.totalPages > 1 ? (
               <nav className="catalog-pagination" aria-label="Paginação das ofertas">
-                {result.page > 1 ? <Link href={hrefForPage(result.page - 1)}>Anterior</Link> : <span className="disabled" aria-disabled="true">Anterior</span>}
+                {result.page > 1 ? <IntentLink href={hrefForPage(result.page - 1)}>Anterior</IntentLink> : <span className="disabled" aria-disabled="true">Anterior</span>}
                 <div><CatalogPagePicker currentPage={result.page} totalPages={result.totalPages} pages={Array.from({ length: result.totalPages }, (_, index) => ({ page: index + 1, href: hrefForPage(index + 1) }))} /></div>
-                {result.page < result.totalPages ? <Link href={hrefForPage(result.page + 1)}>Próxima</Link> : <span className="disabled" aria-disabled="true">Próxima</span>}
+                {result.page < result.totalPages ? <IntentLink href={hrefForPage(result.page + 1)}>Próxima</IntentLink> : <span className="disabled" aria-disabled="true">Próxima</span>}
               </nav>
             ) : null}
           </>
@@ -65,7 +65,7 @@ export default async function PromotionsPage({ searchParams }: {
           <div className="empty-state">
             <h2>Nenhuma oferta encontrada</h2>
             <p>{query ? "Tente outra busca ou conheça nosso catálogo." : "Confira os demais produtos do nosso catálogo."}</p>
-            <Link className="button primary" href="/categoria/all">Ver catálogo</Link>
+            <IntentLink className="button primary" href="/categoria/all">Ver catálogo</IntentLink>
           </div>
         )}
       </section>

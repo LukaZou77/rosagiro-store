@@ -1,6 +1,6 @@
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
 import { CatalogPagePicker } from "@/components/CatalogPagePicker";
@@ -245,12 +245,12 @@ function CatalogPagination({
 
   return (
     <nav className="catalog-pagination" aria-label="Paginação do catálogo">
-      <Link className={page === 1 ? "disabled" : ""} href={hrefForPage(previousPage)} aria-disabled={page === 1}>
+      <IntentLink className={page === 1 ? "disabled" : ""} href={hrefForPage(previousPage)} aria-disabled={page === 1}>
         Anterior
-      </Link>
+      </IntentLink>
       <div>
         {pages.map((item) => (
-          <Link
+          <IntentLink
             className={item === page ? "active" : ""}
             href={hrefForPage(item)}
             key={item}
@@ -258,13 +258,13 @@ function CatalogPagination({
             aria-label={`Ir para a página ${item}`}
           >
             {item}
-          </Link>
+          </IntentLink>
         ))}
         {hasHiddenPages ? <CatalogPagePicker currentPage={page} totalPages={totalPages} pages={pageOptions} /> : null}
       </div>
-      <Link className={page === totalPages ? "disabled" : ""} href={hrefForPage(nextPage)} aria-disabled={page === totalPages}>
+      <IntentLink className={page === totalPages ? "disabled" : ""} href={hrefForPage(nextPage)} aria-disabled={page === totalPages}>
         Próxima
-      </Link>
+      </IntentLink>
     </nav>
   );
 }
@@ -395,9 +395,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
               <p>{siteConfig.mobilePurchase.filterHint}</p>
               <form className="filters" action={`/categoria/${categorySlug}`}>
                 <FilterFields {...filterFields} />
-                <Link className="button secondary wide" href={clearHref}>
+                <IntentLink className="button secondary wide" href={clearHref}>
                   Limpar
-                </Link>
+                </IntentLink>
               </form>
             </div>
           </details>
@@ -420,9 +420,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
         </div>
         <form className="filters desktop-filters" action={`/categoria/${categorySlug}`}>
           <FilterFields {...filterFields} />
-          <Link className="button secondary wide" href={clearHref}>
+          <IntentLink className="button secondary wide" href={clearHref}>
             Limpar filtros
-          </Link>
+          </IntentLink>
         </form>
         <div>
           <h2 className="catalog-results-title">
@@ -440,30 +440,30 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             {activeFilters.length ? (
               <div className="active-filter-chips" aria-label="Filtros ativos">
                 {activeFilters.map((filter) => (
-                  <Link href={filter.href} key={filter.key}>
+                  <IntentLink href={filter.href} key={filter.key}>
                     {filter.label} x
-                  </Link>
+                  </IntentLink>
                 ))}
-                <Link className="clear-all" href={clearHref}>
+                <IntentLink className="clear-all" href={clearHref}>
                   Limpar tudo
-                </Link>
+                </IntentLink>
               </div>
             ) : (
               <span className="catalog-result-hint">Filtre por marca ou preço por unidade.</span>
             )}
           </div>
           <div className="category-pills">
-            <Link className={categorySlug === "all" ? "active" : ""} href={categoryHref("all")}>
+            <IntentLink className={categorySlug === "all" ? "active" : ""} href={categoryHref("all")}>
               Tudo
-            </Link>
+            </IntentLink>
             {categories.map((category) => (
-              <Link
+              <IntentLink
                 className={categorySlug === category.slug ? "active" : ""}
                 href={categoryHref(category.slug)}
                 key={category.slug}
               >
                 {category.label}
-              </Link>
+              </IntentLink>
             ))}
           </div>
           <div className="product-grid">
@@ -476,12 +476,12 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
                   ? "Confira o código completo, incluindo a variação, tente o nome do produto ou limpe os filtros."
                   : "Tente mudar a marca, a subcategoria ou limpar os filtros."}</p>
                 <div className="empty-actions">
-                  <Link className="button secondary" href={clearHref}>
+                  <IntentLink className="button secondary" href={clearHref}>
                     Limpar filtros
-                  </Link>
-                  <Link className="button primary" href="/promocoes">
+                  </IntentLink>
+                  <IntentLink className="button primary" href="/promocoes">
                     Ver destaques
-                  </Link>
+                  </IntentLink>
                 </div>
               </div>
             )}

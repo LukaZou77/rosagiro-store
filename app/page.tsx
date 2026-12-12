@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { ProductCard } from "@/components/ProductCard";
 import { StoreShell } from "@/components/StoreShell";
@@ -82,9 +83,9 @@ export default async function HomePage() {
           <div className="home-quick-links" aria-label="Atalhos para comprar por categoria">
             <span>Comprar por:</span>
             {quickCategories.map((category) => (
-              <Link href={`/categoria/${category.slug}`} key={category.slug}>
+              <IntentLink href={`/categoria/${category.slug}`} key={category.slug}>
                 {category.label}
-              </Link>
+              </IntentLink>
             ))}
             <Link href="/marcas">Marcas</Link>
           </div>
@@ -104,7 +105,7 @@ export default async function HomePage() {
             <strong>Destaques e campeões de venda</strong>
           </div>
           {heroProduct ? (
-            <Link className="hero-product" href={`/produto/${heroProduct.slug}`} aria-label="Produto em destaque">
+            <IntentLink className="hero-product" href={`/produto/${heroProduct.slug}`} aria-label="Produto em destaque">
               <OptimizedProductImage
                 src={heroProduct.image}
                 alt={heroProduct.name}
@@ -115,11 +116,11 @@ export default async function HomePage() {
               <span>{heroProduct.brand.name}</span>
               <strong>{heroProduct.name}</strong>
               <small>{displayPriceLabel(heroProduct)}</small>
-            </Link>
+            </IntentLink>
           ) : null}
           <div className="deal-list">
             {secondaryDeals.map((product) => (
-              <Link href={`/produto/${product.slug}`} key={product.slug}>
+              <IntentLink href={`/produto/${product.slug}`} key={product.slug}>
                 <OptimizedProductImage
                   src={product.image}
                   alt={product.name}
@@ -132,7 +133,7 @@ export default async function HomePage() {
                   <small>{product.brand.name}</small>
                 </span>
                 <b>{displayPriceLabel(product)}</b>
-              </Link>
+              </IntentLink>
             ))}
           </div>
         </div>
@@ -181,10 +182,10 @@ export default async function HomePage() {
       <section className="section quick-action-section">
         <div className="quick-action-grid">
           {siteConfig.homePromotions.quickActions.map((action) => (
-            <Link className="quick-action" href={action.href} key={action.label}>
+            <IntentLink className="quick-action" href={action.href} key={action.label}>
               <span>{action.label}</span>
               <small>{action.description}</small>
-            </Link>
+            </IntentLink>
           ))}
         </div>
       </section>
@@ -231,10 +232,10 @@ export default async function HomePage() {
         </div>
         <div className="category-grid">
           {categories.map((category) => (
-            <Link className="category-tile" href={`/categoria/${category.slug}`} key={category.slug}>
+            <IntentLink className="category-tile" href={`/categoria/${category.slug}`} key={category.slug}>
               <span>{category.label}</span>
               <small>{category.note}</small>
-            </Link>
+            </IntentLink>
           ))}
         </div>
       </section>
@@ -273,10 +274,10 @@ export default async function HomePage() {
         </div>
         <div className="brand-row">
           {brands.map((brand) => (
-            <Link className="brand-chip" href={`/marcas/${brand.slug}`} key={brand.slug}>
+            <IntentLink className="brand-chip" href={`/marcas/${brand.slug}`} key={brand.slug}>
               <span>{brand.logo}</span>
               <strong>{brand.name}</strong>
-            </Link>
+            </IntentLink>
           ))}
         </div>
       </section>
