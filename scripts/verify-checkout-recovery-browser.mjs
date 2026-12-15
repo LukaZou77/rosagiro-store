@@ -60,7 +60,13 @@ function checkoutStep(form, name) {
 }
 
 async function advanceToPayment(form) {
-  await checkoutStep(form, "contact").getByRole("button", { name: "Continuar", exact: true }).click();
+  async function next(step) {
+    const mobileBar = form.page().locator(".mobile-checkout-bar");
+    if (await mobileBar.isVisible()) await form.page().locator(":focus").blur();
+    const controls = await mobileBar.isVisible() ? mobileBar : checkoutStep(form, step);
+    await controls.getByRole("button", { name: "Continuar", exact: true }).click();
+  }
+  await next("contact");
   const address = checkoutStep(form, "address");
   await address.locator('[name="cep"]').fill("01001-000");
   await address.locator('[name="state"]').selectOption("SP");
@@ -68,7 +74,7 @@ async function advanceToPayment(form) {
   await address.locator('[name="street"]').fill("Praça da Sé");
   await address.locator('[name="number"]').fill("1");
   await address.locator('[name="district"]').fill("Sé");
-  await address.getByRole("button", { name: "Continuar", exact: true }).click();
+  await next("address");
   await checkoutStep(form, "payment").locator('[name="freightSeparateAccepted"]').check();
   assert.equal(await form.locator('[data-checkout-step="payment"].is-active').count(), 1);
 }
@@ -166,6 +172,7 @@ try {
   let failNextSummary = false;
   let mockResponse = "non-json";
   let mockPaymentStatus = "PENDING";
+  let mockPaymentHeaders = { "X-RosaGiro-Payment-Provider": "MERCADO_PAGO" };
   let mockVerificationState = "review";
   let releaseDelayedCep;
   let releaseGenericCep;
@@ -229,6 +236,9 @@ try {
         } });
       }
       const order = { orderNumber: number, orderCreated: true, redirectTo: `/pedido/${number}`, externalRedirect: false };
+      if (mockResponse === "local") {
+        return route.fulfill({ json: { ...order, redirectTo: `/pagamento-simulado/${number}` } });
+      }
       if (mockResponse === "lost-after-creation") {
         createdAttempts.add(request.checkoutAttemptId);
         return route.abort("connectionreset");
@@ -243,9 +253,10 @@ try {
       return route.fulfill({ json: order });
     }
     if (path === `/pedido/${number}/pagamento` && route.request().method() === "HEAD") {
+      if (!mockPaymentHeaders) return route.fulfill({ status: 403 });
       return route.fulfill({ status: 200, headers: {
         "X-RosaGiro-Payment-Status": mockPaymentStatus,
-        "X-RosaGiro-Payment-Provider": "MERCADO_PAGO"
+        ...mockPaymentHeaders
       } });
     }
     if (path === `/pedido/${number}/pagamento/verificar` && route.request().method() === "POST") {
@@ -641,6 +652,71 @@ try {
   await noLockCheckout.evaluate((form) => form.requestSubmit());
   await noLockTab.getByRole("alert").filter({ hasText: deniedMessage }).waitFor();
   assert.equal(requests.length, beforeDenied);
+  await Promise.all([noLockTab.close(), reopened.close()]);
+
+  // The local receipt URL is shared by manual transfers and Pix. Only the verified action may offer a transfer.
+  const mobile = await context.newPage();
+  mobile.setDefaultTimeout(8_000);
+  await mobile.setViewportSize({ width: 360, height: 780 });
+  const transferLink = (tab) => tab.getByRole("link", { name: "Finalizar pelo WhatsApp", exact: true });
+  const localOptions = mobile.getByRole("link", { name: "Ver opções de pagamento", exact: true });
+  const details = mobile.getByRole("link", { name: "Ver detalhes do pedido", exact: true });
+  const refresh = () => mobile.evaluate(() => window.dispatchEvent(new Event("focus")));
+  mockResponse = "local";
+  mockPaymentStatus = "PENDING";
+  mockPaymentHeaders = { "X-RosaGiro-Payment-Action": "WHATSAPP" };
+  const manual = await prepareCheckout(mobile);
+  await manual.locator('[name="paymentMethod"][value="SIMULATED"]').check();
+  await mobile.locator(".mobile-checkout-bar").getByRole("button", { name: "Criar pedido", exact: true }).click();
+  await transferLink(mobile).waitFor();
+  assert.equal(requests.at(-1).paymentMethod, "SIMULATED");
+  assert.equal(await localOptions.count(), 0);
+  assert.equal(await details.getAttribute("href"), `/pedido/${number}`);
+  const href = new URL(await transferLink(mobile).getAttribute("href"));
+  assert.equal(href.origin, "https://wa.me");
+  assert.match(href.searchParams.get("text"), new RegExp(number));
+  assert.doesNotMatch(href.searchParams.get("text"), /teste@example.test|11999999999|checkoutRecoveryKey/);
+  assert.equal(await transferLink(mobile).getAttribute("target"), "_blank");
+  assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.RG_TRANSFER_SCREENSHOT) await mobile.locator(".checkout-order-confirmed").screenshot({ path: process.env.RG_TRANSFER_SCREENSHOT });
+  await mobile.reload();
+  await transferLink(mobile).waitFor();
+  const shared = await context.newPage();
+  await shared.goto(checkoutUrl);
+  await transferLink(shared).waitFor();
+  await shared.close();
+  mockPaymentHeaders = null;
+  await refresh();
+  await transferLink(mobile).waitFor({ state: "detached" });
+  assert.equal(await details.getAttribute("href"), `/pedido/${number}`);
+  assert.equal(await localOptions.count(), 0);
+  mockPaymentHeaders = { "X-RosaGiro-Payment-Action": "WHATSAPP" };
+  await refresh();
+  await transferLink(mobile).waitFor();
+  mockPaymentStatus = "PAID";
+  await refresh();
+  await transferLink(mobile).waitFor({ state: "detached" });
+  assert.equal(await localOptions.count(), 0);
+  assert.equal(requests.length, beforeDenied + 1);
+
+  for (const method of ["PIX", "CREDIT_CARD"]) {
+    await mobile.evaluate((initialCart) => {
+      sessionStorage.clear();
+      localStorage.clear();
+      localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+    }, cart);
+    mockPaymentStatus = "PENDING";
+    mockPaymentHeaders = method === "PIX" ? {} : { "X-RosaGiro-Payment-Provider": "MERCADO_PAGO" };
+    mockResponse = method === "PIX" ? "local" : "pending";
+    const checkout = await prepareCheckout(mobile);
+    await checkout.locator(`[name="paymentMethod"][value="${method}"]`).check();
+    await checkout.evaluate((form) => form.requestSubmit());
+    if (method === "PIX") await localOptions.waitFor();
+    else await mobile.getByRole("button", { name: "Verificar pagamento" }).waitFor();
+    assert.equal(requests.at(-1).paymentMethod, method);
+    assert.equal(await transferLink(mobile).count(), 0);
+  }
+  console.log("Mobile checkout passed for assisted transfer, shared receipts, access loss, payment confirmation, local Pix and credit card.");
   assert.deepEqual(pageErrors, []);
   console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, CEP, persistent confirmation, clipboard, payment verification, simultaneous tabs sharing one attempt, lost response recovery after tab close, v1 receipt compatibility, denied storage and locks, cart preservation and private snapshot cleanup.");
 } finally {

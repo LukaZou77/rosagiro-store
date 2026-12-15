@@ -29,10 +29,11 @@ const freightDetails: Record<SeparateFreightProgress, { label: string; note?: st
 
 type ProgressOrder = Pick<Order, "orderNumber" | "shippingQuoteStatus" | "stockCheckStatus" | "separateFreightProgress" | "separateFreightQuotedCents">;
 
-export function OrderFulfillmentProgress({ order, closed, whatsappPhone }: {
+export function OrderFulfillmentProgress({ order, closed, whatsappPhone, showContact = true }: {
   order: ProgressOrder;
   closed: boolean;
   whatsappPhone?: string | null;
+  showContact?: boolean;
 }) {
   const separateFreight = isSeparateFreight(order);
   const stockNeedsAction = !closed && order.stockCheckStatus === "ACTION_REQUIRED";
@@ -51,7 +52,7 @@ export function OrderFulfillmentProgress({ order, closed, whatsappPhone }: {
         <div className={order.stockCheckStatus === "CONFIRMED" ? "address-match-card" : "address-match-card needs-review"}>
           <span>Estoque</span>
           <strong>{stockLabels[order.stockCheckStatus]}</strong>
-          {stockNeedsAction ? (
+          {showContact && stockNeedsAction ? (
             <WhatsAppLink className="button whatsapp" href={supportHref}>Falar sobre {supportSubject} no WhatsApp</WhatsAppLink>
           ) : null}
         </div>
@@ -62,7 +63,7 @@ export function OrderFulfillmentProgress({ order, closed, whatsappPhone }: {
           <strong>{closed && !freightFinished ? "Cotação registrada para este pedido" : freightDetails[freight].label}</strong>
           {quoteAmount !== null ? <strong>{money(quoteAmount)}</strong> : null}
           {!closed && freightDetails[freight].note ? <small>{freightDetails[freight].note}</small> : null}
-          {freightNeedsAction && !stockNeedsAction ? (
+          {showContact && freightNeedsAction && !stockNeedsAction ? (
             <WhatsAppLink className="button whatsapp" href={supportHref}>Falar sobre o frete no WhatsApp</WhatsAppLink>
           ) : null}
         </div>

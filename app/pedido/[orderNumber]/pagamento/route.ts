@@ -5,9 +5,11 @@ import { mercadoPagoPaymentHold, savedMercadoPagoCheckoutUrl } from "@/lib/merca
 import { getPaymentContinuationVersion, hasOrderRequestAccess, setPaymentContinuationCookie } from "@/lib/order-access";
 import type { Prisma } from "@/src/generated/prisma/client";
 import {
+  checkoutPaymentActionHeader,
   checkoutPaymentProviderHeader,
   checkoutPaymentStatusHeader,
   isPaymentConfirmed,
+  isPendingAssistedTransfer,
   paymentModeForEnvironment,
   simulatedPaymentConfirmedStatus
 } from "@/lib/payments";
@@ -28,6 +30,7 @@ function findOrderPayment(orderNumber: string, db: Pick<Prisma.TransactionClient
       payment: {
         select: {
           ...buyerPaymentAdjustmentSelect.payment.select,
+          method: true,
           status: true,
           paidAt: true,
           continuationVersion: true,
@@ -63,10 +66,12 @@ export async function HEAD(request: Request, { params }: RouteContext) {
   const order = await findOrderPayment(orderNumber);
   if (!order) return new NextResponse(null, { status: 404, headers });
 
+  const status = paymentStatusForOrder(order);
   return new NextResponse(null, {
     headers: {
       ...headers,
-      [checkoutPaymentStatusHeader]: paymentStatusForOrder(order),
+      [checkoutPaymentStatusHeader]: status,
+      ...(status === "PENDING" && isPendingAssistedTransfer(order) ? { [checkoutPaymentActionHeader]: "WHATSAPP" } : {}),
       ...(order.payment?.provider === "MERCADO_PAGO" ? { [checkoutPaymentProviderHeader]: order.payment.provider } : {})
     }
   });

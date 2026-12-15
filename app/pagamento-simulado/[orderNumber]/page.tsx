@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { AssistedTransfer } from "@/components/AssistedTransfer";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { SimulatePaymentButton } from "@/components/SimulatePaymentButton";
@@ -13,6 +14,7 @@ import { hasOrderAccess } from "@/lib/order-access";
 import {
   canConfirmSimulatedPayment,
   isPaymentConfirmed,
+  isPendingAssistedTransfer,
   paymentMethodLabel,
   simulatedPaymentConfirmedStatus,
   simulatedPaymentEnabled
@@ -64,6 +66,7 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const testConfirmed = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
+  const assistedTransfer = isPendingAssistedTransfer(order);
   const showSimulation = !canceled && !testConfirmed && simulatedPaymentEnabled() && canConfirmSimulatedPayment(order.payment);
   const pixAccount =
     order.payment?.method === "PIX"
@@ -74,7 +77,7 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
     order.orderNumber,
     order.totalCents,
     storeProfile.whatsapp,
-    pixAccount ? "proof" : pix ? "pix_details" : "transfer_details"
+    pixAccount ? "proof" : "pix_details"
   );
 
   return (
@@ -83,13 +86,13 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
         <p className="eyebrow">Confirmação do pedido</p>
         <h1>{canceled ? "Pedido cancelado." : paymentConfirmed ? "Pagamento confirmado." : testConfirmed ? "Pagamento de teste concluído." : "Pedido recebido."}</h1>
         {showSimulation ? <p>Use este botão para simular o pagamento no ambiente de teste.</p> : null}
-        {!canceled && !paymentConfirmed && !testConfirmed && !showSimulation ? (
+        {!canceled && !paymentConfirmed && !testConfirmed && !showSimulation && pix ? (
           <p>Aguarde a confirmação do estoque e dos dados de pagamento pelo atendimento no WhatsApp.</p>
         ) : null}
         <div className="confirmation-card">
           <CopyOrderNumber orderNumber={order.orderNumber} />
           <small>
-            {showSimulation || testConfirmed ? "Pagamento de teste" : paymentMethodLabel(order.payment?.method)} / Total: {money(order.totalCents)}
+            {assistedTransfer ? "Transferência bancária" : showSimulation || testConfirmed ? "Pagamento de teste" : paymentMethodLabel(order.payment?.method)} / Total: {money(order.totalCents)}
           </small>
         </div>
         {canceled || paymentConfirmed || testConfirmed ? (
@@ -119,9 +122,7 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
           </div>
         ) : (
           <>
-            <WhatsAppLink className="button whatsapp" href={paymentWhatsAppHref}>
-              Combinar pagamento pelo WhatsApp
-            </WhatsAppLink>
+            {assistedTransfer ? <AssistedTransfer orderNumber={order.orderNumber} whatsappPhone={storeProfile.whatsapp} /> : null}
             <Link className="button secondary" href={`/pedido/${order.orderNumber}`}>
               Acompanhar pedido
             </Link>

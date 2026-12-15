@@ -13,6 +13,7 @@ export const simulatedPaymentPendingStatus = "test_simulation_pending";
 export const simulatedPaymentConfirmedStatus = "test_simulation_confirmed";
 export const checkoutPaymentStatusHeader = "X-RosaGiro-Payment-Status";
 export const checkoutPaymentProviderHeader = "X-RosaGiro-Payment-Provider";
+export const checkoutPaymentActionHeader = "X-RosaGiro-Payment-Action";
 export const PAYMENT_CONTINUATION_SECONDS = 90;
 
 export const storefrontPaymentLabel = "Pix, cartão de crédito com parcelamento e transferência bancária";
@@ -31,8 +32,8 @@ const basePaymentMethods = [
   },
   {
     value: "SIMULATED",
-    label: "Confirmar com atendimento",
-    description: "Para transferência bancária, solicite os dados de pagamento pelo WhatsApp após a confirmação do estoque."
+    label: "Transferência bancária com atendimento",
+    description: "Após criar o pedido, fale conosco pelo WhatsApp para confirmar o estoque e o frete antes de fazer a transferência bancária."
   }
 ] as const;
 
@@ -81,6 +82,23 @@ export function canConfirmSimulatedPayment(payment: {
 } | null | undefined) {
   return payment?.provider === "SIMULATED" && payment.method === "SIMULATED" &&
     (payment.providerStatus === simulatedPaymentPendingStatus || payment.providerStatus === simulatedPaymentConfirmedStatus);
+}
+
+// Manual transfers share the local provider with Pix and test transactions.
+export function isPendingAssistedTransfer(order: {
+  status: string;
+  payment: {
+    provider: string;
+    method: string;
+    status: string;
+    paidAt: Date | string | null;
+    providerStatus: string | null;
+  } | null;
+}) {
+  const { payment } = order;
+  return order.status === "PENDING_PAYMENT" && payment?.provider === "SIMULATED" &&
+    payment.method === "SIMULATED" && payment.status === "PENDING" &&
+    payment.paidAt === null && payment.providerStatus === null;
 }
 
 export function canConfirmManualPayment(payment: {

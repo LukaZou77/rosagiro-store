@@ -170,16 +170,22 @@ export function buildCartWhatsAppHref(items: CartContactItem[], subtotalCents: n
   );
 }
 
+export function buildTransferWhatsAppHref(orderNumber: string, phone?: string | null) {
+  return buildHref(
+    `Oi! Quero finalizar o pedido ${orderNumber} da RosaGiro. Podem confirmar o estoque e o frete e me passar os dados para a transferência bancária?`,
+    phone
+  );
+}
+
 export function buildOrderPaymentWhatsAppHref(
   orderNumber: string,
   totalCents: number,
   phone?: string | null,
-  intent: "proof" | "pix_details" | "transfer_details" | "payment_review" = "proof"
+  intent: "proof" | "pix_details" | "payment_review" = "proof"
 ) {
   const paymentMessages = {
     proof: ["Vou enviar o comprovante do Pix por aqui.", "Pode conferir para mim, por favor?"],
     pix_details: ["Podem confirmar o estoque e me enviar os dados para pagar via Pix?"],
-    transfer_details: ["Podem confirmar o estoque e me enviar os dados para transferência bancária?"],
     payment_review: ["Podem verificar se houve cobrança neste pedido antes de eu tentar pagar novamente?"]
   };
   return buildHref(

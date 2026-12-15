@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
+import { AssistedTransfer } from "@/components/AssistedTransfer";
 import { cartLineKey, readCart, useCart, writeCart } from "@/components/CartCount";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
@@ -29,7 +30,7 @@ import {
 import { cepDigits, formatCep, lookupCep } from "@/lib/cep";
 import { cleanCustomerName, normalizeBrazilWhatsapp } from "@/lib/customer-session";
 import { money } from "@/lib/money";
-import { checkoutPaymentProviderHeader, checkoutPaymentStatusHeader, paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
+import { checkoutPaymentActionHeader, checkoutPaymentProviderHeader, checkoutPaymentStatusHeader, paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
 import { separateFreightNotice } from "@/lib/freight-policy";
 import { orderTrackingPath, siteConfig } from "@/lib/site-config";
 import { buildCartWhatsAppHref, buildGeneralWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
@@ -155,6 +156,7 @@ export function CheckoutClient({
     href: string;
     status: string;
     mercadoPago: boolean;
+    assistedTransfer: boolean;
     paymentHoldVersion: number;
   } | null>(null);
   const [cartCleanupFailed, setCartCleanupFailed] = useState(false);
@@ -199,19 +201,26 @@ export function CheckoutClient({
       controller = new AbortController();
       const { signal } = controller;
 
+      function clearUnverifiedTransfer() {
+        if (!signal.aborted) {
+          setPaymentState((previous) => previous?.href === paymentHref && previous.assistedTransfer ? null : previous);
+        }
+      }
+
       fetch(paymentHref, { method: "HEAD", cache: "no-store", redirect: "error", signal })
         .then((response) => {
-          if (!signal.aborted && response.ok) {
-            const status = response.headers.get(checkoutPaymentStatusHeader) || "";
-            setPaymentState((previous) => ({
-              href: paymentHref,
-              status,
-              mercadoPago: response.headers.get(checkoutPaymentProviderHeader) === "MERCADO_PAGO" || status === "MERCADO_PAGO",
-              paymentHoldVersion: (previous?.paymentHoldVersion ?? 0) + (status === "REVIEW" || status === "PROCESSING" ? 1 : 0)
-            }));
-          }
+          if (signal.aborted) return;
+          if (!response.ok) return clearUnverifiedTransfer();
+          const status = response.headers.get(checkoutPaymentStatusHeader) || "";
+          setPaymentState((previous) => ({
+            href: paymentHref,
+            status,
+            mercadoPago: response.headers.get(checkoutPaymentProviderHeader) === "MERCADO_PAGO" || status === "MERCADO_PAGO",
+            assistedTransfer: response.headers.get(checkoutPaymentActionHeader) === "WHATSAPP",
+            paymentHoldVersion: (previous?.paymentHoldVersion ?? 0) + (status === "REVIEW" || status === "PROCESSING" ? 1 : 0)
+          }));
         })
-        .catch(() => { /* The order detail link remains available when status cannot be loaded. */ });
+        .catch(clearUnverifiedTransfer);
     }
 
     refreshPaymentStatus();
@@ -347,8 +356,9 @@ export function CheckoutClient({
     active: activeStep === step,
     unlocked: index === 0 || checkoutStepOrder.slice(0, index).every((previousStep) => stepComplete[previousStep])
   }));
+  const submitLabel = paymentMethod === "SIMULATED" && !testPayments ? "Criar pedido" : siteConfig.checkout.finalCta;
   const mobileCheckoutActionLabel =
-    activeStep === "payment" ? siteConfig.checkout.finalCta : siteConfig.checkout.nextCta;
+    activeStep === "payment" ? submitLabel : siteConfig.checkout.nextCta;
   const mobileCheckoutBarLabel = mobileFieldFocused
     ? siteConfig.checkout.mobile.editingLabel
     : siteConfig.mobilePurchase.checkoutBarLabel;
@@ -1010,7 +1020,8 @@ export function CheckoutClient({
 
   if (recovery) {
     const canVerifyMercadoPago = mercadoPagoPayment && paymentStatus !== "PAID" && paymentStatus !== "CANCELED";
-    const canContinueLocalPayment = !mercadoPagoPayment && paymentStatus === "PENDING" && Boolean(localPaymentHref);
+    const assistedTransfer = !mercadoPagoPayment && paymentStatus === "PENDING" && savedPaymentState?.assistedTransfer;
+    const canContinueLocalPayment = !assistedTransfer && !mercadoPagoPayment && paymentStatus === "PENDING" && Boolean(localPaymentHref);
     const initialMercadoPagoStatus = paymentStatus === "PROCESSING" ? "processing" : paymentStatus === "REVIEW" ? "review" : "unknown";
     const paymentMessage = (
       paymentStatus === "PENDING" && paymentPendingMessage ? paymentPendingMessage : paymentStatusMessages.get(paymentStatus)
@@ -1022,7 +1033,7 @@ export function CheckoutClient({
           {confirmedOrder ? (
             <>
               <h1 ref={recoveryHeadingRef} tabIndex={-1}>Pedido criado.</h1>
-              <p>Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido.</p>
+              {!assistedTransfer ? <p>Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido.</p> : null}
               <div className="confirmation-card">
                 <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
               </div>
@@ -1034,6 +1045,8 @@ export function CheckoutClient({
                   initialStatus={initialMercadoPagoStatus}
                   paymentHoldVersion={savedPaymentState?.paymentHoldVersion}
                 />
+              ) : assistedTransfer ? (
+                <AssistedTransfer orderNumber={confirmedOrder.orderNumber} whatsappPhone={whatsappPhone} />
               ) : <p role="status">{paymentMessage}</p>}
               {cartCleanupFailed ? <p role="alert">O carrinho ainda pode mostrar os itens deste pedido. Confira antes de fazer outra compra.</p> : null}
               <div className="empty-actions">
@@ -1042,7 +1055,7 @@ export function CheckoutClient({
                     Ver opções de pagamento
                   </a>
                 ) : null}
-                <Link className={`button ${canVerifyMercadoPago || canContinueLocalPayment ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
+                <Link className={`button ${canVerifyMercadoPago || canContinueLocalPayment || assistedTransfer ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
                   Ver detalhes do pedido
                 </Link>
                 {cart.length ? (
@@ -1495,7 +1508,7 @@ export function CheckoutClient({
                 type="submit"
                 disabled={!recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightSeparateAccepted || addressLookupPending}
               >
-                {submitting ? "Criando pedido..." : siteConfig.checkout.finalCta}
+                {submitting ? "Criando pedido..." : submitLabel}
               </button>
             </div>
           </div>

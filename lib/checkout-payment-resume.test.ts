@@ -12,7 +12,10 @@ import {
   orderAccessCookieName,
   PAYMENT_CONTINUATION_SECONDS
 } from "./order-access-core";
-import { checkoutPaymentProviderHeader, checkoutPaymentStatusHeader, simulatedPaymentConfirmedStatus } from "./payments";
+import {
+  checkoutPaymentActionHeader, checkoutPaymentProviderHeader, checkoutPaymentStatusHeader,
+  simulatedPaymentConfirmedStatus, simulatedPaymentPendingStatus
+} from "./payments";
 
 const secret = "checkout-resume-test-session-secret";
 const orderNumber = "RG-RESUME-1001";
@@ -105,6 +108,7 @@ mock.module("next/link", { exports: {
 
 const { GET, HEAD } = await import("../app/pedido/[orderNumber]/pagamento/route");
 const { default: OrderPage } = await import("../app/pedido/[orderNumber]/page");
+const { default: LocalPaymentPage } = await import("../app/pagamento-simulado/[orderNumber]/page");
 
 beforeEach(() => {
   process.env.SESSION_SECRET = secret;
@@ -148,9 +152,54 @@ test("the payment status check gives no information without a matching order gra
     const response = await HEAD(request(grant, "HEAD"), context);
     assert.equal(response.status, 403);
     assert.equal(response.headers.get(checkoutPaymentStatusHeader), null);
+    assert.equal(response.headers.get(checkoutPaymentActionHeader), null);
     assert.equal(response.headers.get("location"), null);
   }
   assert.equal(reads, 0);
+});
+
+test("a pending bank transfer has one WhatsApp handoff for the matching order, including old payment links", async () => {
+  order = fixture();
+  Object.assign(order.payment, {
+    method: "SIMULATED", provider: "SIMULATED", providerPreferenceId: null, providerInitPoint: null, providerSandboxInitPoint: null
+  });
+  const response = await HEAD(request(orderNumber, "HEAD"), context);
+  assert.equal(response.headers.get(checkoutPaymentStatusHeader), "PENDING");
+  assert.equal(response.headers.get(checkoutPaymentActionHeader), "WHATSAPP");
+  assert.equal(response.headers.get(checkoutPaymentProviderHeader), null);
+  for (const render of [OrderPage, LocalPaymentPage]) {
+    const html = renderToStaticMarkup(await render(context));
+    assert.match(html, /Finalizar pelo WhatsApp/);
+    assert.match(html, /confirmar o estoque e o frete/);
+    const links = [...html.matchAll(/href="(https:\/\/wa\.me\/[^"]+)"/g)];
+    assert.equal(links.length, 1);
+    const href = new URL(links[0][1]);
+    assert.equal(href.pathname, "/5511912345678");
+    const message = href.searchParams.get("text")!;
+    assert.ok(message.includes(orderNumber));
+    assert.match(message, /estoque e o frete/);
+    assert.doesNotMatch(message, /comprovante|Cliente Teste|Acácias|01234000|https:/);
+  }
+});
+
+test("local Pix, test, failed, paid and closed orders never request a transfer", async () => {
+  const local = fixture();
+  const payment = { ...local.payment, method: "SIMULATED", provider: "SIMULATED", providerPreferenceId: null, providerInitPoint: null, providerSandboxInitPoint: null };
+  for (const state of [
+    { ...local, payment: { ...payment, method: "PIX" } },
+    { ...local, payment: { ...payment, providerStatus: simulatedPaymentPendingStatus } },
+    { ...local, payment: { ...payment, status: "FAILED" } },
+    { ...local, payment: { ...payment, status: "PAID", paidAt: new Date() } },
+    { ...local, payment: { ...payment, paidAt: new Date() } },
+    { ...local, payment, status: "CANCELED" },
+    { ...local, payment, status: "SHIPPED" }
+  ]) {
+    order = state;
+    const response = await HEAD(request(orderNumber, "HEAD"), context);
+    assert.equal(response.headers.get(checkoutPaymentActionHeader), null);
+    assert.doesNotMatch(renderToStaticMarkup(await OrderPage(context)), /Finalizar pelo WhatsApp/);
+    assert.doesNotMatch(renderToStaticMarkup(await LocalPaymentPage(context)), /Finalizar pelo WhatsApp/);
+  }
 });
 
 test("the payment status check reflects the saved preference, approval and cancellation without returning a URL", async () => {
@@ -171,6 +220,7 @@ test("the payment status check reflects the saved preference, approval and cance
     const response = await HEAD(request(orderNumber, "HEAD"), context);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get(checkoutPaymentStatusHeader), state.status);
+    assert.equal(response.headers.get(checkoutPaymentActionHeader), null);
     assert.equal(response.headers.get(checkoutPaymentProviderHeader), state.order.payment.provider === "MERCADO_PAGO" ? "MERCADO_PAGO" : null);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(response.headers.get("location"), null);

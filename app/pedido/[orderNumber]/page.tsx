@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AssistedTransfer } from "@/components/AssistedTransfer";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { MercadoPagoPaymentRecovery } from "@/components/MercadoPagoPaymentRecovery";
 import { OrderFulfillmentProgress } from "@/components/OrderFulfillmentProgress";
@@ -19,6 +20,7 @@ import { hasOrderAccess } from "@/lib/order-access";
 import { recoveryOrderNumber } from "@/lib/order-recovery-core";
 import {
   isPaymentConfirmed,
+  isPendingAssistedTransfer,
   mercadoPagoReturnMessage,
   paymentMethodLabel,
   paymentProviderLabel,
@@ -74,6 +76,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
 
   if (!order) notFound();
   const adjustment = deriveBuyerPaymentAdjustment(order);
+  const assistedTransfer = !adjustment && isPendingAssistedTransfer(order);
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const simulated = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
@@ -127,12 +130,14 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           <CopyOrderNumber orderNumber={order.orderNumber} />
           <strong>{separateFreight ? "Pagamento dos produtos" : "Pagamento do pedido"}</strong>
           <small>
-            {simulated ? "Pagamento de teste" : `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
+            {assistedTransfer ? "Transferência bancária" : simulated ? "Pagamento de teste" :
+              `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
             <span role="status">{showPaymentStatus ? ` / ${adjustment?.label ?? displayPaymentStatus}` : null}</span>
             {` / ${separateFreight ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
           {adjustment ? <p>{adjustment.description}</p> : null}
         </div>
+        {assistedTransfer ? <AssistedTransfer orderNumber={order.orderNumber} whatsappPhone={storeProfile.whatsapp} /> : null}
         {awaitingMercadoPago ? (
           <div className="order-payment-recovery">
             <MercadoPagoPaymentRecovery
@@ -151,7 +156,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             <small>Código de rastreio: {order.trackingCode}</small>
           </div>
         ) : null}
-        <OrderFulfillmentProgress order={order} closed={closed} whatsappPhone={storeProfile.whatsapp} />
+        <OrderFulfillmentProgress order={order} closed={closed} whatsappPhone={storeProfile.whatsapp} showContact={!assistedTransfer} />
         {pixAccount && !closed && !paymentConfirmed && !isMercadoPago ? (
           <>
             <PixPaymentInfo account={pixAccount} orderNumber={order.orderNumber} totalCents={order.totalCents} />

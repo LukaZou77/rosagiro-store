@@ -5306,6 +5306,19 @@ legend {
   text-underline-offset: 0.15em;
 }
 
+.assisted-transfer {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.assisted-transfer p {
+  max-width: 52ch;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.confirmation .assisted-transfer,
 .order-payment-recovery {
   margin-bottom: 20px;
 }
