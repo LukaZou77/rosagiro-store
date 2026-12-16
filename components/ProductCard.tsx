@@ -101,11 +101,13 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
           <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
         </IntentLink>
         {/* The card grid has one tag row. A second wrapper creates an implicit column. */}
-        {codeTag || infoTags.length ? (
+        {product.matchedShade || codeTag || infoTags.length ? (
           <div
             className="product-card-tags"
-            aria-label={infoTags.length ? (codeTag ? "Código, área de uso e tipo do produto" : "Área de uso e tipo do produto") : undefined}
+            aria-label={product.matchedShade ? "Cor, área de uso e tipo do produto" :
+              infoTags.length ? (codeTag ? "Código, área de uso e tipo do produto" : "Área de uso e tipo do produto") : undefined}
           >
+            {product.matchedShade ? <span>{product.matchedShade}</span> : null}
             {codeTag}
             {infoTags.map((tag) => (
               <span key={tag}>{tag}</span>

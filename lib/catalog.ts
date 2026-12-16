@@ -110,6 +110,7 @@ export type CatalogCardProduct = Omit<SelectedCardProduct, "promotionEnabled" | 
   promotionPackagePriceCents?: number | null;
   descriptionPt?: string;
   matchedCodes?: string[];
+  matchedShade?: string;
 };
 
 type ProductQueryOptions = {
@@ -378,7 +379,14 @@ export async function getPromotionPage(page = 1, query = "") {
   const safePage = Math.min(Math.max(1, Math.floor(page) || 1), totalPages);
   return {
     products: valid.slice((safePage - 1) * CATALOG_PAGE_SIZE, safePage * CATALOG_PAGE_SIZE)
-      .map((product) => withProductSearchResult(product, codeMatches)),
+      .map((product) => {
+        const card = withProductSearchResult(product, codeMatches);
+        // Keep the verified shade visible when the mobile title is clamped.
+        const shade = variants && card.name.match(/\bCor (\d{2})$/);
+        return shade && variants?.includes(card.slug) && card.slug.endsWith(`-cor-${shade[1]}`)
+          ? { ...card, matchedShade: shade[0] }
+          : card;
+      }),
     total, totalPages, page: safePage
   };
 }
