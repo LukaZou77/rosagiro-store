@@ -40,7 +40,7 @@ type StoredSharedRecovery = SharedRecovery | { status: "unreadable" };
 type CheckoutRecovery = SessionRecovery | { status: "resume"; reference: SharedPending };
 
 type CheckoutResult =
-  | { status: "confirmed"; order: ConfirmedOrder; message?: string }
+  | { status: "confirmed"; order: ConfirmedOrder; message?: string; firstHandoff?: true }
   | { status: "rejected"; message: string }
   | { status: "conflict" }
   | { status: "unknown" };
@@ -331,7 +331,13 @@ export async function submitCheckoutAttempt(
     if (response.ok && data?.orderCreated === true) {
       const order = readConfirmedOrder(data);
       if (order && order.paymentPending === (response.status === 202)) {
-        return { status: "confirmed", order, message: order.paymentPending ? message : undefined };
+        // This hint belongs to the current response, never to a persisted receipt.
+        const firstHandoff = response.status === 200 && order.externalRedirect && data.firstHandoff === true &&
+          data.paymentProvider === "MERCADO_PAGO" && "paymentMethod" in attempt && attempt.paymentMethod !== "SIMULATED";
+        return {
+          status: "confirmed", order, message: order.paymentPending ? message : undefined,
+          ...(firstHandoff ? { firstHandoff: true as const } : {})
+        };
       }
     }
     const rejectionStatus = (response.status >= 400 && response.status < 500) || response.status === 503;

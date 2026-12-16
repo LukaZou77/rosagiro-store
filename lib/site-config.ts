@@ -214,7 +214,7 @@ export const siteConfig = {
     editCta: "Editar",
     nextCta: "Continuar",
     backCta: "Voltar",
-    finalCta: "Finalizar pedido de atacado",
+    finalCta: "Ir para o pagamento",
     mobile: {
       editingLabel: "Preenchendo dados"
     },

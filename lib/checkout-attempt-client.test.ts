@@ -110,6 +110,27 @@ test("confirmation requires an order number and a matching safe navigation targe
   assert.deepEqual(await submitCheckoutAttempt(attempt), { status: "confirmed", order: mercadoPagoGlobal, message: undefined });
 });
 
+test("a first payment handoff requires a fresh Mercado Pago response and is never stored on the order", async (t) => {
+  const ready = {
+    ...order, orderCreated: true, externalRedirect: true, paymentProvider: "MERCADO_PAGO",
+    redirectTo: "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=TEST", firstHandoff: true
+  };
+  const replies = [ready, ready, { ...ready, firstHandoff: false }, { ...ready, paymentProvider: "SIMULATED" },
+    { ...ready, redirectTo: "https://example.org" }];
+  t.mock.method(globalThis, "fetch", async () => Response.json(replies.shift()));
+  const result = await submitCheckoutAttempt(attempt);
+  assert.equal(result.status, "confirmed");
+  assert.equal(result.firstHandoff, true);
+  assert.equal("firstHandoff" in result.order, false);
+  const recovery = { checkoutAttemptId: attempt.checkoutAttemptId, checkoutRecoveryKey: "a".repeat(64) };
+  for (const request of [recovery, attempt, attempt]) {
+    const retry = await submitCheckoutAttempt(request);
+    assert.equal(retry.status, "confirmed");
+    assert.equal(retry.firstHandoff, undefined);
+  }
+  assert.deepEqual(await submitCheckoutAttempt(attempt), { status: "unknown" });
+});
+
 test("tab recovery can reload a snapshot, drops contact data on confirmation and falls back to memory", (t) => {
   const entries = new Map<string, string>();
   let blockWrites = false;

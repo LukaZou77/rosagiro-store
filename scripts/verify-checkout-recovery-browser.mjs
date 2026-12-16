@@ -24,7 +24,7 @@ const bundle = await build({
         const paid = Boolean(globalThis.savedOrderPaid);
         root.render(orderNumber ? <>
           <OrderConversionTracker orderNumber={orderNumber} orderStatus={paid ? "PAID" : "PENDING_PAYMENT"} paymentConfirmed={paid} totalCents={1000} items={[]} />
-          {paid ? <h1>Pagamento confirmado.</h1> : <MercadoPagoPaymentRecovery orderNumber={orderNumber} supportHref="https://wa.me/5511999999999" refreshOrderOnFinalState />}
+          {paid ? <h1>Pagamento confirmado.</h1> : <div className="order-payment-recovery"><MercadoPagoPaymentRecovery orderNumber={orderNumber} supportHref="https://wa.me/5511999999999" refreshOrderOnFinalState /></div>}
         </> : <CheckoutClient trustSignals={[]} testPayments={false} />);
       }
       globalThis.orderRefreshCount = 0;
@@ -168,6 +168,7 @@ try {
   const requests = [];
   const createdAttempts = new Set();
   const paymentChecks = [];
+  const handoffs = [];
   const pageErrors = [];
   let failNextSummary = false;
   let mockResponse = "non-json";
@@ -196,7 +197,7 @@ try {
       });
     }
     if (origin !== "http://127.0.0.1:9242") return route.abort();
-    if (path === "/" || path === `/pedido/${number}`) return route.fulfill({ contentType: "text/html", body: `<link rel="stylesheet" href="/checkout.css"><div id="root"></div><script src="/checkout-bundle.js"></script>` });
+    if (path === "/" || path === `/pedido/${number}`) return route.fulfill({ contentType: "text/html", body: `<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/checkout.css"><div id="root"></div><nav class="mobile-tabs"><a href="/">Loja</a></nav><script src="/checkout-bundle.js"></script>` });
     if (path === "/checkout.css") return route.fulfill({ contentType: "text/css", body: css });
     if (path === "/checkout-bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundleJs });
     if (path === "/api/cart/summary") {
@@ -236,6 +237,12 @@ try {
         } });
       }
       const order = { orderNumber: number, orderCreated: true, redirectTo: `/pedido/${number}`, externalRedirect: false };
+      if (mockResponse === "new-mp" || mockResponse === "existing-mp") {
+        return route.fulfill({ json: {
+          ...order, paymentProvider: "MERCADO_PAGO", externalRedirect: true, firstHandoff: mockResponse === "new-mp",
+          redirectTo: "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=TEST"
+        } });
+      }
       if (mockResponse === "local") {
         return route.fulfill({ json: { ...order, redirectTo: `/pagamento-simulado/${number}` } });
       }
@@ -251,6 +258,10 @@ try {
         return route.fulfill({ status: 202, json: { ...order, paymentPending: true, error: "Seu pedido foi salvo." } });
       }
       return route.fulfill({ json: order });
+    }
+    if (path === `/pedido/${number}/pagamento` && route.request().method() === "GET") {
+      handoffs.push(path);
+      return route.fulfill({ contentType: "text/html", body: "<h1>Hosted checkout</h1>" });
     }
     if (path === `/pedido/${number}/pagamento` && route.request().method() === "HEAD") {
       if (!mockPaymentHeaders) return route.fulfill({ status: 403 });
@@ -725,6 +736,58 @@ try {
     assert.equal(await transferLink(mobile).count(), 0);
   }
   console.log("Mobile checkout passed for assisted transfer, shared receipts, access loss, payment confirmation, local Pix and credit card.");
+  assert.equal(handoffs.length, 0);
+  const beforeChecks = paymentChecks.length;
+  const beforeOrders = requests.length;
+  mockPaymentStatus = "MERCADO_PAGO";
+  mockResponse = "new-mp";
+  for (const [method, width, height] of [["PIX", 375, 812], ["CREDIT_CARD", 390, 844]]) {
+    await mobile.setViewportSize({ width, height });
+    await mobile.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    const checkout = await prepareCheckout(mobile);
+    await checkout.locator(`[name="paymentMethod"][value="${method}"]`).check();
+    const primary = mobile.locator(".mobile-checkout-bar").getByRole("button", { name: "Ir para o pagamento" });
+    await primary.click();
+    await mobile.getByRole("heading", { name: "Hosted checkout" }).waitFor();
+    assert.equal(requests.at(-1).paymentMethod, method);
+    assert.equal(paymentChecks.length, beforeChecks);
+    await mobile.goBack();
+    await mobile.getByRole("heading", { name: "Pedido criado." }).waitFor();
+    assert.equal(await mobile.locator(".mobile-tabs").isVisible(), false);
+    assert.deepEqual(await mobile.evaluate(() => JSON.parse(localStorage.getItem("bela-viva-cart"))), []);
+    await mobile.reload();
+    await mobile.getByRole("button", { name: "Verificar pagamento" }).waitFor();
+    const other = await context.newPage();
+    await other.goto(checkoutUrl);
+    await other.getByRole("heading", { name: "Pedido criado." }).waitFor();
+    await other.close();
+  }
+  await mobile.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  mockResponse = "existing-mp";
+  const replay = await prepareCheckout(mobile);
+  await replay.evaluate((form) => form.requestSubmit());
+  await mobile.getByRole("button", { name: "Verificar pagamento" }).waitFor();
+  assert.equal(requests.length - beforeOrders, 3);
+  assert.equal(paymentChecks.length, beforeChecks);
+  assert.deepEqual(handoffs, Array(2).fill(`/pedido/${number}/pagamento`));
+  mockVerificationState = "available";
+  for (const path of ["/", `/pedido/${number}`]) {
+    await mobile.goto(new URL(path, checkoutUrl).href);
+    await mobile.getByRole("button", { name: "Verificar pagamento" }).click();
+    const link = mobile.getByRole("link", { name: "Continuar pagamento no Mercado Pago" });
+    await link.waitFor();
+    for (const [width, height] of [[360, 740], [375, 812], [390, 844], [412, 915], [430, 932]]) {
+      await mobile.setViewportSize({ width, height });
+      assert.equal(await mobile.locator(".mobile-tabs").isVisible(), false);
+      if (path === "/") {
+        const bounds = await link.boundingBox();
+        assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= height, "Payment link must fit before scrolling");
+      }
+      await link.scrollIntoViewIfNeeded();
+      await link.click({ trial: true, timeout: 2000 });
+    }
+  }
+  console.log("First Pix and card checkouts opened exactly once. Back, reload, second tab, replay and mobile recovery passed.");
   assert.deepEqual(pageErrors, []);
   console.log("Browser verification passed for CPF and CNPJ, linked errors, composition Enter, summary retry, CEP, persistent confirmation, clipboard, payment verification, simultaneous tabs sharing one attempt, lost response recovery after tab close, v1 receipt compatibility, denied storage and locks, cart preservation and private snapshot cleanup.");
 } finally {

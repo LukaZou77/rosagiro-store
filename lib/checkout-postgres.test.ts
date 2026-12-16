@@ -34,6 +34,7 @@ type CheckoutResult = {
   orderCreated?: boolean;
   redirectTo?: string;
   externalRedirect?: boolean;
+  firstHandoff?: boolean;
   paymentPending?: boolean;
   error?: string;
 };
@@ -190,6 +191,8 @@ describe("checkout API with isolated PostgreSQL", {
   function assertPending(result: Awaited<ReturnType<typeof post>>) {
     assert.equal(result.status, 202);
     const orderNumber = assertGrantedOrder(result);
+    assert.equal(result.body.firstHandoff, undefined);
+    assert.doesNotMatch(result.cookie!, /rg_payment_continuation=/);
     assert.equal(result.body.redirectTo, `/pedido/${orderNumber}`);
     assert.equal(result.body.externalRedirect, false);
     assert.equal(result.body.paymentPending, true);
@@ -315,6 +318,8 @@ describe("checkout API with isolated PostgreSQL", {
         }
       }
       assert.ok(results.some(({ status }) => status === 200), "The provider claim winner must return the saved redirect.");
+      assert.equal(results.filter((result) => result.body.firstHandoff).length, 1);
+      assert.equal(results.filter((result) => result.cookie?.includes("rg_payment_continuation=")).length, 1);
       assert.equal(order.checkoutAttemptId, request.checkoutAttemptId);
       assert.equal(order.status, "PENDING_PAYMENT");
       assert.equal(order.subtotalCents, 50_000);
@@ -358,6 +363,33 @@ describe("checkout API with isolated PostgreSQL", {
     });
   });
 
+  for (const method of ["PIX", "CREDIT_CARD"]) {
+    test(`${method} opens the new preference exactly once with the two cookies from checkout`, async () => {
+      const { GET } = await import("../app/pedido/[orderNumber]/pagamento/route");
+      await withFixture(async ({ payload, orders }) => {
+        const request = { ...payload(), paymentMethod: method };
+        const response = await postOrder(requestFor(JSON.stringify(request)));
+        const result = await response.json() as CheckoutResult;
+        assert.equal(response.status, 200);
+        assert.equal(result.firstHandoff, true);
+        const orderNumber = result.orderNumber!;
+        const url = `${checkoutOrigin}/pedido/${orderNumber}`;
+        const cookies = response.headers.getSetCookie();
+        assert.equal(cookies.length, 2);
+        assert.ok(cookies.some((item) => item.startsWith("rg_payment_continuation=") &&
+          item.includes(`Path=/pedido/${orderNumber}/pagamento`) && /HttpOnly/i.test(item) && /SameSite=Strict/i.test(item)));
+        const cookie = cookies.map((item) => item.split(";")[0]).join("; ");
+        const open = () => GET(new Request(`${url}/pagamento`, { headers: { cookie } }), { params: Promise.resolve({ orderNumber }) });
+        assert.equal((await open()).headers.get("location"), preferences[0].redirect);
+        assert.equal((await open()).headers.get("location"), url);
+        const [saved] = await orders();
+        assert.equal(saved.payment?.continuationVersion, 1);
+        assert.equal(saved.status, "PENDING_PAYMENT");
+        assert.equal(preferences.length, 1);
+      });
+    });
+  }
+
   test("a lost client response can be replayed after inventory changes, with the same saved preference", async () => {
     await withFixture(async ({ productId, payload, orders }) => {
       const request = payload();
@@ -370,6 +402,8 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(replay.status, 200);
       assert.equal(assertGrantedOrder(replay), first.orderNumber);
       assert.equal(replay.body.redirectTo, preferences[0]?.redirect);
+      assert.equal(replay.body.firstHandoff, undefined);
+      assert.doesNotMatch(replay.cookie!, /rg_payment_continuation=/);
       assert.equal(preferences.length, 1);
       assert.equal((await orders()).length, 1);
     });

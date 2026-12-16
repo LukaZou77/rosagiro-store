@@ -3,7 +3,7 @@ import { checkoutAttemptFromPayload, checkoutRecoveryAttemptId, CheckoutAttemptE
 import { findCheckoutOrder, recoverCheckoutOrder } from "@/lib/checkout-idempotency";
 import { initializeCheckoutPayment } from "@/lib/checkout-payment";
 import { assertPaymentCanStart, MercadoPagoError } from "@/lib/mercado-pago";
-import { assertOrderAccessConfigured, setOrderAccessCookie } from "@/lib/order-access";
+import { assertOrderAccessConfigured, setOrderAccessCookie, setPaymentContinuationCookie } from "@/lib/order-access";
 import { sameOriginRequest } from "@/lib/order-access-core";
 import { createOrder, OrderError, parseCheckoutPayload } from "@/lib/orders";
 
@@ -34,8 +34,17 @@ export async function POST(request: Request) {
       }
     }
     const result = await initializeCheckoutPayment(order.orderNumber);
-    const response = NextResponse.json(result, { status: "paymentPending" in result ? 202 : 200 });
-    return setOrderAccessCookie(response, order.orderNumber);
+    const firstHandoff = !recoveryId && "firstHandoff" in result && result.firstHandoff;
+    const response = NextResponse.json({ ...result, firstHandoff: firstHandoff || undefined }, {
+      status: "paymentPending" in result ? 202 : 200,
+      headers: { "Cache-Control": "private, no-store" }
+    });
+    setOrderAccessCookie(response, order.orderNumber);
+    // The existing one-use route will lock the order and check that it is still payable.
+    if (firstHandoff) {
+      setPaymentContinuationCookie(response, order.orderNumber, 0);
+    }
+    return response;
   } catch (error) {
     if (error instanceof CheckoutRejectedError) {
       return NextResponse.json({ error: error.message, orderCreated: false }, { status: error.status });

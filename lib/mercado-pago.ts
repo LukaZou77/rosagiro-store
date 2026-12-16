@@ -5,7 +5,7 @@ import { parseBrazilianDocument } from "@/lib/brazilian-document";
 import { prisma } from "@/lib/db";
 import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
-import { isMercadoPagoProcessingStatus, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
+import { isMercadoPagoProcessingStatus, mercadoPagoCheckoutUrl, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { verifyMercadoPagoPaymentEvidence } from "@/lib/mercado-pago-payment-evidence";
 import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { hasMercadoPagoRefundEvidence, isVerifiedPaymentReviewIdentity, recordPaymentReviewIssues, type ReviewPaymentIdentity } from "@/lib/record-payment-review-issue";
@@ -20,6 +20,7 @@ type PaymentStartResult = {
   redirectTo: string;
   provider: "SIMULATED" | "MERCADO_PAGO";
   external: boolean;
+  firstHandoff?: boolean;
 };
 
 type MercadoPagoPreferenceResponse = {
@@ -311,7 +312,12 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
         } : {})
       }
     });
-    return true;
+    // Only the transaction that first saved this preference can open it without a recovery lookup.
+    return {
+      firstHandoff: !current.payment?.providerPreferenceId && !current.payment?.providerPaymentId &&
+        current.payment?.continuationVersion === 0 && current.payment.status === "PENDING" &&
+        Boolean(mercadoPagoCheckoutUrl(redirectTo, config.mode))
+    };
   });
   if (!saved || !canStartOrderPayment(await prisma.order.findUnique(orderQuery))) return orderResult;
   if (preferenceError) throw new MercadoPagoError(preferenceError);
@@ -320,7 +326,8 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
     orderNumber,
     redirectTo,
     provider: "MERCADO_PAGO",
-    external: true
+    external: true,
+    firstHandoff: saved.firstHandoff
   };
 }
 

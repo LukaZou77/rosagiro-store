@@ -151,6 +151,7 @@ export function CheckoutClient({
   const [mobileFieldFocused, setMobileFieldFocused] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [openingPaymentFor, setOpeningPaymentFor] = useState("");
   const [paymentPendingMessage, setPaymentPendingMessage] = useState("");
   const [paymentState, setPaymentState] = useState<{
     href: string;
@@ -187,13 +188,26 @@ export function CheckoutClient({
   const localPaymentHref = confirmedOrder?.redirectTo === `/pagamento-simulado/${confirmedOrder?.orderNumber}`
     ? confirmedOrder.redirectTo : "";
   const canRetryCheckout = recovery?.status === "resume" || (recovery?.status === "pending" && !recovery.conflict);
+  const openingPayment = openingPaymentFor === confirmedOrder?.orderNumber;
+
+  useEffect(() => {
+    if (!openingPayment) return;
+    // If navigation is blocked or the browser restores this page, resume the saved order.
+    const showReceipt = () => setOpeningPaymentFor("");
+    const timer = window.setTimeout(showReceipt, 8_000);
+    window.addEventListener("pageshow", showReceipt);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", showReceipt);
+    };
+  }, [openingPayment]);
 
   useEffect(() => {
     if (recoveryStatus) recoveryHeadingRef.current?.focus();
   }, [recoveryStatus, canRetryCheckout]);
 
   useEffect(() => {
-    if (!paymentHref) return;
+    if (!paymentHref || openingPayment) return;
     let controller: AbortController;
 
     function refreshPaymentStatus() {
@@ -231,7 +245,7 @@ export function CheckoutClient({
       window.removeEventListener("focus", refreshPaymentStatus);
       window.removeEventListener("pageshow", refreshPaymentStatus);
     };
-  }, [paymentHref]);
+  }, [paymentHref, openingPayment]);
 
   useEffect(() => {
     if (!cart.length) {
@@ -356,7 +370,8 @@ export function CheckoutClient({
     active: activeStep === step,
     unlocked: index === 0 || checkoutStepOrder.slice(0, index).every((previousStep) => stepComplete[previousStep])
   }));
-  const submitLabel = paymentMethod === "SIMULATED" && !testPayments ? "Criar pedido" : siteConfig.checkout.finalCta;
+  const paysOnline = paymentMethod !== "SIMULATED" && allowCreditCard;
+  const submitLabel = paysOnline ? siteConfig.checkout.finalCta : "Criar pedido";
   const mobileCheckoutActionLabel =
     activeStep === "payment" ? submitLabel : siteConfig.checkout.nextCta;
   const mobileCheckoutBarLabel = mobileFieldFocused
@@ -862,6 +877,7 @@ export function CheckoutClient({
 
   async function submitAttempt(payload?: Omit<CheckoutAttempt, "checkoutAttemptId">) {
     if (submittingRef.current) return;
+    const checkoutPath = window.location.pathname;
     submittingRef.current = true;
     setSubmitting(true);
     setError("");
@@ -949,6 +965,15 @@ export function CheckoutClient({
           setCartCleanupFailed(true);
         }
         confirmCheckoutRecovery(result.order, sharedAttemptId);
+        // Only the tab submitting a new order navigates. Back, reload and retries stay on the receipt.
+        if (payload && result.firstHandoff && window.location.pathname === checkoutPath) {
+          setOpeningPaymentFor(result.order.orderNumber);
+          try {
+            window.location.assign(`/pedido/${encodeURIComponent(result.order.orderNumber)}/pagamento`);
+          } catch {
+            setOpeningPaymentFor("");
+          }
+        }
       }, allowLegacyReplay);
     } catch {
       setError(payload ? recoveryUnavailableMessage : recoveryVerificationUnavailableMessage);
@@ -1018,6 +1043,17 @@ export function CheckoutClient({
     }
   }
 
+  if (openingPayment) {
+    return (
+      <section className="checkout-shell empty-checkout-shell checkout-order-confirmed">
+        <div className="cart-panel empty-checkout-card" role="status">
+          <h1 ref={recoveryHeadingRef} tabIndex={-1}>Abrindo o Mercado Pago…</h1>
+          <p>Pedido {openingPaymentFor} criado. Conclua o pagamento na próxima tela.</p>
+        </div>
+      </section>
+    );
+  }
+
   if (recovery) {
     const canVerifyMercadoPago = mercadoPagoPayment && paymentStatus !== "PAID" && paymentStatus !== "CANCELED";
     const assistedTransfer = !mercadoPagoPayment && paymentStatus === "PENDING" && savedPaymentState?.assistedTransfer;
@@ -1027,16 +1063,12 @@ export function CheckoutClient({
       paymentStatus === "PENDING" && paymentPendingMessage ? paymentPendingMessage : paymentStatusMessages.get(paymentStatus)
     ) || paymentPendingMessage || "Consulte o status do pagamento nos detalhes do pedido.";
     return (
-      <section className={`checkout-shell empty-checkout-shell${confirmedOrder ? " checkout-order-confirmed" : ""}`}>
+      <section className={`checkout-shell empty-checkout-shell${confirmedOrder ? " checkout-order-confirmed" : " checkout-order-pending"}`}>
         <div className="cart-panel empty-checkout-card" aria-busy={submitting}>
           <p className="eyebrow">Checkout RosaGiro</p>
           {confirmedOrder ? (
             <>
               <h1 ref={recoveryHeadingRef} tabIndex={-1}>Pedido criado.</h1>
-              {!assistedTransfer ? <p>Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido.</p> : null}
-              <div className="confirmation-card">
-                <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
-              </div>
               {canVerifyMercadoPago ? (
                 <MercadoPagoPaymentRecovery
                   key={confirmedOrder.orderNumber}
@@ -1045,9 +1077,14 @@ export function CheckoutClient({
                   initialStatus={initialMercadoPagoStatus}
                   paymentHoldVersion={savedPaymentState?.paymentHoldVersion}
                 />
-              ) : assistedTransfer ? (
+              ) : null}
+              <div className="confirmation-card">
+                <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
+              </div>
+              {!assistedTransfer ? <p>Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido.</p> : null}
+              {assistedTransfer ? (
                 <AssistedTransfer orderNumber={confirmedOrder.orderNumber} whatsappPhone={whatsappPhone} />
-              ) : <p role="status">{paymentMessage}</p>}
+              ) : !canVerifyMercadoPago ? <p role="status">{paymentMessage}</p> : null}
               {cartCleanupFailed ? <p role="alert">O carrinho ainda pode mostrar os itens deste pedido. Confira antes de fazer outra compra.</p> : null}
               <div className="empty-actions">
                 {canContinueLocalPayment ? (
@@ -1070,7 +1107,7 @@ export function CheckoutClient({
             </>
           ) : (
             <>
-              <h1 ref={recoveryHeadingRef} tabIndex={-1}>Pedido aguardando confirmação.</h1>
+              <h1 ref={recoveryHeadingRef} tabIndex={-1}>{submitting ? "Confirmando seu pedido…" : "Pedido aguardando confirmação."}</h1>
               <p role="status">
                 {submitting
                   ? "Estamos processando a solicitação. Aguarde um momento."
@@ -1498,6 +1535,7 @@ export function CheckoutClient({
                 </span>
               </label>
             ))}
+            {paysOnline ? <p>Na próxima tela, escolha Pix ou cartão e conclua o pagamento no Mercado Pago.</p> : null}
             <div className="form-error" role="alert">
               {error}
               {error === recoveryUnavailableMessage ? <p><WhatsAppLink href={recoveryWhatsAppHref}>Falar no WhatsApp</WhatsAppLink></p> : null}

@@ -45,7 +45,11 @@ export async function initializeCheckoutPayment(orderNumber: string) {
     });
     if (claim.count !== 1) return pendingCheckoutPayment(orderNumber);
     const result = await startOrderPayment(orderNumber);
-    return { orderNumber, orderCreated: true as const, redirectTo: result.redirectTo, externalRedirect: result.external, paymentProvider: result.provider };
+    return {
+      orderNumber, orderCreated: true as const, redirectTo: result.redirectTo,
+      externalRedirect: result.external, paymentProvider: result.provider,
+      ...(result.firstHandoff ? { firstHandoff: true as const } : {})
+    };
   } catch {
     return pendingCheckoutPayment(orderNumber);
   }

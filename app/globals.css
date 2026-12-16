@@ -8505,6 +8505,15 @@ a.readiness-signal:focus-visible {
 }
 
 @media (max-width: 959px) {
+  .checkout-step,
+  .checkout-shell h1 {
+    scroll-margin-top: 72px;
+  }
+
+  .checkout-step-payment :is(.checkbox-label, .radio-card, input) {
+    scroll-margin-block: 72px calc(92px + env(safe-area-inset-bottom));
+  }
+
   body:has(.mobile-checkout-bar) main {
     padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
@@ -8513,7 +8522,7 @@ a.readiness-signal:focus-visible {
     padding-bottom: calc(154px + env(safe-area-inset-bottom));
   }
 
-  body:has(.mobile-checkout-bar) .mobile-tabs {
+  body:has(.mobile-checkout-bar, .checkout-order-confirmed, .checkout-order-pending, .order-payment-recovery) .mobile-tabs {
     display: none;
   }
 
