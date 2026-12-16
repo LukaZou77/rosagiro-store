@@ -300,6 +300,7 @@ export function CheckoutClient({
   const checkoutWhatsAppItems = useMemo(
     () =>
       items.map((item) => ({
+        slug: item.slug,
         quantity: item.quantity,
         packagePieces: item.packagePieces,
         lineTotalCents: item.lineTotalCents,

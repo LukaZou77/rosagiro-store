@@ -11,7 +11,7 @@ import { StoreTrustSignals } from "@/components/StoreTrustSignals";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import type { CartSummary } from "@/lib/cart-summary";
-import { isStoreSalesLot, salesLotNote } from "@/lib/store-sales-lot";
+import { cartContentsLabel, isStoreSalesLot, salesLotNote } from "@/lib/store-sales-lot";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
 import { addWholesalePackageQuantity, roundUpToWholesalePackage } from "@/lib/wholesale-order";
@@ -75,6 +75,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
       lines
         .filter((line) => line.available && line.packageValid && line.quantity > 0)
         .map((line) => ({
+          slug: line.slug,
           quantity: line.quantity,
           packagePieces: line.packagePieces,
           lineTotalCents: line.lineTotalCents,
@@ -202,7 +203,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                   {packagePieces ? (
                     <small>
                       {line.packageValid
-                        ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} fechada${line.packageCount === 1 ? "" : "s"} · ${line.requestedQuantity} unidades`
+                        ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} fechada${line.packageCount === 1 ? "" : "s"} · ${cartContentsLabel(line.slug, line.requestedQuantity, packagePieces)}`
                         : `Embalagem fechada com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"}`}
                     </small>
                   ) : null}

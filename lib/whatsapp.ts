@@ -1,5 +1,6 @@
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
+import { cartContentsLabel } from "./store-sales-lot";
 import { money } from "@/lib/money";
 import {
   productWholesalePackagePieces,
@@ -26,6 +27,7 @@ type ProductContact = {
 } & WholesaleProductDetails;
 
 type CartContactItem = {
+  slug?: string;
   quantity: number;
   packagePieces?: number | null;
   lineTotalCents?: number | null;
@@ -169,7 +171,7 @@ export function buildCartWhatsAppHref(
     const packagePieces = Math.floor(Number(item.packagePieces) || 0);
     const packageCount = packagePieces > 0 ? Math.floor(item.quantity / packagePieces) : 0;
     const quantityLabel = packageCount > 0
-      ? `${packageCount} ${packageCount === 1 ? "embalagem fechada" : "embalagens fechadas"} (${item.quantity} unidades)`
+      ? `${packageCount} ${packageCount === 1 ? "embalagem fechada" : "embalagens fechadas"} (${cartContentsLabel(item.slug, item.quantity, packagePieces)})`
       : `${item.quantity} unidades`;
 
     const lineTotalCents = Math.max(0, Math.floor(Number(item.lineTotalCents) || 0)) || item.product.priceCents * item.quantity;

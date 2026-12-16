@@ -10,6 +10,17 @@ test("uses the canonical wholesale minimum in general WhatsApp messages", () => 
   assert.doesNotMatch(message, /R\$\s*300(?:,00)?/i);
 });
 
+test("the LR91198 sales pack is one kit in cart messages, with no effect on other references", () => {
+  const kit = { slug: "cosmetic-set-maleta-sereia-love-rain-lr91198", quantity: 1, packagePieces: 1,
+    product: { name: "LR91198", priceCents: 25800, brand: { name: "Love Rain" } } };
+  const url = buildCartWhatsAppHref([kit, { ...kit, quantity: 2 },
+    { ...kit, slug: "other", quantity: 12, packagePieces: 12 }], 387000);
+  const text = new URL(url).searchParams.get("text")!;
+  assert.match(text, /1 embalagem fechada \(1 kit\)/);
+  assert.match(text, /2 embalagens fechadas \(2 kits\)/);
+  assert.match(text, /1 embalagem fechada \(12 unidades\)/);
+});
+
 test("describes wholesale cart lines as complete packages instead of retail units", () => {
   const href = buildCartWhatsAppHref(
     [
