@@ -11,6 +11,7 @@ import { StoreTrustSignals } from "@/components/StoreTrustSignals";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import type { CartSummary } from "@/lib/cart-summary";
+import { isStoreSalesLot, salesLotNote } from "@/lib/store-sales-lot";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
 import { addWholesalePackageQuantity, roundUpToWholesalePackage } from "@/lib/wholesale-order";
@@ -205,7 +206,9 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                         : `Embalagem fechada com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"}`}
                     </small>
                   ) : null}
-                  {line.packagePieces ? <small>Cores e variações conforme a composição original da embalagem.</small> : null}
+                  {line.packagePieces ? (
+                    <small>{isStoreSalesLot(line) ? salesLotNote : "Cores e variações conforme a composição original da embalagem."}</small>
+                  ) : null}
                   {line.catalogConfirmationRequired && line.warning ? <br /> : null}
                   {line.warning ? <em>{line.warning}</em> : null}
                 </div>

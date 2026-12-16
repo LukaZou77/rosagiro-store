@@ -1,0 +1,81 @@
+// A store sales lot does not establish the manufacturer's pack size.
+// Match only the reviewed listings at their approved quantity and total (in cents).
+const salesLots = new Map<string, readonly [number, number]>([
+  ["amor-anjo-kit-de-lip-gloss-popfruit-am-kt011", [6, 12000]],
+  ["batom-soft-matte-barbie-com-chaveiro-porta-batom-fenzza-bar014", [12, 33120]],
+  ["body-splash-barbie-by-nath-araujo-fenzza-bar030", [12, 14520]],
+  ["body-splash-oceanic-dubai-toque-special-200-ml-ts5510058", [12, 9600]],
+  ["body-splash-onix-dubai-toque-special-200-ml-ts5510059", [12, 10800]],
+  ["body-splash-tropical-dubai-toque-special-200-ml-ts5510055", [12, 10800]],
+  ["creme-hidratante-corporal-em-pote-rosa-miss-corina-n-001", [12, 36000]],
+  ["fixador-de-maquiagem-fix-power-em-aerossol-yvisy-150-ml-85-g-vs2507", [12, 10200]],
+  ["fixador-de-maquiagem-fix-power-toque-special-150-ml-fix-ts", [12, 10200]],
+  ["geleia-hidratante-corporal-misscare-by-miss-rose-200-g", [12, 8760]],
+  ["la-bella-pinca-para-sobrancelhas-cabo-decorado-lb05-01-01", [12, 25200]],
+  ["lencos-demaquilantes-antioleosidade-alleva-al8101", [12, 6000]],
+  ["lencos-demaquilantes-com-acido-hialuronico-alleva-al8100", [12, 6000]],
+  ["lencos-demaquilantes-com-blend-de-vitaminas-alleva-al8102", [12, 6000]],
+  ["lencos-demaquilantes-com-carvao-ativado-alleva-al8103", [12, 6000]],
+  ["lencos-demaquilantes-com-rosa-mosqueta-alleva-al8106", [12, 6000]],
+  ["lencos-demaquilantes-com-vitamina-c-alleva-al8107", [12, 6000]],
+  ["mascara-capilar-phalle-hair-3-minutos-milagrosos-phallebeauty-50-g-ph0912", [12, 8640]],
+  ["mousse-de-limpeza-facial-com-colageno-alleva-150-ml-al0803", [12, 9000]],
+  ["paleta-de-sombras-aloha-com-18-cores-e-espelho-eye-18024", [12, 22800]],
+  ["paleta-de-sombras-com-5-cores-e-estojo-rosa-ilustrado-qy-004", [12, 9600]],
+  ["paleta-de-sombras-com-9-cores-e-espelho-estojo-ilustrado-eye-0931", [12, 12600]],
+  ["paleta-de-sombras-give-me-gourmet-com-9-cores-e-espelho-yy-7777", [12, 12600]],
+  ["paleta-de-sombras-lovely-com-18-cores-e-espelho-eye-18003", [12, 22800]],
+  ["perfume-asad-bourbon-lattafa-30-ml", [12, 31200]],
+  ["perfume-asad-lattafa-50-ml", [12, 48000]],
+  ["perfume-yara-moi-lattafa-30-ml", [12, 31200]],
+  ["perfume-yara-rosa-lattafa-100-ml", [12, 90000]],
+  ["sabonete-liquido-facial-stitch-fenzza-100-ml-dis195", [12, 8280]],
+  ["serum-efervescente-fizz-bubble-acido-hialuronico-alleva-al7043", [12, 10200]],
+  ["serum-efervescente-fizz-bubble-coenzima-q10-alleva-al7041", [12, 10200]],
+  ["serum-efervescente-fizz-bubble-niacinamida-alleva-al7042", [12, 10200]],
+  ["serum-efervescente-fizz-bubble-rosa-mosqueta-alleva-al7040", [12, 10200]]
+]);
+
+// The catalog unit prefix drives the reference price. Display the actual sales terms.
+const reviewedPacks = new Map<string, readonly [number, number]>([
+  ["hudamoji-po-compacto-e-po-solto-hdpodp001", [12, 15120]],
+  ["maleta-de-maquiagem-com-duas-camadas-love-rain-lr-2505", [1, 4800]],
+  ["maleta-de-maquiagem-com-gavetas-love-rain-lr-2509", [1, 19800]],
+  ["maleta-de-maquiagem-kit-beauty-amor-anjo-am-kt013", [1, 10600]],
+  ["fixador-de-maquiagem-lua-neve-150-ml-ln880001", [24, 20400]],
+  ["labranche-paleta-facial-flawless-com-sombras-iluminador-blush-contorno-e-pinceis-la2266", [12, 25200]],
+  ["oleo-corporal-ameixa-lua-neve-100-ml-ln5501041", [48, 43200]],
+  ["oleo-corporal-amendoas-lua-neve-100-ml-ln5501039", [48, 43200]],
+  ["oleo-corporal-rosa-mosqueta-lua-neve-100-ml-ln5501038", [48, 43200]],
+  ["oleo-corporal-semente-de-uva-lua-neve-100-ml-ln5501040", [48, 43200]]
+]);
+
+export function salesTermsForDisplay(slug: string, text: string | null, pieces: number | null, cents: number | null) {
+  const terms = salesLots.get(slug) ?? reviewedPacks.get(slug);
+  if (!terms || terms[0] !== pieces || terms[1] !== cents || !text) return text;
+  return text.replace(/^Unidade de venda: (?:unidade|kit|cartela|maleta|embalagem de lenços)\. (?=(?:Lote|Embalagem) com )/u, "");
+}
+
+export function isStoreSalesLot(line: {
+  slug: string;
+  packagePieces: number | null;
+  packagePriceCents: number | null;
+}) {
+  const terms = salesLots.get(line.slug);
+  return !!terms && terms[0] === line.packagePieces && terms[1] === line.packagePriceCents;
+}
+
+export function hasStoreSalesLot(products: ReadonlyArray<{
+  slug: string;
+  baseBoxPieces?: number | null;
+  baseBoxPriceCents?: number | null;
+  promotionEnabled?: boolean;
+}>) {
+  return products.some(product => !product.promotionEnabled && isStoreSalesLot({
+    slug: product.slug,
+    packagePieces: product.baseBoxPieces ?? null,
+    packagePriceCents: product.baseBoxPriceCents ?? null
+  }));
+}
+
+export const salesLotNote = "Venda por lote completo, sem escolha de cores ou versões.";

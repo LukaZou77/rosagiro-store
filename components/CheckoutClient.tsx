@@ -14,6 +14,7 @@ import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import { invalidBrazilianDocumentMessage, parseBrazilianDocument } from "@/lib/brazilian-document";
 import type { CartSummary } from "@/lib/cart-summary";
+import { isStoreSalesLot } from "@/lib/store-sales-lot";
 import {
   cartAfterCheckout,
   confirmCheckoutRecovery,
@@ -1193,7 +1194,9 @@ export function CheckoutClient({
           <h1>{summary.orderLimitNotice ? "Revise o valor do pedido." : needsConfirmation ? "Há produtos sob consulta." : "Ajuste as embalagens do pedido."}</h1>
           <p>{summary.orderLimitNotice || (needsConfirmation
             ? "Consulte o estoque pelo WhatsApp. Para continuar com os demais produtos, retire os itens sob consulta do carrinho."
-            : "Os produtos são vendidos somente na embalagem fechada original, sem escolha de cores. Revise as quantidades antes de continuar.")}</p>
+            : summary.lines.some(isStoreSalesLot)
+              ? "Confira a quantidade de cada item. A venda é por lote ou embalagem completa, sem escolha de cores ou versões."
+              : "Os produtos são vendidos somente na embalagem fechada original, sem escolha de cores. Revise as quantidades antes de continuar.")}</p>
           <div className="empty-actions">
             <Link className="button primary" href="/carrinho">
               Revisar pedido

@@ -27,7 +27,8 @@ import {
   noIndexMetadata,
   storefrontMetadata
 } from "@/lib/seo";
-import { siteConfig } from "@/lib/site-config";
+import { siteConfig, wholesaleMinimumOrderLabel } from "@/lib/site-config";
+import { hasStoreSalesLot } from "@/lib/store-sales-lot";
 import { getStoreProfile } from "@/lib/store-profile";
 import { buildCatalogWhatsAppHref } from "@/lib/whatsapp";
 import { catalogPriceRanges, parseCatalogPriceRange, type CatalogPriceRange } from "@/lib/catalog-price-range";
@@ -349,7 +350,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           </button>
         </form>
         <div className="catalog-service-bar">
-          <span>{siteConfig.wholesale.minimumOrderText}</span>
+          <span>{hasStoreSalesLot(productPage.products)
+            ? `Pedido mínimo ${wholesaleMinimumOrderLabel} para compras no atacado. Venda nas quantidades indicadas em cada produto, sem escolha de cores.`
+            : siteConfig.wholesale.minimumOrderText}</span>
           <span>{siteConfig.wholesale.nationalDeliveryLabel}</span>
           <WhatsAppLink href={whatsappHref} className="service-whatsapp">
             {siteConfig.whatsapp.serviceLabel}

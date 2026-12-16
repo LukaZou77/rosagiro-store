@@ -20,6 +20,7 @@ import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationPr
 import { amoraShadeLink, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
+import { isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
 import { productOrderQuantityLimit, productStockLabel, productStockTone } from "@/lib/product-conversion";
 import { orderProductDetailImages } from "@/lib/product-package-images";
@@ -136,13 +137,16 @@ export default async function ProductPage({ params }: PageProps) {
   const promotion = held ? null : productPromotionPricing(product);
   const wholesaleLines = productWholesaleLines({
     ...product,
-    wholesalePackage: reviewedWholesaleText(product, packagePieces, packagePriceCents)
+    wholesalePackage: salesTermsForDisplay(
+      product.slug, reviewedWholesaleText(product, packagePieces, packagePriceCents), packagePieces, packagePriceCents
+    )
   }).map((line) =>
     promotion && line.key === "wholesalePackage" && packagePieces
       ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
       : line
   );
   const available = Boolean(!consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
+  const storeLot = !consultationOnly && isStoreSalesLot({ slug: product.slug, packagePieces, packagePriceCents });
   const purchaseNotice = productDetailPurchaseNotice({ consultationOnly, packagePieces, packagePriceCents });
   const packageOrderable = available;
   const displayPrice = !consultationOnly && packagePieces && packagePriceCents
@@ -287,7 +291,12 @@ export default async function ProductPage({ params }: PageProps) {
                 <strong>{siteConfig.productConversion.freightText}</strong>
               </div>
             </div>
-            {held ? (
+            {storeLot ? (
+              <div className="fixed-package-note">
+                <strong>Lote de venda da RosaGiro</strong>
+                <span>{salesLotNote} O valor por unidade é apenas uma referência.</span>
+              </div>
+            ) : held ? (
               <div className="fixed-package-note">
                 <strong>Embalagem fechada</strong>
                 <span>Não é possível escolher cores nem comprar unidades avulsas.</span>
