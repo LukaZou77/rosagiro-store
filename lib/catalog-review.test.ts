@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogReviewSlugs, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
+import { amoraShadeLink, catalogReviewSlugs, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
 import { productShortStockLabel, productStockTone } from "./product-conversion";
 import { productCardPricing, productWholesaleOrderQuantityLimit } from "./product-wholesale";
 import { isProductStockConsultationRequired } from "./source-catalog-product";
@@ -9,6 +9,29 @@ import { productJsonLd, productMetaDescription } from "./seo";
 import { replacementForBarcode } from "./catalog-redirects";
 
 const yya = "base-liquida-matte-yoyo-maquiamor-yya-a25";
+const amora = { slug: "base-matte-amora-pink21-cs6942", mpn: "CS6942", active: true };
+const otherTones = { slug: "base-matte-amora-pink21-cs6943", mpn: "CS6943", active: true };
+
+test("only CS6942 recommends CS6943, with separate sales conditions and no reverse link", async () => {
+  assert.equal(requiresCatalogConfirmation(amora), true);
+  assert.equal(requiresCatalogConfirmation(otherTones), false);
+  assert.equal(await amoraShadeLink(amora, async slug => {
+    assert.equal(slug, otherTones.slug);
+    return otherTones;
+  }), "/produto/" + otherTones.slug);
+  for (const source of [otherTones, { ...amora, active: false }, { ...amora, mpn: null },
+    ...catalogReviewSlugs.filter(slug => slug !== amora.slug).map(slug => ({ ...amora, slug }))]) {
+    assert.equal(await amoraShadeLink(source, async () => assert.fail("unexpected lookup")), null);
+  }
+});
+
+test("only a matching active CS6943 page can be linked", async () => {
+  for (const candidate of [null, { ...otherTones, active: false }, { ...otherTones, mpn: "CS6942" },
+    { ...otherTones, slug: otherTones.slug + "-01" }]) {
+    assert.equal(await amoraShadeLink(amora, async () => candidate), null);
+  }
+});
+
 const fixture = {
   active: true, inventory: { quantity: 999 }, priceCents: 500, baseBoxPieces: 36,
   baseBoxPriceCents: 18000, name: "Modelo", brand: { name: "Marca" },

@@ -20,6 +20,20 @@ export function requiresCatalogConfirmation(product: { slug?: string }) {
   return Boolean(product.slug && catalogReviewSlugs.includes(product.slug));
 }
 
+// Another shade assortment, not a replacement SKU or a canonical alias.
+type AmoraListing = { slug: string; mpn: string | null; active: boolean };
+
+export async function amoraShadeLink(
+  source: AmoraListing,
+  lookup: (slug: string) => Promise<AmoraListing | null>
+) {
+  if (!source.active || source.slug !== "base-matte-amora-pink21-cs6942" || source.mpn !== "CS6942") return null;
+  const targetSlug = "base-matte-amora-pink21-cs6943";
+  const target = await lookup(targetSlug);
+  if (!target?.active || target.slug !== targetSlug || target.mpn !== "CS6943") return null;
+  return `/produto/${targetSlug}`;
+}
+
 // Leave later editorial updates intact, including any new consultation terms.
 const reopenedDescriptions = new Map([
   ["alinhador-anti-frizz-wax-stick-pink21-cs7129", "Alinhador anti-frizz Wax Stick PINK21 CS7129."],

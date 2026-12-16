@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AddToCartButton } from "@/components/AddToCartButton";
@@ -16,7 +17,7 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationProducts, getRelatedProducts } from "@/lib/catalog";
-import { requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
+import { amoraShadeLink, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
@@ -115,6 +116,7 @@ export default async function ProductPage({ params }: PageProps) {
 
   const quantity = productOrderQuantityLimit(product);
   const held = requiresCatalogConfirmation(product);
+  const shadeLink = held ? await amoraShadeLink(product, getProduct) : null;
   const consultationOnly = isProductStockConsultationRequired(product);
   const stockLabel = productStockLabel(product);
   const stockTone = productStockTone(product);
@@ -220,6 +222,13 @@ export default async function ProductPage({ params }: PageProps) {
                 <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
                   Consultar estoque no WhatsApp
                 </WhatsAppLink>
+                {shadeLink ? (
+                  <Link className={buyingStyles.shadeLink} href={shadeLink} prefetch={false}>
+                    <b>Ver Base Matte Amora PINK21 CS6943</b>
+                    <small>Esta versão tem uma seleção diferente de tons.</small>
+                    <ArrowRight aria-hidden="true" size={18} />
+                  </Link>
+                ) : null}
               </>
             ) : (
               <>

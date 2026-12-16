@@ -206,6 +206,45 @@
   width: 100%;
 }
 
+.shadeLink.shadeLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  align-items: center;
+  gap: 3px 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--rose-deep);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.shadeLink b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shadeLink small {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.shadeLink svg {
+  grid-area: 1 / 2 / 3;
+}
+
+.shadeLink:hover,
+.shadeLink:focus-visible {
+  border-color: currentColor;
+}
+
 /* The model suffix distinguishes different listings that share the same photo. */
 h3.consultTitle.consultTitle {
   display: block;
