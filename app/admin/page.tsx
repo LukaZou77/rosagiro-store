@@ -187,7 +187,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
         <section className="admin-work-surface admin-funnel-summary">
           <div className="admin-section-heading"><div><span>{t("Conversão", "转化")}</span><h2>{t("Do interesse ao pagamento", "从兴趣到付款")}</h2></div><Link href="/admin/analytics" prefetch={false}>{t("Abrir relatório", "打开报表")}</Link></div>
           <div><span>{t("Cliques no WhatsApp", "WhatsApp 点击")}</span><strong>{analytics.current.whatsappSessions}</strong><small>{analytics.current.whatsappClicks} {t("cliques totais", "次总点击")}</small></div>
-          <div><span>{t("Leads qualificados", "有效询盘")}</span><strong>{analytics.current.qualifiedLeads}</strong><small>{analytics.funnel.whatsappClickToLeadRate === null ? t("Sem base", "暂无基数") : `${analytics.funnel.whatsappClickToLeadRate}% ${t("dos cliques", "的点击转化")}`}</small></div>
+          <div><span>{t("Leads qualificados", "有效询盘")}</span><strong>{analytics.current.qualifiedLeads}</strong><small>{analytics.funnel.whatsappClickToLeadRate === null ? t("Sem base", "暂无基数") : `${analytics.funnel.whatsappClickToLeadRate}% ${t("· leads qualificados / sessões com clique no WhatsApp no período", "· 同期有效询盘数 / WhatsApp 点击会话数")}`}</small></div>
           <div><span>{t("Pedidos pagos", "已付款订单")}</span><strong>{analytics.current.paidOrders}</strong><small>{analytics.funnel.orderToPaidRate === null ? t("Sem base", "暂无基数") : `${analytics.funnel.orderToPaidRate}% ${t("dos pedidos criados", "的创建订单已付款")}`}</small></div>
           <div><span>{t("Receita paga", "已付款收入")}</span><strong>{money(analytics.current.paidRevenueCents)}</strong><small>{t("Valores aprovados", "已批准金额")}</small></div>
         </section>
