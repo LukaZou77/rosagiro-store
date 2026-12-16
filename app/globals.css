@@ -7778,13 +7778,9 @@ a.readiness-signal:focus-visible {
   }
 
   .catalog-header > p:not(.eyebrow) {
-    display: -webkit-box;
-    overflow: hidden;
     margin-bottom: 0;
     font-size: 0.82rem;
     line-height: 1.3;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
   }
 
   .brand-catalog-header > p:not(.eyebrow) {
