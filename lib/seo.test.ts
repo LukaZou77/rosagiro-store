@@ -486,3 +486,13 @@ test("a package over the order limit never reads as available", () => {
   assert.match(description, /\bindisponível para pedido\b/i);
   assert.doesNotMatch(description, /\bdisponível para pedido\b/i);
 });
+
+test("catalog introductions keep complete purchasing and delivery instructions for long names", () => {
+  for (const name of ["Lovely by Face Beautifull", "Melanina by Phallebeauty", "Max Love Studio"]) {
+    const intro = brandIntroText(name, 48);
+    assert.ok(intro.includes(name));
+    assert.match(intro, /R\$ 500,00 e consulte a entrega por CEP\.$/);
+  }
+  assert.match(categoryIntroText("Olhos e Sobrancelhas", 871), /R\$ 500,00 e suporte para montar reposição\.$/);
+  assert.match(categoryIntroText("Todas as categorias", 2567, true), /atendimento para lojistas\.$/);
+});

@@ -196,7 +196,7 @@ export function brandMetaDescription(name: string, count: number, page = 1) {
 }
 
 export function brandIntroText(name: string, count: number) {
-  return compactText(
+  return normalizeDescription(
     `${count} ${count === 1 ? "produto" : "produtos"} ${name} no atacado para lojistas e revendedores. Combine embalagens fechadas no pedido mínimo de ${siteConfig.wholesale.minimumOrderLabel} e consulte a entrega por CEP.`
   );
 }
@@ -439,11 +439,11 @@ export function categoryMetadataTitle(label: string, isAllCategory = false, page
 export function categoryIntroText(label: string, count: number, isAllCategory = false) {
   const productText = `${count} ${count === 1 ? "produto" : "produtos"}`;
   if (isAllCategory) {
-    return compactText(
+    return normalizeDescription(
       `Cosméticos no atacado para revenda: ${productText} de maquiagem, skincare, perfumes, cabelos e acessórios com estoque sinalizado e atendimento para lojistas.`
     );
   }
-  return compactText(
+  return normalizeDescription(
     `${label} no atacado para lojistas e revendedores: ${productText} por embalagem fechada, pedido mínimo ${siteConfig.wholesale.minimumOrderLabel} e suporte para montar reposição.`
   );
 }
