@@ -1,5 +1,6 @@
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
+import { boxParent, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
 import { NextResponse } from "next/server";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import type { CartSummary } from "@/lib/cart-summary";
@@ -27,6 +28,8 @@ type CartSummaryItem = {
 };
 
 const cartProductSelect = {
+  id: true,
+  compareAtPriceCents: true,
   slug: true,
   name: true,
   priceCents: true,
@@ -44,7 +47,7 @@ const cartProductSelect = {
   inventory: { select: { quantity: true } },
   skus: {
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { quantity: true, active: true }
+    select: { id: true, code: true, name: true, image: true, priceCents: true, quantity: true, active: true }
   }
 } satisfies Prisma.ProductSelect;
 
@@ -74,7 +77,7 @@ export async function POST(request: Request) {
   try {
     const payload = await request.json();
     const requestedItems = parseItems(payload?.items);
-    const uniqueSlugs = [...new Set(requestedItems.map((item) => item.slug))];
+    const uniqueSlugs = [...new Set(requestedItems.map((item) => boxParent(item.slug)))];
     const productsPromise = uniqueSlugs.length
       ? prisma.product.findMany({
           where: { slug: { in: uniqueSlugs }, deletedAt: null },
@@ -98,10 +101,12 @@ export async function POST(request: Request) {
     const [products, recommendationProducts] = await Promise.all([productsPromise, recommendationProductsPromise]);
     const productMap = new Map(products.map((product) => [product.slug, product]));
     const lines = requestedItems.map((item) => {
-      const product = productMap.get(item.slug);
+      const resolved = resolveBox(item.slug, productMap.get(boxParent(item.slug)));
+      const product = resolved?.product;
       const stockQuantity = product ? productWholesaleStockQuantity(product) : 0;
       const quantityLimit = product ? productWholesaleOrderQuantityLimit(product) : 0;
-      const held = product && requiresCatalogConfirmation(product);
+      const held = product && (requiresCatalogConfirmation(product) ||
+        (!resolved?.sku && hasReferenceBoxes(product.slug)));
       const packagePieces = product && !held ? productWholesalePackagePieces(product) : null;
       const packagePriceCents = product && !held ? productWholesalePackagePriceCents(product) : null;
       const packageValid = Boolean(packagePieces && item.quantity % packagePieces === 0);
@@ -118,6 +123,8 @@ export async function POST(request: Request) {
         ? "Produto não encontrado."
         : !active
           ? "Produto indisponível."
+          : held && hasReferenceBoxes(product.slug)
+            ? "Escolha uma referência disponível na página do produto."
           : isProductStockConsultationRequired(product)
             ? "Estoque, embalagem e preço sob consulta com o atendimento."
             : !packagePieces || !packagePriceCents

@@ -1,3 +1,4 @@
+import { hasReferenceBoxes } from "@/lib/catalog-boxes";
 import {
   productWholesaleLineTotalCents,
   productWholesalePackagePieces,
@@ -90,7 +91,7 @@ export function getCartCompletionRecommendations(
 
   return products
     .flatMap((product) => {
-      if (!product.active || product.slug === options.excludeSlug || cartQuantityBySlug.has(product.slug)) return [];
+      if (!product.active || hasReferenceBoxes(product.slug) || product.slug === options.excludeSlug || cartQuantityBySlug.has(product.slug)) return [];
       const packagePieces = productWholesalePackagePieces(product);
       const packagePrice = productWholesalePackagePriceCents(product);
       const quantityLimit = productWholesaleOrderQuantityLimit(product);

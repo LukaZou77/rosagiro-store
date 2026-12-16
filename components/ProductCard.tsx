@@ -1,3 +1,5 @@
+import { referenceInquiry } from "./ReferenceBoxes";
+import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
@@ -49,13 +51,24 @@ function productCardTags(product: CatalogCardProduct) {
 }
 
 export function ProductCard({ product, whatsappPhone }: { product: CatalogCardProduct; whatsappPhone?: string | null }) {
+  const boxes = referenceBoxes(product);
+  const family = hasReferenceBoxes(product.slug);
+  const code = product.matchedCodes?.length === 1 ? product.matchedCodes[0] : undefined;
+  const ref = boxes?.options.find(o => o.sku.code === code);
+  const exact = code && family && (boxParent(product.slug + "#ref-" + code.toLowerCase()) === product.slug ||
+    product.skus.some(s => s.code === code));
+  const selected = ref ? [ref] : exact ? [] : boxes?.available;
+  const boxPrices = selected?.flatMap(o => o.total ? [o.total] : []) ?? [];
+  const cardImage = family ? (ref && !ref.total ? null : selected?.[0]?.image) : product.image;
+  const href = "/produto/" + product.slug + (ref ? "#" + ref.id : "");
+  const startingPrice = Math.min(...boxPrices);
   const quantity = productOrderQuantityLimit(product);
-  const held = requiresCatalogConfirmation(product);
+  const held = requiresCatalogConfirmation(product) || (family && !boxes);
   const consultationOnly = isProductStockConsultationRequired(product);
   const heroBadge = product.badges.map(customerDisplayText).find(isSpecialCardBadge) || "";
   const stockTone = productStockTone(product);
   const shortStockLabel = productShortStockLabel(product);
-  const whatsappHref = buildProductWhatsAppHref(product, whatsappPhone);
+  const whatsappHref = family ? referenceInquiry(product, whatsappPhone, code) : buildProductWhatsAppHref(product, whatsappPhone);
   const infoTags = productCardTags(product);
   const matchedCodes = product.matchedCodes;
   const codeTag = matchedCodes?.length ? (
@@ -74,16 +87,16 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
     : siteConfig.productConversion.priceLabel;
 
   return (
-    <article className={consultationOnly ? "product-card is-consultation" : available ? "product-card" : "product-card is-unavailable"}>
+    <article className={boxPrices.length ? "product-card" : consultationOnly || family ? "product-card is-consultation" : available ? "product-card" : "product-card is-unavailable"}>
       <IntentLink
-        href={`/produto/${product.slug}`}
-        className={product.image ? "product-image" : "product-image has-no-photo"}
-        aria-label={product.image ? undefined : [product.name, product.volume].filter(Boolean).join(", ")}
+        href={href}
+        className={cardImage ? "product-image" : "product-image has-no-photo"}
+        aria-label={cardImage ? undefined : [product.name, product.volume].filter(Boolean).join(", ")}
       >
         {promotion || heroBadge ? <span className="product-badge">{promotion ? "Oferta" : heroBadge}</span> : null}
-        {product.image ? (
+        {cardImage ? (
           <OptimizedProductImage
-            src={product.image}
+            src={cardImage}
             alt={product.name}
             fill
             sizes="(min-width: 1180px) 23vw, (min-width: 760px) 31vw, 50vw"
@@ -95,9 +108,9 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
       <div className="product-card-body">
         <div className="product-meta-line">
           {showBrand ? <span>{product.brand.name}</span> : null}
-          <small className={`stock-chip ${stockTone}`}>{shortStockLabel}</small>
+          <small className={`stock-chip ${boxPrices.length ? "ready" : stockTone}`}>{boxPrices.length ? "Por caixa" : family ? "Sob consulta" : shortStockLabel}</small>
         </div>
-        <IntentLink href={`/produto/${product.slug}`} className="product-card-title" title={product.name}>
+        <IntentLink href={href} className="product-card-title" title={product.name}>
           <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
         </IntentLink>
         {/* The card grid has one tag row. A second wrapper creates an implicit column. */}
@@ -114,7 +127,30 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
             ))}
           </div>
         ) : null}
-        {held ? (
+        {boxes && !boxPrices.length && !(exact && !ref) ? (
+          <div className="product-card-bottom">
+            <div className={buyingStyles.cardPrice}>
+              <strong>Sob consulta</strong>
+              <small>Confirme o preço e a embalagem.</small>
+            </div>
+            <IntentLink className={`button secondary ${buyingStyles.consultCard}`} href={ref ? href : href + "#referencias"}>
+              Consultar referência
+            </IntentLink>
+          </div>
+        ) : boxes && boxPrices.length ? (
+          <div className="product-card-bottom">
+            <div className={buyingStyles.cardPrice}>
+              <div className={buyingStyles.cardUnitPrice}>
+                <strong>{money(startingPrice)}</strong>
+                <span>{Math.max(...boxPrices) !== startingPrice ? "a " + money(Math.max(...boxPrices)) : "por caixa"}</span>
+              </div>
+              <small>{boxes.packing} por caixa</small>
+            </div>
+            <IntentLink className={`button primary ${buyingStyles.consultCard}`} href={ref ? href : href + "#referencias"}>
+              {ref ? "Ver referência" : "Ver referências"}
+            </IntentLink>
+          </div>
+        ) : held || family ? (
           <div className="product-card-bottom">
             <div className={buyingStyles.cardPrice}>
               <strong>Preço e embalagem</strong>

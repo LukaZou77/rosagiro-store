@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ReferenceBoxPicker, referenceInquiry } from "@/components/ReferenceBoxes";
+import { hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { ProductCard } from "@/components/ProductCard";
@@ -50,11 +52,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return noIndexMetadata("Produto", "Produto RosaGiro indisponível.");
   }
 
+  const boxes = referenceBoxes(product);
   return storefrontMetadata({
     title: shouldDisplayProductBrand(product.brand.name) && !product.name.toLowerCase().includes(product.brand.name.toLowerCase()) ? `${product.name} | ${product.brand.name}` : product.name,
-    description: productMetaDescription(product),
+    description: boxes?.description ?? (hasReferenceBoxes(product.slug)
+      ? "Consulte nossa equipe para confirmar a referência, o preço e a quantidade por caixa."
+      : productMetaDescription(product)),
     path: `/produto/${await getProductCanonicalSlug(product)}`,
-    image: product.image
+    image: boxes?.available[0]?.image ?? product.image
   });
 }
 
@@ -115,17 +120,22 @@ export default async function ProductPage({ params }: PageProps) {
   if (!product || !product.active) notFound();
   const canonicalSlug = await getProductCanonicalSlug(product);
 
+  const boxes = referenceBoxes(product);
   const quantity = productOrderQuantityLimit(product);
-  const held = requiresCatalogConfirmation(product);
+  const family = hasReferenceBoxes(product.slug);
+  const held = requiresCatalogConfirmation(product) || (family && !boxes);
   const shadeLink = held ? await amoraShadeLink(product, getProduct) : null;
   const consultationOnly = isProductStockConsultationRequired(product);
   const stockLabel = productStockLabel(product);
   const stockTone = productStockTone(product);
   const activeSkus = product.skus.filter((sku) => sku.active).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-  const whatsappHref = buildProductWhatsAppHref(product, storeProfile.whatsapp);
+  const whatsappHref = family ? referenceInquiry(product, storeProfile.whatsapp) : buildProductWhatsAppHref(product, storeProfile.whatsapp);
   const trustSignals = storeTrustSignals(storeProfile);
   const skuImages = activeSkus.map((sku) => sku.image).filter((image): image is string => Boolean(image));
-  const { gallery, description: editorialDescription } = reviewedProductDetail(
+  const { gallery, description: editorialDescription } = boxes ? {
+    gallery: boxes.available.map(option => option.image),
+    description: boxes.description
+  } : reviewedProductDetail(
     product.slug,
     orderProductDetailImages(product.image, product.gallery, skuImages),
     productEditorialDescription(product.descriptionPt)
@@ -137,7 +147,10 @@ export default async function ProductPage({ params }: PageProps) {
   const promotion = held ? null : productPromotionPricing(product);
   const wholesaleLines = productWholesaleLines({
     ...product,
-    wholesalePackage: salesTermsForDisplay(
+    wholesalePackage: family
+      ? (boxes?.available.length ? "Caixas fechadas por referência. Confira o total de cada caixa antes de adicionar ao carrinho."
+        : "Confirme o preço e a quantidade por caixa pelo WhatsApp.")
+      : salesTermsForDisplay(
       product.slug, reviewedWholesaleText(product, packagePieces, packagePriceCents), packagePieces, packagePriceCents
     )
   }).map((line) =>
@@ -145,8 +158,8 @@ export default async function ProductPage({ params }: PageProps) {
       ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
       : line
   );
-  const available = Boolean(!consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
-  const storeLot = !consultationOnly && isStoreSalesLot({ slug: product.slug, packagePieces, packagePriceCents });
+  const available = Boolean(!family && !consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
+  const storeLot = !family && !consultationOnly && isStoreSalesLot({ slug: product.slug, packagePieces, packagePriceCents });
   const purchaseNotice = productDetailPurchaseNotice({ consultationOnly, packagePieces, packagePriceCents });
   const packageOrderable = available;
   const displayPrice = !consultationOnly && packagePieces && packagePriceCents
@@ -156,7 +169,18 @@ export default async function ProductPage({ params }: PageProps) {
   const priceLabel = isSourceCatalogConsultationProduct(product)
     ? sourceCatalogPriceLabel(product.wholesalePackage)
     : siteConfig.productConversion.priceLabel;
-  const productStructuredData = productJsonLd(product, canonicalSlug);
+  const productStructuredData = family ? null : productJsonLd(product, canonicalSlug);
+  const variants = boxes?.available.flatMap(box => {
+    const data = productJsonLd({
+      ...product, name: product.name + " · " + box.sku.code + " (" + box.label + ")",
+      image: box.image, gallery: [box.image], skus: product.skus.filter(s => s.id === box.sku.id), mpn: box.sku.code, gtin: null,
+      descriptionPt: boxes.description + " Caixa com " + boxes.packing + ".",
+      baseBoxPieces: 12, baseBoxPriceCents: box.total
+    }, canonicalSlug);
+    if (!data) return [];
+    const url = data.url + "#" + box.id;
+    return [{ ...data, "@id": url, url, offers: { ...data.offers, url } }];
+  });
 
   return (
     <StoreShell categories={categories}>
@@ -166,12 +190,12 @@ export default async function ProductPage({ params }: PageProps) {
           name: product.name,
           brand: product.brand.name,
           category: product.category.label,
-          priceCents: held ? undefined : displayPrice
+          priceCents: held || boxes ? undefined : displayPrice
         }}
       />
       <StructuredData
         data={[
-          ...(productStructuredData ? [productStructuredData] : []),
+          ...(variants ?? (productStructuredData ? [productStructuredData] : [])),
           breadcrumbJsonLd([
             { name: "Início", path: "/" },
             { name: product.category.label, path: `/categoria/${product.category.slug}` },
@@ -206,7 +230,7 @@ export default async function ProductPage({ params }: PageProps) {
           </p>
           <h1>{product.name}</h1>
           {promotion ? <p className={buyingStyles.promotionDetail}>Oferta · de <del>{money(promotion.regularPackagePriceCents)}</del> por embalagem</p> : null}
-          {!held && (!packagePieces || !packagePriceCents) ? (
+          {!boxes && !held && (!packagePieces || !packagePriceCents) ? (
             <>
               <p className="description product-commercial-summary">{productCommercialSummary(product)}</p>
               <div className="price-line wholesale-price-line">
@@ -215,12 +239,14 @@ export default async function ProductPage({ params }: PageProps) {
               </div>
             </>
           ) : null}
-          <div className={`purchase-panel ${available ? "" : "is-unavailable"}`}>
+          <div className={`purchase-panel ${available || boxes?.available.length ? "" : "is-unavailable"}`}>
             <div className={held ? `purchase-panel-heading ${buyingStyles.consultHeading}` : "purchase-panel-heading"}>
               <span>{siteConfig.productConversion.detailPanelTitle}</span>
-              <strong className={`stock-text ${stockTone}`}>{stockLabel}</strong>
+              <strong className={`stock-text ${boxes?.available.length ? "ready" : stockTone}`}>{boxes?.available.length ? "Por referência" : family ? "Sob consulta" : stockLabel}</strong>
             </div>
-            {held ? (
+            {boxes ? (
+              <ReferenceBoxPicker product={product} boxes={boxes} phone={storeProfile.whatsapp} limit={quantity} />
+            ) : held ? (
               <>
                 <p>Confirme o preço e a quantidade por embalagem com a nossa equipe.</p>
                 <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
@@ -291,7 +317,9 @@ export default async function ProductPage({ params }: PageProps) {
                 <strong>{siteConfig.productConversion.freightText}</strong>
               </div>
             </div>
-            {storeLot ? (
+            {boxes ? (
+              <p>Venda por caixa completa. Não é possível combinar referências dentro de uma caixa.</p>
+            ) : storeLot ? (
               <div className="fixed-package-note">
                 <strong>Lote de venda da RosaGiro</strong>
                 <span>{salesLotNote} O valor por unidade é apenas uma referência.</span>

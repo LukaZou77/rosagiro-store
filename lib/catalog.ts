@@ -70,6 +70,7 @@ const productCardSelect = {
   name: true,
   subcategory: true,
   priceCents: true,
+  compareAtPriceCents: true,
   baseBoxPriceCents: true,
   baseBoxPieces: true,
   promotionEnabled: true,
@@ -106,10 +107,11 @@ const productCardSelect = {
 } satisfies Prisma.ProductSelect;
 
 type SelectedCardProduct = Prisma.ProductGetPayload<{ select: typeof productCardSelect }>;
-export type CatalogCardProduct = Omit<SelectedCardProduct, "promotionEnabled" | "promotionPackagePriceCents" | "descriptionPt"> & {
+export type CatalogCardProduct = Omit<SelectedCardProduct, "compareAtPriceCents" | "promotionEnabled" | "promotionPackagePriceCents" | "descriptionPt"> & {
   promotionEnabled?: boolean;
   promotionPackagePriceCents?: number | null;
   descriptionPt?: string;
+  compareAtPriceCents?: number | null;
   matchedCodes?: string[];
   matchedShade?: string;
 };

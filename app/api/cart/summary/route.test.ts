@@ -472,6 +472,8 @@ test("preserves the complete cart response while selecting only fields used by w
   assert.equal("include" in queries[0], false);
   assert.equal("include" in queries[1], false);
   assert.deepEqual(queries[0].select, {
+    id: true,
+    compareAtPriceCents: true,
     slug: true,
     name: true,
     priceCents: true,
@@ -489,7 +491,7 @@ test("preserves the complete cart response while selecting only fields used by w
     inventory: { select: { quantity: true } },
     skus: {
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { quantity: true, active: true }
+      select: { id: true, code: true, name: true, image: true, priceCents: true, quantity: true, active: true }
     }
   });
   assert.deepEqual(queries[1].select, {

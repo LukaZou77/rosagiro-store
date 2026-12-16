@@ -16,7 +16,8 @@ export function AddToCartButton({
   unavailableLabel = "Sem estoque",
   wide = false,
   disabled = false,
-  analyticsItem
+  analyticsItem,
+  reference
 }: {
   slug: string;
   quantity: number;
@@ -26,6 +27,7 @@ export function AddToCartButton({
   unavailableLabel?: string;
   wide?: boolean;
   disabled?: boolean;
+  reference?: { slug: string; skuId: string; code: string };
   analyticsItem?: { name?: string; brand?: string; category?: string; priceCents?: number };
 }) {
   const { requireCustomerSession } = useCustomerSession();
@@ -48,7 +50,7 @@ export function AddToCartButton({
       else cart.push({ slug, quantity: nextQuantity });
       writeCart(cart);
       trackShoppingStage("cart_add");
-      trackProductEvent({ type: "ADD_TO_CART", slug, skuId: null, quantity: nextQuantity - currentQuantity, item: analyticsItem });
+      trackProductEvent({ type: "ADD_TO_CART", slug: reference?.slug ?? slug, skuId: reference?.skuId ?? null, quantity: nextQuantity - currentQuantity, item: analyticsItem });
     }
     setFeedback(nextQuantity > currentQuantity ? confirmationLabel : "Limite disponível no pedido");
     notifyQuickPurchaseOpen();
@@ -59,6 +61,7 @@ export function AddToCartButton({
   return (
     <button
       aria-live="polite"
+      aria-label={reference ? label + " · " + reference.code : undefined}
       className={wide ? "button primary wide" : undefined}
       disabled={disabled}
       type="button"

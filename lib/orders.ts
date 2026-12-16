@@ -1,5 +1,6 @@
 import "server-only";
 
+import { boxParent, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
 import { randomInt } from "node:crypto";
 import { invalidBrazilianDocumentMessage, parseBrazilianDocument } from "@/lib/brazilian-document";
 import type { CheckoutAttempt } from "@/lib/checkout-attempt";
@@ -197,7 +198,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
   if (!hasAcceptedSeparateFreight(input.freightSeparateAccepted)) {
     throw new OrderError("Confirme que o frete será combinado e pago separadamente, fora do site.");
   }
-  const slugs = input.items.map((item) => item.slug);
+  const slugs = [...new Set(input.items.map((item) => boxParent(item.slug)))];
   const products = await tx.product.findMany({
     where: { slug: { in: slugs }, active: true, deletedAt: null },
     include: {
@@ -210,8 +211,12 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
   const productBySlug = new Map(products.map((product) => [product.slug, product]));
 
   const lines = input.items.map((item) => {
-    const product = productBySlug.get(item.slug);
+    const resolved = resolveBox(item.slug, productBySlug.get(boxParent(item.slug)));
+    const product = resolved?.product;
     if (!product) throw new OrderError("Um produto do carrinho não está mais disponível.");
+    if (!resolved.sku && hasReferenceBoxes(product.slug)) {
+      throw new OrderError("Escolha uma referência disponível na página do produto.");
+    }
     if (isProductStockConsultationRequired(product)) {
       throw new OrderError(`${product.name}: confirme estoque, preço e embalagem pelo WhatsApp antes de finalizar.`);
     }
@@ -232,6 +237,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     const packageCount = item.quantity / packagePieces;
     return {
       product,
+      sku: resolved.sku,
       quantity: item.quantity,
       packagePieces,
       packageCount,
@@ -308,13 +314,13 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
       items: {
         create: lines.map((line) => ({
           productId: line.product.id,
-          productSkuId: null,
+          productSkuId: line.sku?.id ?? null,
           productSlug: line.product.slug,
           productName: line.product.name,
           productBrand: line.product.brand.name,
           productImage: line.product.image,
-          productSkuName: null,
-          productSkuCode: null,
+          productSkuName: line.sku?.name ?? null,
+          productSkuCode: line.sku?.code ?? null,
           unitPriceCents: line.priceCents,
           quantity: line.quantity,
           packagePieces: line.packagePieces,
