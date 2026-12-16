@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { StoreShell } from "@/components/StoreShell";
@@ -11,6 +12,43 @@ import { breadcrumbJsonLd, guideArticleJsonLd, noIndexMetadata, storefrontMetada
 import { getStoreProfile } from "@/lib/store-profile";
 import { formatDatePtBr } from "@/lib/date-format";
 import { buildGeneralWhatsAppHref } from "@/lib/whatsapp";
+
+// Link only the reviewed paragraph. A later editorial change must not get an outdated insertion.
+const guideAnchors: Readonly<Record<string, string>> = {
+  "como-funciona-frete-e-retirada-no-atacado": "O pagamento feito no site inclui somente os produtos. O frete não está incluído nesse pagamento e não é cobrado pelo site.",
+  "como-montar-pedido-misto-atacado": "Na RosaGiro, o pedido mínimo atual para compras no atacado é de R$ 500,00 em produtos. Você pode combinar categorias, itens e marcas diferentes no mesmo carrinho para alcançar esse valor. O frete não entra nesse mínimo nem no total pago pelo site.",
+  "entenda-caixa-fechada-caixa-master-e-minimo-por-item": "Caixa master é uma embalagem maior, normalmente usada para reunir unidades ou caixas menores. Esse termo só vale quando estiver informado para o produto ou confirmado pelo atendimento. Uma caixa master não substitui automaticamente a caixa fechada e também não define um mínimo único para todo o catálogo."
+};
+
+function guideParagraph(slug: string, text: string, paragraphs: string[]) {
+  const original = <p>{text}</p>;
+  if (text !== guideAnchors[slug] || paragraphs.indexOf(text) !== paragraphs.lastIndexOf(text)) return original;
+
+  switch (slug) {
+    case "como-montar-pedido-misto-atacado":
+      return (
+        <>
+          {original}
+          <p>Para entender como a cotação é tratada depois da compra, consulte o{" "}
+          <Link href="/guias/como-funciona-frete-e-retirada-no-atacado">guia sobre frete e retirada</Link>.</p>
+        </>
+      );
+    case "como-funciona-frete-e-retirada-no-atacado": {
+      const index = text.indexOf("frete");
+      return <p>{text.slice(0, index)}<Link href="/entrega">frete</Link>{text.slice(index + "frete".length)}</p>;
+    }
+    case "entenda-caixa-fechada-caixa-master-e-minimo-por-item":
+      return (
+        <>
+          {original}
+          <p>Se você for combinar produtos e marcas no mesmo carrinho, veja como montar um{" "}
+          <Link href="/guias/como-montar-pedido-misto-atacado">pedido misto</Link>.</p>
+        </>
+      );
+    default:
+      return original;
+  }
+}
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -91,7 +129,7 @@ export default async function GuideArticlePage({ params }: PageProps) {
 
         <div className="guide-article-body">
           {paragraphs.map((paragraph, index) => (
-            <p key={`${article.slug}-${index}`}>{paragraph}</p>
+            <Fragment key={`${article.slug}-${index}`}>{guideParagraph(article.slug, paragraph, paragraphs)}</Fragment>
           ))}
         </div>
 
