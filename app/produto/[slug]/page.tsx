@@ -173,7 +173,9 @@ export default async function ProductPage({ params }: PageProps) {
   const variants = boxes?.available.flatMap(box => {
     const data = productJsonLd({
       ...product, name: product.name + " · " + box.sku.code + " (" + box.label + ")",
-      image: box.image, gallery: [box.image], skus: product.skus.filter(s => s.id === box.sku.id), mpn: box.sku.code, gtin: null,
+      image: box.image, gallery: [box.image],
+      skus: product.skus.filter(s => s.id === box.sku.id).map(s => ({ ...s, image: box.image })),
+      mpn: box.sku.code, gtin: null,
       descriptionPt: boxes.description + " Caixa com " + boxes.packing + ".",
       baseBoxPieces: 12, baseBoxPriceCents: box.total
     }, canonicalSlug);

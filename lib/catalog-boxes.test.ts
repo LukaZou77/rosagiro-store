@@ -25,9 +25,20 @@ test("an exact reference uses the verified image, SKU and sealed-box total", () 
   assert.equal(product.baseBoxPriceCents, null);
 });
 
-test("the disputed brown variant and unknown keys never inherit the black variant's price", () => {
-  assert.equal(referenceBoxes(product)?.available.length, 1);
-  assert.equal(resolveBox(product.slug + "#ref-la3001-b", product), null);
+test("the confirmed brown variant has its own SKU and 12-piece display without affecting black", () => {
+  const brown = product.slug + "#ref-la3001-b";
+  assert.equal(referenceBoxes(product)?.available.length, 2);
+  const line = resolveBox(brown, product);
+  assert.equal(line?.sku?.id, product.skus[1].id);
+  assert.equal(line?.product.baseBoxPriceCents, 1440);
+  assert.equal(line?.product.baseBoxPieces, 12);
+  assert.equal(line?.product.image, "/catalog/confirmed/la3001-b.svg");
+  const drift = { ...product, skus: [product.skus[0], { ...product.skus[1], image: "different" }] };
+  assert.equal(resolveBox(brown, drift), null);
+  assert.equal(resolveBox(key, drift)?.sku?.code, "LA3001-A");
+});
+
+test("unknown keys cannot inherit another SKU's price", () => {
   assert.equal(resolveBox(key + "-unknown", product), null);
   assert.equal(resolveBox(key, { ...product, slug: "other" }), null);
 });

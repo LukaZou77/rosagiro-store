@@ -38,6 +38,7 @@ const salesLots = new Map<string, readonly [number, number]>([
 
 // The catalog unit prefix drives the reference price. Display the actual sales terms.
 const reviewedPacks = new Map<string, readonly [number, number]>([
+  ["cosmetic-set-maleta-sereia-love-rain-lr91198", [1, 25800]],
   ["hudamoji-po-compacto-e-po-solto-hdpodp001", [12, 15120]],
   ["maleta-de-maquiagem-com-duas-camadas-love-rain-lr-2505", [1, 4800]],
   ["maleta-de-maquiagem-com-gavetas-love-rain-lr-2509", [1, 19800]],

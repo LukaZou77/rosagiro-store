@@ -13,18 +13,19 @@ type Source = {
   compareAtPriceCents?: number | null;
 };
 
-type Reference = { id: string; code: string; label: string; image: string; total: number | null };
+type Reference = { id: string; code: string; label: string; image: string; total: number | null; display?: string };
 type Board = { id: string; price: number; pieces: number | null; description: string; packing: string; options: Reference[] };
 
 // Verified supplier boards, 2026-12-16. Prices are whole-box cents, never rounded unit prices × 12.
-// A null price is an explicit inquiry, even if an outdated price is still visible on the old board.
+// Owner-confirmed totals supersede conflicting printed terms for K026-4, LA3001-B and LB08-03-3.
+// Keep matching the original SKU image before using the storefront presentation.
 const boards: Record<string, Board> = {
   "creme-facial-kakaziyan-k026": {
     id: "rgdrive_741114e3df62595351b19f71", price: 1200, pieces: null,
     description: "Creme facial Kakaziyan. As referências da linha K026 são identificadas pela cor da embalagem.",
     packing: "12 cremes",
     options: [
-      { code: "K026-4", label: "Embalagem laranja", total: null,
+      { code: "K026-4", label: "Embalagem laranja", total: 14400, display: "/catalog/confirmed/k026-4.svg",
         id: "rgsku_55fc41d386b150ddf84881bb", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1KwwcI6gXLP3XEX0iVw5qrOC9iop_FIK-/7508b1afb3bae8aecf28dcb03e56d930bcabdca17381110df83ac411c3b88717.jpg" },
       { code: "K026-5", label: "Embalagem vermelha", total: 14400,
         id: "rgsku_957d9b75004b97c664bba1c9", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1yqmAaSElivOgtSTzww4V4sWm632HO5NZ/f7729aede38826667b2cc6afae10d7a43f3e1299c1db066b0bf2c1138060e872.jpg" },
@@ -45,7 +46,7 @@ const boards: Record<string, Board> = {
     options: [
       { code: "LA3001-A", label: "Preto", total: 1440,
         id: "rgsku_9476a36cc30e0396b4f8469c", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1vNlt-8WGowHDB-H-cOmTO09HG2e997jz/258f6a38bb693f5c2135607ca5cef9e69e356375801b50e831cf7955356dd8ef.jpg" },
-      { code: "LA3001-B", label: "Marrom", total: null,
+      { code: "LA3001-B", label: "Marrom", total: 1440, display: "/catalog/confirmed/la3001-b.svg",
         id: "rgsku_533eda482e871e4cf08ebfd3", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1dYRnacB6M2ED5s9q27QgkDfQylJIk3de/7d28889e88fb6a163fa06d9df58f4a3d1d2aa089669329724984150a9cd96edb.jpg" }
     ]
   },
@@ -73,7 +74,7 @@ const boards: Record<string, Board> = {
         id: "rgsku_092e791c9790ab6c767d1866", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1PTdJx69TQ8Gn7o8rEK84FbhhisjD7kun/cddc21901696db0e84cbb6a5ff8c6309f59c79e4c96fae5a56fa9256d2957786.jpg" },
       { code: "LB08-03-2", label: "Modelo 2", total: 4800,
         id: "rgsku_d041d316d39343968a5349c6", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/12AYSf38tXkoN6DKBffZyuxLPShBzJQhp/b238bdde361828b3b39cdd2ae3fb5d925484b082da3856c3f3815d8ff38726f2.jpg" },
-      { code: "LB08-03-3", label: "Modelo 3", total: null,
+      { code: "LB08-03-3", label: "Modelo 3", total: 4800, display: "/catalog/confirmed/lb08-03-3.svg",
         id: "rgsku_53b3c8a803d3458e0823abec", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1jAKV9yn_d8SvuMamDo5c_4rmqp4EyCiQ/af8395ea9f63c20c00a4cf74153fa874f35c92b97d3c4c2fb518b4f2f9789d6c.jpg" },
       { code: "LB08-03-4", label: "Modelo 4", total: 4800,
         id: "rgsku_2a718a72a6bc986379c17c03", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1jp5wb0e4Gd_UWBJXGRWTfQehyr4v5Sko/ef0239cd7c601f874ef59a5089fcaf641d8a83a22c223c0707fd9d3fc52280b4.jpg" },
@@ -114,7 +115,7 @@ export function referenceBoxes(p: Source) {
     if (!sku) return [];
     const id = "ref-" + r.code.toLowerCase();
     const total = sku.priceCents === board.price && sku.image === r.image ? r.total : null;
-    return [{ id, key: p.slug + "#" + id, sku, label: r.label, image: r.image, total }];
+    return [{ id, key: p.slug + "#" + id, sku, label: r.label, image: r.display ?? r.image, total }];
   });
   const available = options.filter(r => r.total !== null);
   return { options, available, description: board.description, packing: board.packing };

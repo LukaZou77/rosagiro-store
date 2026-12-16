@@ -23,6 +23,7 @@ const SOURCE_BOARD_PATH = /^\/products\/boards\/[^/]+\/[a-f0-9]{64}\.(?:jpe?g|pn
  */
 export function isSourceBoardImage(src?: string | null) {
   if (!src) return false;
+  if (/^\/catalog\/confirmed\/(lr91198|k026-4|la3001-b|lb08-03-3)\.svg$/.test(src)) return true;
 
   try {
     const url = new URL(src);
