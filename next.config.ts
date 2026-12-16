@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { retiredProductRoutes } from "./lib/catalog-redirects";
 
 const isDevelopment = process.env.NODE_ENV === "development";
 
@@ -123,8 +124,13 @@ const nextConfig: NextConfig = {
         has: [{ type: "host", value: "www.rosagiro.com.br" }],
         destination: "https://rosagiro.com.br/:path*",
         permanent: true
-      }
-    ];
+        },
+        ...retiredProductRoutes.map(({ from, to }) => ({
+          source: `/produto/${from}`,
+          destination: `/produto/${to}`,
+          statusCode: 301 as const
+        }))
+      ];
   },
   async headers() {
     return [

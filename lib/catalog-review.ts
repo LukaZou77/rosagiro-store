@@ -1,3 +1,5 @@
+import { retiredProductRoutes } from "./catalog-redirects";
+
 // Explicit product holds after catalog review. A missing feed never triggers a hold.
 export const catalogReviewSlugs = [
   "base-liquida-soft-matte-fenzza-fz35038",
@@ -5,14 +7,13 @@ export const catalogReviewSlugs = [
   "base-liquida-full-cover-febella-bb50410",
   "base-liquida-full-cover-febella-bb50410-01",
   // Pending an exact current catalog match or confirmation of the sales pack.
-  "ardell-cola-escura-para-cilios-individuais-lashtite-234716",
   "base-em-bastao-matte-base-stick-belle-angel-rb018",
   "base-facial-soft-matte-pink21-cs5673",
   "base-facial-super-matte-pink21-cs6430",
   "base-matte-amora-pink21-cs6942",
-  // Dermachem: confirm barcode and official supplier terms before reopening.
-  "agua-micelar-dermachem-acido-salicilico-7908346903548",
-  "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039"
+  // Blue cleanser: no current supplier price. Suppress stale quotes on old carts too.
+  "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
+  ...retiredProductRoutes.map((entry) => entry.from)
 ];
 
 export function requiresCatalogConfirmation(product: { slug?: string }) {

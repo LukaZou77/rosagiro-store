@@ -6,6 +6,7 @@ import { productCardPricing, productWholesaleOrderQuantityLimit } from "./produc
 import { isProductStockConsultationRequired } from "./source-catalog-product";
 import { buildCartWhatsAppHref, buildProductWhatsAppHref } from "./whatsapp";
 import { productJsonLd, productMetaDescription } from "./seo";
+import { replacementForBarcode } from "./catalog-redirects";
 
 const yya = "base-liquida-matte-yoyo-maquiamor-yya-a25";
 const fixture = {
@@ -18,13 +19,13 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
   const slugs = [
     "base-liquida-soft-matte-fenzza-fz35038", "base-liquida-soft-matte-fenzza-fz35038-a",
     "base-liquida-full-cover-febella-bb50410", "base-liquida-full-cover-febella-bb50410-01",
-    "ardell-cola-escura-para-cilios-individuais-lashtite-234716",
     "base-em-bastao-matte-base-stick-belle-angel-rb018",
     "base-facial-soft-matte-pink21-cs5673",
     "base-facial-super-matte-pink21-cs6430",
     "base-matte-amora-pink21-cs6942",
+    "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
     "agua-micelar-dermachem-acido-salicilico-7908346903548",
-    "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039"
+    "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6"
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
   for (const slug of slugs) {
@@ -47,7 +48,33 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
   }
 });
 
-test("only the five confirmed packs reopen with the original full package total and no obsolete hold copy", () => {
+test("only the verified salicylic barcode resolves to the individual 250 ml offer", () => {
+  assert.equal(replacementForBarcode("7908346903548"), "agua-micelar-acido-salicilico-dermachem-250ml");
+  for (const code of ["", "790834690354", "7908346903548-01", "7908346902039", "234716"]) {
+    assert.equal(replacementForBarcode(code), undefined);
+  }
+});
+
+test("Ardell and green cleanser sell in lots of 12, with no hold on the existing blue offers", () => {
+  for (const [slug, unit] of [
+    ["ardell-cola-escura-para-cilios-individuais-lashtite-234716", 850],
+    ["agua-micelar-acido-salicilico-dermachem-250ml", 700]
+  ] as const) {
+    const product = {
+      ...fixture, slug, priceCents: unit, baseBoxPieces: 12, baseBoxPriceCents: 12 * unit,
+      descriptionPt: "Atacado", wholesalePackage: null, stockStatus: "Em estoque",
+      category: { label: "Teste" }, image: "/product.jpg", gallery: [], skus: []
+    };
+    assert.equal(requiresCatalogConfirmation(product), false);
+    assert.equal(productCardPricing(product).unitPriceCents, unit);
+    assert.equal(productJsonLd(product as unknown as Parameters<typeof productJsonLd>[0])?.offers.price, (12 * unit / 100).toFixed(2));
+  }
+  for (const slug of ["ativador-facial-de-limpeza-hidratante-dermachem-120ml", "dermachem-ativador-facial-de-limpeza-hidratante-com-efeito-matte-4673e11f", "dermachem-agua-micelar-10-em-1-b6d7342b"]) {
+    assert.equal(requiresCatalogConfirmation({ slug }), false);
+  }
+});
+
+test("the five confirmed packs reopen with the original full package total and no obsolete hold copy", () => {
   const cases = [
     ["alinhador-anti-frizz-wax-stick-pink21-cs7129", 12, 11160, "Alinhador anti-frizz Wax Stick PINK21 CS7129."],
     ["aozy-gloss-labial-sweet-life-al211", 24, 15600, "Gloss labial Sweet Life AOZY, modelo AL211."],

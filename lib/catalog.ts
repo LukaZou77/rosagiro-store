@@ -1,4 +1,5 @@
 import { catalogReviewSlugs } from "@/lib/catalog-review";
+import { replacementForBarcode } from "@/lib/catalog-redirects";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import "server-only";
 
@@ -134,6 +135,8 @@ function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCo
   const { categorySlug, subcategory, brandName, stockFilter = "all", activeOnly = true } = options;
   const query = options.query?.trim().replace(/[\\%_]/g, "\\$&");
   const searchWhere: Prisma.ProductWhereInput[] = [];
+  const replacement = query && replacementForBarcode(query);
+  if (replacement) searchWhere.push({ slug: replacement });
   if (codeMatches?.size) searchWhere.push({ id: { in: [...codeMatches.keys()] } });
   // A word like "batom" may be both a SKU and a product name. Keep both results.
   const hasStoredModelCode = Boolean(query && codeMatches?.size && catalogCodeTerms(query)?.titlePattern &&
