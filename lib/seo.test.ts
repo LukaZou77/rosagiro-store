@@ -376,3 +376,113 @@ test("uses the category canonical and noindex for subcategory filters", () => {
     { canonicalPath: "/categoria/labios", shouldNoIndex: true }
   );
 });
+
+test("keeps the purchase minimum and package prices complete across the eight sampled products", () => {
+  const sampledProducts: Array<[string, string, number]> = [
+    ["Apiderm Esfoliante corporal e facial de maracujá", "Apiderm", 9000],
+    ["Apiderm Esfoliante corporal e facial de melancia", "Apiderm", 9000],
+    ["Apiderm Esfoliante corporal e facial de morango", "Apiderm", 9000],
+    ["Apinil Gelatina capilar antifrizz Babbaloko Uva", "Apinil", 7800],
+    ["Bálsamo labial Lip Balm Glam Bobbi Rara BRB-465", "Bobbi Rara", 11520],
+    ["Base Líquida Oh My Skin Miss Corina 25 ml D-009", "Miss Corina", 18000],
+    ["Base Líquida Ruby Rose Blow Oh My Skin HB-M303", "Ruby Rose", 41400],
+    ["Isis Óleo hidratante corporal Uva Merlot IS1109", "Isis", 9120]
+  ];
+
+  for (const [name, brand, packagePrice] of sampledProducts) {
+    const product = {
+      ...sampleProduct,
+      name,
+      brand: { ...sampleProduct.brand, name: brand },
+      baseBoxPriceCents: packagePrice,
+      descriptionPt: ""
+    };
+    const description = productMetaDescription(product);
+    const packageAmount = (packagePrice / 100).toFixed(2).replace(".", ",");
+
+    assert.ok(description.length <= META_DESCRIPTION_MAX_LENGTH, name);
+    assert.ok(description.includes(name), name);
+    assert.ok(description.includes(`R$ ${packageAmount} por embalagem`), name);
+    assert.match(description, /\bdisponível para pedido\b/i, name);
+    assert.match(description, /Pedido mínimo R\$ 500,00\.$/, name);
+    assert.equal(productJsonLd(product)?.description, description, name);
+  }
+});
+
+test("keeps minimum order, quantity and delivery complete for long category and brand metadata", () => {
+  const category = categoryMetaDescription("Olhos e Sobrancelhas", 871);
+  const brand = brandMetaDescription("Lovely by Face Beautifull", 46, 12);
+
+  assert.match(category, /^Olhos e Sobrancelhas no atacado: 871 produtos por embalagem fechada\./);
+  assert.match(category, /Pedido mínimo R\$ 500,00\. Entrega no Brasil\.$/);
+  assert.match(brand, /^Página 12: Lovely by Face Beautifull no atacado\. 46 produtos por embalagem fechada\./);
+  assert.match(brand, /Pedido mínimo de R\$ 500,00\. Entrega no Brasil\.$/);
+  assert.ok(category.length <= META_DESCRIPTION_MAX_LENGTH);
+  assert.ok(brand.length <= META_DESCRIPTION_MAX_LENGTH);
+});
+
+test("keeps the exact promotion price and purchase terms with an oversized product title", () => {
+  const product = {
+    ...sampleProduct,
+    name: "Batom líquido de acabamento acetinado com aplicação precisa e apresentação especial para exposição no balcão da loja",
+    baseBoxPieces: 120,
+    baseBoxPriceCents: 180000,
+    promotionEnabled: true,
+    promotionPackagePriceCents: 123450
+  };
+
+  const description = productMetaDescription(product);
+  const data = productJsonLd(product);
+
+  assert.equal(description, "R$ 1.234,50 por embalagem. Disponível para pedido. Pedido mínimo R$ 500,00.");
+  assert.equal(data?.offers.price, "1234.50");
+  assert.ok(data?.additionalProperty.some((entry) => entry.name === "Unidades por embalagem" && entry.value === "120"));
+});
+
+test("retains the consultation instruction when the product title exceeds the metadata budget", () => {
+  const product = {
+    ...sampleProduct,
+    slug: "base-liquida-soft-matte-fenzza-fz35038",
+    name: "Base líquida de acabamento matte com apresentação especial para revenda e reposição de vitrine",
+    baseBoxPriceCents: 975
+  };
+
+  const description = productMetaDescription(product);
+  assert.ok(description.length <= META_DESCRIPTION_MAX_LENGTH);
+  assert.match(description, /Confirme estoque, preço e quantidade por embalagem pelo WhatsApp\.$/);
+  assert.doesNotMatch(description, /R\$/);
+  assert.equal(productJsonLd(product), null);
+});
+
+test("keeps pack quantity, full amounts, and color conditions in the source Product description", () => {
+  const descriptionPt = [
+    "Base líquida Love Rain da linha Cover Up, com acabamento matte.",
+    "Referência LR-F2016-1, cor 01.",
+    "Esta oferta contém 10 unidades da mesma cor, por R$ 70,00, equivalente a R$ 7,00 por unidade.",
+    "Compra em múltiplos de 10 unidades.",
+    "A cartela de cores é uma referência: neste link, o envio corresponde somente à cor 01 exibida no anúncio."
+  ].join(" ");
+  const data = productJsonLd({ ...sampleProduct, descriptionPt, mpn: null });
+
+  assert.ok(descriptionPt.length > 300);
+  assert.equal(data?.description, descriptionPt);
+  assert.equal(data?.sku, undefined);
+  assert.equal(data?.mpn, undefined);
+});
+
+test("keeps the complete editorial freight condition in meta and social previews", () => {
+  const description = "Entrega para todo o Brasil. O pagamento no site inclui somente os produtos; o frete é calculado e cobrado separadamente após sua aprovação.";
+  const metadata = storefrontMetadata({ title: "Entrega", description, path: "/entrega" });
+
+  assert.ok(description.length > META_DESCRIPTION_MAX_LENGTH);
+  assert.equal(metadata.description, description);
+  assert.equal(metadata.openGraph?.description, description);
+  assert.equal(metadata.twitter?.description, description);
+  assert.equal(metadata.title, "Entrega");
+});
+
+test("a package over the order limit never reads as available", () => {
+  const description = productMetaDescription({ ...sampleProduct, baseBoxPieces: 2_147_483_648, baseBoxPriceCents: 1200000 });
+  assert.match(description, /\bindisponível para pedido\b/i);
+  assert.doesNotMatch(description, /\bdisponível para pedido\b/i);
+});

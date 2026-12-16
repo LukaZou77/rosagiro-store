@@ -51,10 +51,19 @@ type CatalogIndexingInput = {
 export const MIN_INDEXABLE_BRAND_PRODUCTS = 3;
 export const META_DESCRIPTION_MAX_LENGTH = 130;
 
+function normalizeDescription(value: string) {
+  return value.replace(/\s+/g, " ").trim();
+}
+
 function compactText(value: string, maxLength = 155) {
-  const text = value.replace(/\s+/g, " ").trim();
+  const text = normalizeDescription(value);
   if (text.length <= maxLength) return text;
   return `${text.slice(0, maxLength - 3).trimEnd()}...`;
+}
+
+function catalogMetaDescription(candidates: string[], fallback: string) {
+  return candidates.map(normalizeDescription).find((description) => description.length <= META_DESCRIPTION_MAX_LENGTH)
+    ?? normalizeDescription(fallback);
 }
 
 function absoluteImageUrl(path: string | null | undefined) {
@@ -121,7 +130,8 @@ export function storefrontMetadata(input: {
   type?: "website" | "article";
 }): Metadata {
   const canonical = publicCanonical(input.path);
-  const description = compactText(input.description, META_DESCRIPTION_MAX_LENGTH);
+  // Keep editorial copy intact so conditions such as freight approval survive.
+  const description = normalizeDescription(input.description);
   const usesDefaultImage = !input.image;
   const image = absoluteImageUrl(input.image || siteConfig.brandAssets.ogImage);
   const openGraphImage = usesDefaultImage
@@ -175,10 +185,14 @@ export function brandMetadataTitle(name: string, page = 1) {
 
 export function brandMetaDescription(name: string, count: number, page = 1) {
   const opening = page > 1 ? `Página ${page}: ` : "";
-  return compactText(
-    `${opening}${name} no atacado para revenda: ${count} ${count === 1 ? "produto" : "produtos"} por embalagem fechada, pedido mínimo de ${siteConfig.wholesale.minimumOrderLabel} e entrega no Brasil.`,
-    META_DESCRIPTION_MAX_LENGTH
-  );
+  const products = `${count} ${count === 1 ? "produto" : "produtos"} por embalagem fechada`;
+  const minimum = siteConfig.wholesale.minimumOrderLabel;
+  const conditions = `${products}. Pedido mínimo de ${minimum}. Entrega no Brasil.`;
+  return catalogMetaDescription([
+    `${opening}${name} no atacado para revenda: ${products}, pedido mínimo de ${minimum} e entrega no Brasil.`,
+    `${opening}${name} no atacado. ${conditions}`,
+    `${opening}${name}. ${conditions}`
+  ], `${opening}${conditions}`);
 }
 
 export function brandIntroText(name: string, count: number) {
@@ -337,7 +351,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     "@id": siteUrl(`/produto/${canonicalSlug}#product`),
     url,
     name: productDisplayName(product.name, product.brand.name),
-    description: compactText(productEditorialDescription(product.descriptionPt) || productMetaDescription(product), 300),
+    description: normalizeDescription(productEditorialDescription(product.descriptionPt)) || productMetaDescription(product),
     ...(images.length ? { image: images } : {}),
     brand: shouldDisplayProductBrand(product.brand.name) ? {
       "@type": "Brand",
@@ -375,34 +389,46 @@ export function productMetaDescription(product: CatalogProduct) {
   const displayName = productDisplayName(product.name, product.brand.name);
   const nameIncludesBrand = displayName.toLocaleLowerCase("pt-BR").includes(product.brand.name.toLocaleLowerCase("pt-BR"));
   const productName = nameIncludesBrand || !shouldDisplayProductBrand(product.brand.name) ? displayName : `${displayName} da ${product.brand.name}`;
-  if (requiresCatalogConfirmation(product)) {
-    return compactText(`${productName} no atacado. Confirme estoque, preço e quantidade por embalagem pelo WhatsApp.`, META_DESCRIPTION_MAX_LENGTH);
-  }
-  if (consultationOnly) {
-    const priceLabel = sourceCatalogPriceLabel(product.wholesalePackage).toLocaleLowerCase("pt-BR");
-    return compactText(
-      `${productName} no atacado. ${priceLabel}: ${money(product.priceCents)}; estoque e embalagem via WhatsApp; mínimo ${siteConfig.wholesale.minimumOrderLabel}.`,
-      META_DESCRIPTION_MAX_LENGTH
-    );
-  }
+  const opening = `${productName} no atacado.`;
+  const displayOpening = `${displayName} no atacado.`;
   const minimum = `Pedido mínimo ${siteConfig.wholesale.minimumOrderLabel}.`;
+
+  const withPurchaseConditions = (details: string) => catalogMetaDescription([
+    `${opening} ${details}`,
+    `${displayOpening} ${details}`,
+    `${displayName}. ${details}`
+  ], details);
+
+  if (requiresCatalogConfirmation(product)) {
+    return withPurchaseConditions("Confirme estoque, preço e quantidade por embalagem pelo WhatsApp.");
+  }
+
   const packagePieces = productWholesalePackagePieces(product);
   const packagePrice = productWholesalePackagePriceCents(product);
-  if (!packagePieces || !packagePrice) {
-    if (isSourceCatalogConsultationProduct(product)) {
-      const priceLabel = sourceCatalogPriceLabel(product.wholesalePackage).toLocaleLowerCase("pt-BR");
-      return compactText(`${productName} no atacado. ${priceLabel}: ${money(product.priceCents)}; embalagem e preço via WhatsApp; mínimo ${siteConfig.wholesale.minimumOrderLabel}.`, META_DESCRIPTION_MAX_LENGTH);
+  if (consultationOnly || !packagePieces || !packagePrice) {
+    if (consultationOnly || isSourceCatalogConsultationProduct(product)) {
+      const priceLabel = sourceCatalogPriceLabel(product.wholesalePackage);
+      const consult = consultationOnly ? "Estoque e embalagem" : "Embalagem e preço";
+      return withPurchaseConditions(`${priceLabel}: ${money(product.priceCents)}. ${consult} via WhatsApp. ${minimum}`);
     }
-    return compactText(`${productName} no atacado. Embalagem e preço via WhatsApp. ${minimum}`, META_DESCRIPTION_MAX_LENGTH);
+    return withPurchaseConditions(`Embalagem e preço via WhatsApp. ${minimum}`);
   }
-  const stock = productOrderQuantityLimit(product) >= packagePieces ? "disponível para pedido" : "indisponível para pedido";
+
+  const available = productOrderQuantityLimit(product) >= packagePieces;
+  const stock = available ? "disponível para pedido" : "indisponível para pedido";
   const price = `${money(packagePrice)} por embalagem`;
   const reference = `aprox. ${money(wholesaleReferenceUnitPriceCents(packagePrice, packagePieces))}/un.`;
-  const descriptionWithReference = `${productName} no atacado. ${price} (${reference}), ${stock}. ${minimum}`;
-  if (packagePieces > 1 && descriptionWithReference.length <= META_DESCRIPTION_MAX_LENGTH) {
-    return descriptionWithReference;
-  }
-  return compactText(`${productName} no atacado. ${price}, ${stock}. ${minimum}`, META_DESCRIPTION_MAX_LENGTH);
+  const withReference = packagePieces > 1
+    ? [`${opening} ${price} (${reference}), ${stock}. ${minimum}`]
+    : [];
+  const compactConditions = `${price}. ${available ? "Disponível para pedido" : "Indisponível para pedido"}. ${minimum}`;
+  return catalogMetaDescription([
+    ...withReference,
+    `${opening} ${price}, ${stock}. ${minimum}`,
+    `${displayOpening} ${price}, ${stock}. ${minimum}`,
+    `${displayOpening} ${compactConditions}`,
+    `${displayName}. ${compactConditions}`
+  ], compactConditions);
 }
 
 export function categoryMetadataTitle(label: string, isAllCategory = false, page = 1) {
@@ -424,16 +450,18 @@ export function categoryIntroText(label: string, count: number, isAllCategory = 
 
 export function categoryMetaDescription(label: string, count: number, isAllCategory = false, page = 1) {
   const pageText = page > 1 ? `Página ${page}: ` : "";
-  if (isAllCategory) {
-    return compactText(
-      `${pageText}cosméticos no atacado para revenda: ${count} produtos por embalagem fechada, pedido mínimo ${siteConfig.wholesale.minimumOrderLabel} e entrega no Brasil.`,
-      META_DESCRIPTION_MAX_LENGTH
-    );
-  }
-  return compactText(
-    `${pageText}${label} no atacado: ${count} produtos para lojistas e revendedores, vendidos por embalagem fechada, pedido mínimo ${siteConfig.wholesale.minimumOrderLabel} e entrega no Brasil.`,
-    META_DESCRIPTION_MAX_LENGTH
-  );
+  const minimum = siteConfig.wholesale.minimumOrderLabel;
+  const products = `${count} ${count === 1 ? "produto" : "produtos"}`;
+  const subject = isAllCategory ? "Cosméticos" : label;
+  const current = isAllCategory
+    ? `${pageText}cosméticos no atacado para revenda: ${products} por embalagem fechada, pedido mínimo ${minimum} e entrega no Brasil.`
+    : `${pageText}${label} no atacado: ${products} para lojistas e revendedores, vendidos por embalagem fechada, pedido mínimo ${minimum} e entrega no Brasil.`;
+  const conditions = `${products} por embalagem fechada. Pedido mínimo ${minimum}. Entrega no Brasil.`;
+  return catalogMetaDescription([
+    current,
+    `${pageText}${subject} no atacado: ${conditions}`,
+    `${pageText}${subject}: ${conditions}`
+  ], `${pageText}${conditions}`);
 }
 
 export function storeSummaryForLlms(profile: StoreProfileView) {
