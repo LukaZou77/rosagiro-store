@@ -13,7 +13,7 @@ import { customerDisplayText, productDisplayName } from "@/lib/display-text";
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
 import { type CatalogPriceRange } from "@/lib/catalog-price-range";
 import { catalogPriceOrderedIds, isCatalogPriceSort } from "@/lib/catalog-price-order";
-import { catalogCodeTerms, compareCatalogCodeMatches, findCatalogCodeMatches, type CatalogCodeMatches } from "@/lib/catalog-code-search";
+import { catalogCodeTerms, compareCatalogCodeMatches, findCatalogCodeMatches, promotionVariantSlugs, type CatalogCodeMatches } from "@/lib/catalog-code-search";
 import { productPromotionPricing } from "@/lib/product-wholesale";
 
 export type CatalogProduct = {
@@ -360,9 +360,14 @@ export async function getProducts(options: ProductListOptions = {}) {
 }
 
 export async function getPromotionPage(page = 1, query = "") {
-  const codeMatches = await getCatalogCodeMatches(query.trim());
+  const variants = promotionVariantSlugs(query);
+  const codeMatches: CatalogCodeMatches = variants ? new Map() : await getCatalogCodeMatches(query.trim());
   const candidates = await prisma.product.findMany({
-    where: { ...productWhere({ query }, codeMatches), slug: { notIn: catalogReviewSlugs }, promotionEnabled: true },
+    where: {
+      ...productWhere(variants ? {} : { query }, codeMatches),
+      slug: { ...(variants ? { in: variants } : {}), notIn: catalogReviewSlugs },
+      promotionEnabled: true
+    },
     select: productCardSelect,
     orderBy: [{ featuredRank: "asc" }, { id: "asc" }]
   });

@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogCodeTerms } from "./catalog-code-search";
+import { catalogCodeTerms, promotionVariantSlugs } from "./catalog-code-search";
+
+test("the promotion parent lookup is limited to the three verified LR-F2016 colours", () => {
+  const slugs = [
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06"
+  ];
+  assert.deepEqual(promotionVariantSlugs("LR-F2016"), slugs);
+  assert.deepEqual(promotionVariantSlugs(" lr-f2016 "), slugs);
+  for (const query of ["", "LR-F2016-1", "LR-F2016-2", "LR-F2016-6", "LR-F2016-3", "LR-F20160", "LB03-16", "Love Rain"]) {
+    assert.equal(promotionVariantSlugs(query), undefined, query);
+  }
+});
 
 test("normalizes only code separators and casing, preserving the full variant code", () => {
   const terms = catalogCodeTerms("  hB–M 301-01  ");

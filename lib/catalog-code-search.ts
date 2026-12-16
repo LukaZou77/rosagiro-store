@@ -27,6 +27,13 @@ export function catalogCodeTerms(search: string) {
 
 export type CatalogCodeMatches = Map<string, { rank: number; codes: string[]; storedCode: boolean }>;
 
+// The regular 24-piece listing owns the parent code. Only these separate
+// colour listings are eligible for this parent lookup on the offers page.
+export function promotionVariantSlugs(query: string) {
+  if (query.trim().toUpperCase() !== "LR-F2016") return undefined;
+  return ["01", "02", "06"].map((shade) => `base-liquida-matte-love-rain-cover-up-lr-f2016-cor-${shade}`);
+}
+
 export async function findCatalogCodeMatches(
   db: Pick<Prisma.TransactionClient, "$queryRaw">,
   search: string
