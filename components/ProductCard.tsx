@@ -63,9 +63,6 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
       {matchedCodes.length === 1 ? "Código" : "Códigos"} {matchedCodes.join(", ")}
     </span>
   ) : null;
-  // These cards share one grid row for model codes and category tags.
-  const joinTags = codeTag && infoTags.length > 0 &&
-    (held || product.slug === "base-liquida-matte-yoyo-maquiamor-yya-a25");
   const { package: displayedPackage, displayPriceCents: displayPrice } = productCardPricing(product);
   const packagePieces = displayedPackage?.pieces;
   const promotion = held ? null : productPromotionPricing(product);
@@ -103,10 +100,13 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
         <IntentLink href={`/produto/${product.slug}`} className="product-card-title" title={product.name}>
           <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
         </IntentLink>
-        {codeTag && !joinTags ? <div className="product-card-tags">{codeTag}</div> : null}
-        {infoTags.length ? (
-          <div className="product-card-tags" aria-label={joinTags ? "Código, área de uso e tipo do produto" : "Área de uso e tipo do produto"}>
-            {joinTags ? codeTag : null}
+        {/* The card grid has one tag row. A second wrapper creates an implicit column. */}
+        {codeTag || infoTags.length ? (
+          <div
+            className="product-card-tags"
+            aria-label={infoTags.length ? (codeTag ? "Código, área de uso e tipo do produto" : "Área de uso e tipo do produto") : undefined}
+          >
+            {codeTag}
             {infoTags.map((tag) => (
               <span key={tag}>{tag}</span>
             ))}
