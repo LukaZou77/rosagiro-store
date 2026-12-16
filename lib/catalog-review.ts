@@ -4,16 +4,11 @@ export const catalogReviewSlugs = [
   "base-liquida-soft-matte-fenzza-fz35038-a",
   "base-liquida-full-cover-febella-bb50410",
   "base-liquida-full-cover-febella-bb50410-01",
-  // Awaiting stock confirmation. No direct checkout until individually cleared.
-  "agua-termal-fresh-mist-hudamoji-hdbc011",
-  "alinhador-anti-frizz-wax-stick-pink21-cs7129",
-  "aozy-gloss-labial-sweet-life-al211",
+  // Pending an exact current catalog match or confirmation of the sales pack.
   "ardell-cola-escura-para-cilios-individuais-lashtite-234716",
   "base-em-bastao-matte-base-stick-belle-angel-rb018",
   "base-facial-soft-matte-pink21-cs5673",
   "base-facial-super-matte-pink21-cs6430",
-  "base-hidratante-pink-tint-pink21-cs6374",
-  "base-liquida-soft-blend-miss-corina-d-004",
   "base-matte-amora-pink21-cs6942",
   // Dermachem: confirm barcode and official supplier terms before reopening.
   "agua-micelar-dermachem-acido-salicilico-7908346903548",
@@ -22,6 +17,22 @@ export const catalogReviewSlugs = [
 
 export function requiresCatalogConfirmation(product: { slug?: string }) {
   return Boolean(product.slug && catalogReviewSlugs.includes(product.slug));
+}
+
+// Leave later editorial updates intact, including any new consultation terms.
+const reopenedDescriptions = new Map([
+  ["alinhador-anti-frizz-wax-stick-pink21-cs7129", "Alinhador anti-frizz Wax Stick PINK21 CS7129."],
+  ["aozy-gloss-labial-sweet-life-al211", "Gloss labial Sweet Life AOZY, modelo AL211."],
+  ["base-hidratante-pink-tint-pink21-cs6374", "Base hidratante Pink Tint PINK21 CS6374."],
+  ["base-liquida-soft-blend-miss-corina-d-004", "Base líquida Soft Blend Miss Corina D-004."],
+  ["agua-termal-fresh-mist-hudamoji-hdbc011", "Água termal Fresh Mist Hudamoji HDBC011."],
+]);
+
+export function reviewedOrderDescription(slug: string, description: string) {
+  const original = reopenedDescriptions.get(slug);
+  return original && !requiresCatalogConfirmation({ slug }) && description === original + " Disponibilidade sob consulta."
+    ? original
+    : description;
 }
 
 const detailCorrections = new Map([
@@ -44,7 +55,7 @@ export function reviewedProductDetail(slug: string, gallery: string[], descripti
     return { gallery: gallery.filter((src) => !src.split(/[?#]/, 1)[0].endsWith(mismatch)), description };
   }
   const correction = detailCorrections.get(slug);
-  if (!correction) return { gallery, description };
+  if (!correction) return { gallery, description: reviewedOrderDescription(slug, description) };
   return {
     gallery: gallery.filter((src) => !src.split(/[?#]/, 1)[0].endsWith(correction.photo)),
     description: description.replace(correction.before, correction.after).trim()

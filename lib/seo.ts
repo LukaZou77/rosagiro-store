@@ -1,4 +1,4 @@
-import { requiresCatalogConfirmation } from "@/lib/catalog-review";
+import { requiresCatalogConfirmation, reviewedOrderDescription } from "@/lib/catalog-review";
 import type { Metadata } from "next";
 import type { CatalogProduct } from "@/lib/catalog";
 import type { CatalogPriceRange } from "@/lib/catalog-price-range";
@@ -351,7 +351,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     "@id": siteUrl(`/produto/${canonicalSlug}#product`),
     url,
     name: productDisplayName(product.name, product.brand.name),
-    description: normalizeDescription(productEditorialDescription(product.descriptionPt)) || productMetaDescription(product),
+    description: normalizeDescription(reviewedOrderDescription(product.slug, productEditorialDescription(product.descriptionPt))) || productMetaDescription(product),
     ...(images.length ? { image: images } : {}),
     brand: shouldDisplayProductBrand(product.brand.name) ? {
       "@type": "Brand",

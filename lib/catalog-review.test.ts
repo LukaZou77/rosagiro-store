@@ -18,15 +18,10 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
   const slugs = [
     "base-liquida-soft-matte-fenzza-fz35038", "base-liquida-soft-matte-fenzza-fz35038-a",
     "base-liquida-full-cover-febella-bb50410", "base-liquida-full-cover-febella-bb50410-01",
-    "agua-termal-fresh-mist-hudamoji-hdbc011",
-    "alinhador-anti-frizz-wax-stick-pink21-cs7129",
-    "aozy-gloss-labial-sweet-life-al211",
     "ardell-cola-escura-para-cilios-individuais-lashtite-234716",
     "base-em-bastao-matte-base-stick-belle-angel-rb018",
     "base-facial-soft-matte-pink21-cs5673",
     "base-facial-super-matte-pink21-cs6430",
-    "base-hidratante-pink-tint-pink21-cs6374",
-    "base-liquida-soft-blend-miss-corina-d-004",
     "base-matte-amora-pink21-cs6942",
     "agua-micelar-dermachem-acido-salicilico-7908346903548",
     "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039"
@@ -49,6 +44,35 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     assert.ok(message.includes(slug) && message.includes("estoque"));
     assert.ok(!message.includes("R$") && !message.includes("36 unidades"));
     assert.equal(requiresCatalogConfirmation({ slug: slug + "-outro" }), false);
+  }
+});
+
+test("only the five confirmed packs reopen with the original full package total and no obsolete hold copy", () => {
+  const cases = [
+    ["alinhador-anti-frizz-wax-stick-pink21-cs7129", 12, 11160, "Alinhador anti-frizz Wax Stick PINK21 CS7129."],
+    ["aozy-gloss-labial-sweet-life-al211", 24, 15600, "Gloss labial Sweet Life AOZY, modelo AL211."],
+    ["base-hidratante-pink-tint-pink21-cs6374", 24, 14160, "Base hidratante Pink Tint PINK21 CS6374."],
+    ["base-liquida-soft-blend-miss-corina-d-004", 36, 27000, "Base líquida Soft Blend Miss Corina D-004."],
+    ["agua-termal-fresh-mist-hudamoji-hdbc011", 24, 32380, "Água termal Fresh Mist Hudamoji HDBC011."],
+  ] as const;
+  for (const [slug, pieces, priceCents, text] of cases) {
+    const descriptionPt = text + " Disponibilidade sob consulta.";
+    const product = {
+      ...fixture, slug, descriptionPt, baseBoxPieces: pieces, baseBoxPriceCents: priceCents,
+      priceCents: Math.round(priceCents / pieces), wholesalePackage: null, stockStatus: "Em estoque",
+      category: { label: "Teste" }, image: "/product.jpg", gallery: [], skus: []
+    };
+    assert.equal(requiresCatalogConfirmation(product), false);
+    assert.equal(isProductStockConsultationRequired(product, false), false);
+    assert.ok(productWholesaleOrderQuantityLimit(product, false) >= pieces);
+    assert.deepEqual(productCardPricing(product).package, { pieces, priceCents });
+    assert.equal(reviewedProductDetail(slug, [], descriptionPt).description, text);
+    const updated = descriptionPt + " Lote novo.";
+    assert.equal(reviewedProductDetail(slug, [], updated).description, updated);
+    assert.equal(reviewedProductDetail(slug + "-outro", [], descriptionPt).description, descriptionPt);
+    const data = productJsonLd(product as unknown as Parameters<typeof productJsonLd>[0]);
+    assert.equal(data?.description, text);
+    assert.equal(data?.offers.price, (priceCents / 100).toFixed(2));
   }
 });
 
