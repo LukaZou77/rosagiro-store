@@ -130,6 +130,7 @@ try {
 
   page = await openRecovery(mobile);
   await page.getByRole("heading", { name: "Envie a mensagem pelo WhatsApp" }).waitFor();
+  await page.getByText(/Não o use para pagar via Pix/).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   for (const failure of ["offline", "gateway"]) {
     mobile.mock.nextError = failure;

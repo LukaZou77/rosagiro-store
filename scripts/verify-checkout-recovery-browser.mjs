@@ -261,6 +261,7 @@ try {
     }
     if (path === `/pedido/${number}/pagamento/verificar` && route.request().method() === "POST") {
       paymentChecks.push(route.request().postDataJSON());
+      if (mockVerificationState === "access") return route.fulfill({ status: 403 });
       return route.fulfill({ json: { state: mockVerificationState } });
     }
     return route.abort();
@@ -317,6 +318,12 @@ try {
   // A buyer who keeps the page in front can still check after the automatic window.
   await lateOrder.reload();
   await exhaustAutomaticChecks();
+  mockVerificationState = "access";
+  await lateVerify.click();
+  const recoverLink = lateOrder.getByRole("link", { name: "Acompanhar pedido", exact: true });
+  assert.equal(await recoverLink.getAttribute("href"), `/acompanhar-pedido?pedido=${number}`);
+  assert.equal(await lateOrder.getByRole("link", { name: "Continuar pagamento no Mercado Pago" }).count(), 0);
+  assert.deepEqual(paymentChecks.splice(0), [{}]);
   await lateOrder.evaluate(() => { window.savedOrderPaid = true; });
   mockVerificationState = "paid";
   await lateVerify.click();
@@ -400,7 +407,7 @@ try {
   await confirmationHeading.waitFor();
   assert.equal(await orderNumber.inputValue(), number);
   assert.equal(await orderDetails.getAttribute("href"), `/pedido/${number}`);
-  assert.equal(await trackOrder.getAttribute("href"), "/acompanhar-pedido");
+  assert.equal(await trackOrder.getAttribute("href"), `/acompanhar-pedido?pedido=${number}`);
   assert.equal(page.url(), "http://127.0.0.1:9242/");
   assert.equal(await page.evaluate(() => window.checkoutNavigationTarget), undefined);
   await copyNumber.click();
@@ -436,6 +443,7 @@ try {
   mockVerificationState = "available";
   await verifyPayment.press("Enter");
   assert.equal(await paymentLink.getAttribute("href"), `/pedido/${number}/pagamento`);
+  await page.getByText(/Para Pix, use o código gerado lá/).waitFor();
   assert.deepEqual(paymentChecks, [{}, {}]);
 
   const paymentCard = page.getByRole("region", { name: "Pagamento pelo Mercado Pago" });

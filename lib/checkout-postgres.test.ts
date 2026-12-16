@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test";
 import { NextRequest } from "next/server";
@@ -928,6 +928,79 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(saved[0].payment?.providerPreferenceId, null);
       assert.equal(preferences.length, 0);
     });
+  });
+
+  test("signed legacy WhatsApp proof restores only the intended order and fails closed on collisions", async () => {
+    const { POST: webhook } = await import("../app/api/webhooks/ycloud/route");
+    const { startOrderRecovery, canOpenRecoveredOrder, consultOrderRecovery } = await import("./order-recovery");
+    const { SESSION_SECRET: secret, YCLOUD_WEBHOOK_SECRET: webhookSecret } = checkoutEnvironment;
+    const prefix = `RG-MOBILE-${randomUUID()}`;
+    const customerEmail = `${prefix}@example.test`;
+    const subscriber = `8${randomInt(1_000_000, 10_000_000)}`;
+    const phone = "55859" + subscriber;
+    const legacy = "5585" + subscriber;
+    const base = {
+      customerName: prefix, customerEmail, customerCpf: "28001238938",
+      cep: "01001000", state: "SP", city: "Cidade Teste", district: "Bairro Teste", street: "Rua Teste", number: "1",
+      subtotalCents: 54_000, discountCents: 0, shippingCents: 0, totalCents: 54_000
+    };
+    const hashes: string[] = [];
+    async function challenge(previous?: string) {
+      const { token, state } = await startOrderRecovery(phone, secret, previous);
+      const hash = recoveryTokenHash(token)!;
+      hashes.push(hash);
+      return { token, hash, text: new URL(state.whatsappHref).searchParams.get("text")! };
+    }
+    async function send(text: string, sender = legacy, signingKey = webhookSecret) {
+      const body = JSON.stringify({
+        id: randomUUID(), type: "whatsapp.inbound_message.received",
+        whatsappInboundMessage: {
+          id: randomUUID(), type: "text", from: "+" + sender, to: RG_WHATSAPP_RECIPIENT, text: { body: text }
+        }
+      });
+      const time = Math.floor(Date.now() / 1000);
+      const signature = createHmac("sha256", signingKey).update(`${time}.${body}`).digest("hex");
+      return (await webhook(new Request(checkoutOrigin + "/api/webhooks/ycloud", {
+        method: "POST", body, headers: { "YCloud-Signature": `t=${time},s=${signature}` }
+      }))).status;
+    }
+    try {
+      await prisma.order.create({ data: { ...base, customerPhone: phone, orderNumber: prefix } });
+      const old = await challenge();
+      const current = await challenge(old.token);
+      const canOpen = () => canOpenRecoveredOrder(current.token, prefix);
+      assert.equal(await send(old.text), 204);
+      assert.equal(await send(current.text, legacy, "invalid"), 401);
+      assert.equal(await send(current.text, "5586" + subscriber), 204);
+      assert.equal(await send(current.text, "55859" + subscriber.slice(1)), 204);
+      assert.equal(await canOpen(), false);
+      assert.equal(await canOpenRecoveredOrder(old.token, prefix), false);
+      assert.equal(await send(current.text), 204);
+      assert.equal(await canOpen(), true);
+      assert.deepEqual(await consultOrderRecovery(current.token, secret, { cursor: null, orderNumber: prefix }), { orderNumber: prefix });
+      const verified = async () => (await prisma.orderRecoveryChallenge.findUniqueOrThrow({
+        where: { tokenHash: current.hash }
+      })).verifiedAt;
+      const firstVerification = await verified();
+      await send(current.text);
+      assert.deepEqual(await verified(), firstVerification);
+      const other = prefix + "-LEGACY";
+      await prisma.order.create({ data: { ...base, customerPhone: legacy.slice(2), orderNumber: other } });
+      assert.equal(await canOpenRecoveredOrder(current.token, other), false);
+      const conflict = await challenge();
+      await send(conflict.text);
+      assert.equal(await canOpenRecoveredOrder(conflict.token, prefix), false);
+      await send(conflict.text, phone);
+      assert.equal(await canOpenRecoveredOrder(conflict.token, prefix), true);
+      assert.equal(await canOpenRecoveredOrder(conflict.token, other), false);
+      const expired = await challenge();
+      await prisma.orderRecoveryChallenge.update({ where: { tokenHash: expired.hash }, data: { expiresAt: new Date(0) } });
+      await send(expired.text, phone);
+      assert.equal((await prisma.orderRecoveryChallenge.findUniqueOrThrow({ where: { tokenHash: expired.hash } })).verifiedAt, null);
+    } finally {
+      await prisma.order.deleteMany({ where: { customerEmail } });
+      await prisma.orderRecoveryChallenge.deleteMany({ where: { tokenHash: { in: hashes } } });
+    }
   });
 
   test("WhatsApp lookup opens the verified buyer's old linked order and only lists owned orders for a mismatched link", async () => {

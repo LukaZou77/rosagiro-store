@@ -6,6 +6,7 @@ import {
   newRecoveryToken,
   readOrderRecoveryProof,
   recoveryOrderNumber,
+  recoveryMobileFromLegacySender,
   recoveryPhoneDigits,
   recoveryTokenHash,
   recoveryWhatsAppHref
@@ -53,7 +54,20 @@ test("recovery accepts only the exact message and does not treat business-scoped
   assert.equal(readOrderRecoveryProof(inbound(text, { recipient: "+5511900000001" })), null);
   assert.equal(readOrderRecoveryProof(inbound(text, { messageType: "image" })), null);
   assert.equal(readOrderRecoveryProof(inbound(text, { sender: "BR.opaque" }))?.whatsappDigits, null);
+  assert.equal(readOrderRecoveryProof({
+    ...inbound(text), message: { fromUserId: sender, text: { body: text } }
+  })?.whatsappDigits, null);
   assert.equal(readOrderRecoveryProof(inbound(text, { sender: "+5511900000001" }))?.whatsappDigits, "5511900000001");
+});
+
+test("only legacy Brazilian mobile sender IDs expand, preserving DDD and all eight subscriber digits", () => {
+  assert.equal(recoveryMobileFromLegacySender("558598765432"), "5585998765432");
+  assert.equal(recoveryMobileFromLegacySender("553188765432"), "5531988765432");
+  for (const id of [
+    "5585998765432", "5531988765432", "558523456789", "558535678901", "558549876543",
+    "558559876543", "558569876543", "558579876543", "550098765432", "552398765432",
+    "548598765432", "8598765432", "55859876543", "BR.opaque", "55859876543x"
+  ]) assert.equal(recoveryMobileFromLegacySender(id), null, id);
 });
 
 test("the historical checkout phone formats resolve to the exact same verified WhatsApp", () => {

@@ -1065,7 +1065,7 @@ export function CheckoutClient({
                 ) : null}
               </div>
               <p className="checkout-order-recovery-note">
-                Guarde o número do pedido. Em outro aparelho, abra <Link href={orderTrackingPath}>Acompanhar pedido</Link> e confirme pelo WhatsApp usado na compra.
+                Guarde o número do pedido. Em outro aparelho, abra <Link href={`${orderTrackingPath}?pedido=${encodeURIComponent(confirmedOrder.orderNumber)}`} prefetch={false}>Acompanhar pedido</Link> e confirme pelo WhatsApp usado na compra.
               </p>
             </>
           ) : (

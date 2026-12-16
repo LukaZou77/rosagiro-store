@@ -9,11 +9,11 @@ import { orderTrackingPath } from "@/lib/site-config";
 import styles from "./MercadoPagoPaymentRecovery.module.css";
 
 const statusCopy = {
-  unknown: ["Status do pagamento a confirmar", "Confira o status deste pedido antes de pagar."],
+  unknown: ["Status do pagamento a confirmar", "Toque em “Verificar pagamento” para consultar o Mercado Pago antes de continuar."],
   checking: ["Verificando pagamento…", "Aguarde a resposta do Mercado Pago."],
   paid: ["Pagamento confirmado", "Recebemos o pagamento deste pedido."],
   processing: ["Pagamento em processamento", "O Mercado Pago está analisando o pagamento. Volte mais tarde para verificar de novo."],
-  available: ["Pagamento disponível", "Você pode continuar com o pagamento deste pedido."],
+  available: ["Pagamento disponível", "Escolha como pagar no Mercado Pago. Para Pix, use o código gerado lá. Se já houve débito, não pague de novo e fale conosco."],
   expired: ["Verificação de pagamento expirada", "Verifique o pagamento novamente para continuar neste pedido."],
   review: ["Pagamento precisa de conferência", "Fale com o atendimento antes de tentar pagar novamente."],
   canceled: ["Pedido cancelado", "O pagamento está indisponível para este pedido."],
@@ -175,7 +175,7 @@ export function MercadoPagoPaymentRecovery({
             </a>
           ) : null}
           {currentStatus === "access" ? (
-            <Link className="button primary" href={orderTrackingPath} prefetch={false}>Acompanhar pedido</Link>
+            <Link className="button primary" href={`${orderTrackingPath}?pedido=${encodeURIComponent(orderNumber)}`} prefetch={false}>Acompanhar pedido</Link>
           ) : null}
           {needsSupport ? (
             <WhatsAppLink className="button whatsapp" href={supportHref}>Conferir pagamento pelo WhatsApp</WhatsAppLink>

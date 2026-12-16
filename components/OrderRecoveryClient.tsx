@@ -129,7 +129,7 @@ export function OrderRecoveryClient({ available, orderNumber }: { available: boo
       }
       setScreen(next);
       if (next.state === "pending") {
-        setNotice("A mensagem ainda não chegou. Confira se você a enviou pelo WhatsApp usado na compra e tente novamente.");
+        setNotice("Ainda não conseguimos confirmar seu número. Confira se enviou a mensagem mais recente pelo WhatsApp usado na compra e toque em “Já enviei” novamente.");
       } else if (next.state === "idle") {
         setNotice(expiredNotice);
       }
@@ -199,7 +199,10 @@ export function OrderRecoveryClient({ available, orderNumber }: { available: boo
           {pendingCodeExpired ? (
             <p role="status">O prazo deste código terminou. Se já enviou a mensagem, confira seus pedidos abaixo.</p>
           ) : (
-            <p>Abra a conversa pelo WhatsApp usado na compra, envie a mensagem pronta sem alterar o código e volte para esta página. O código expira 15 minutos após ser gerado.</p>
+            <>
+              <p>Envie a mensagem pronta pelo WhatsApp usado na compra. Volte a esta página e toque em “Já enviei, ver meus pedidos”.</p>
+              <p>Esse código serve apenas para consultar pedidos e vale por 15 minutos. Não o use para pagar via Pix.</p>
+            </>
           )}
           <div className={styles.actions}>
             {pendingCodeExpired ? null : (

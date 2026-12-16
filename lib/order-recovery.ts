@@ -7,6 +7,7 @@ import {
   expectedRecoveryProof,
   newRecoveryToken,
   readOrderRecoveryProof,
+  recoveryMobileFromLegacySender,
   recoveryPhoneDigits,
   recoveryTokenHash,
   recoveryWhatsAppHref,
@@ -134,16 +135,22 @@ export async function verifyInboundOrderRecovery(message: YCloudInboundMessageDa
   const proof = readOrderRecoveryProof(message);
   if (!proof) return false;
   if (proof.whatsappDigits) {
-    const now = new Date();
-    await prisma.orderRecoveryChallenge.updateMany({
-      where: {
-        codeHash: proof.codeHash,
-        whatsappDigits: proof.whatsappDigits,
-        expiresAt: { gt: now },
-        verifiedAt: null
-      },
-      data: { verifiedAt: now }
-    });
+    const sender = proof.whatsappDigits;
+    const mobile = recoveryMobileFromLegacySender(sender);
+    // Keep the challenge bound to the number entered at checkout. If both
+    // spellings have orders, only an exact sender match can grant access.
+    const fallback = mobile ? Prisma.sql`
+      OR ("whatsappDigits" = ${mobile}
+        AND NOT EXISTS (SELECT 1 FROM "Order" WHERE ${orderPhonePredicate(sender)}))
+    ` : Prisma.empty;
+    await prisma.$executeRaw`
+      UPDATE "OrderRecoveryChallenge"
+      SET "verifiedAt" = statement_timestamp() AT TIME ZONE 'UTC'
+      WHERE "codeHash" = ${proof.codeHash}
+        AND "verifiedAt" IS NULL
+        AND "expiresAt" > (statement_timestamp() AT TIME ZONE 'UTC')
+        AND ("whatsappDigits" = ${sender} ${fallback})
+    `;
   }
   // Verification replies belong to the recovery flow and do not create support inbox entries.
   return true;
