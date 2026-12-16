@@ -14,7 +14,10 @@ export const catalogReviewSlugs = [
   "base-facial-super-matte-pink21-cs6430",
   "base-hidratante-pink-tint-pink21-cs6374",
   "base-liquida-soft-blend-miss-corina-d-004",
-  "base-matte-amora-pink21-cs6942"
+  "base-matte-amora-pink21-cs6942",
+  // Dermachem: confirm barcode and official supplier terms before reopening.
+  "agua-micelar-dermachem-acido-salicilico-7908346903548",
+  "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039"
 ];
 
 export function requiresCatalogConfirmation(product: { slug?: string }) {
@@ -36,6 +39,10 @@ const detailCorrections = new Map([
 
 // Apply after assembling the gallery, since the same photo can also come from a SKU.
 export function reviewedProductDetail(slug: string, gallery: string[], description: string) {
+  if (slug === "agua-micelar-dermachem-acido-salicilico-7908346903548") {
+    const mismatch = "/products/agua-micelar-dermachem-acido-salicilico-7908346903548/package-clean-7908346903548.jpg";
+    return { gallery: gallery.filter((src) => !src.split(/[?#]/, 1)[0].endsWith(mismatch)), description };
+  }
   const correction = detailCorrections.get(slug);
   if (!correction) return { gallery, description };
   return {

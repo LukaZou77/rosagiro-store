@@ -27,7 +27,9 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "base-facial-super-matte-pink21-cs6430",
     "base-hidratante-pink-tint-pink21-cs6374",
     "base-liquida-soft-blend-miss-corina-d-004",
-    "base-matte-amora-pink21-cs6942"
+    "base-matte-amora-pink21-cs6942",
+    "agua-micelar-dermachem-acido-salicilico-7908346903548",
+    "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039"
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
   for (const slug of slugs) {
@@ -93,4 +95,12 @@ test("package labels require an approved slug and matching current sales terms",
     wholesalePackage: "Unidade de venda: unidade. Caixa: 24 unidades; preço da embalagem R$ 129,60."
   };
   assert.equal(reviewedWholesaleText(other, 24, 12960), "Venda somente por embalagem fechada. Caixa: 24 unidades; preço da embalagem R$ 129,60.");
+});
+
+test("only the mismatched Dermachem tube image is excluded from the micellar water gallery", () => {
+  const slug = "agua-micelar-dermachem-acido-salicilico-7908346903548";
+  const bad = "/products/" + slug + "/package-clean-7908346903548.jpg";
+  const gallery = ["front.jpg", bad, bad + "?v=2", "new.jpg"];
+  assert.deepEqual(reviewedProductDetail(slug, gallery, "Atual"), { gallery: ["front.jpg", "new.jpg"], description: "Atual" });
+  assert.deepEqual(reviewedProductDetail("outro", gallery, "Atual").gallery, gallery);
 });
