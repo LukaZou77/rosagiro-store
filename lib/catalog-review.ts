@@ -3,7 +3,18 @@ export const catalogReviewSlugs = [
   "base-liquida-soft-matte-fenzza-fz35038",
   "base-liquida-soft-matte-fenzza-fz35038-a",
   "base-liquida-full-cover-febella-bb50410",
-  "base-liquida-full-cover-febella-bb50410-01"
+  "base-liquida-full-cover-febella-bb50410-01",
+  // Awaiting stock confirmation. No direct checkout until individually cleared.
+  "agua-termal-fresh-mist-hudamoji-hdbc011",
+  "alinhador-anti-frizz-wax-stick-pink21-cs7129",
+  "aozy-gloss-labial-sweet-life-al211",
+  "ardell-cola-escura-para-cilios-individuais-lashtite-234716",
+  "base-em-bastao-matte-base-stick-belle-angel-rb018",
+  "base-facial-soft-matte-pink21-cs5673",
+  "base-facial-super-matte-pink21-cs6430",
+  "base-hidratante-pink-tint-pink21-cs6374",
+  "base-liquida-soft-blend-miss-corina-d-004",
+  "base-matte-amora-pink21-cs6942"
 ];
 
 export function requiresCatalogConfirmation(product: { slug?: string }) {
@@ -33,11 +44,45 @@ export function reviewedProductDetail(slug: string, gallery: string[], descripti
   };
 }
 
-export function reviewedWholesaleText(product: { slug: string; wholesalePackage: string | null }) {
+// Display only. Retain the original wholesale fields for pricing and ordering.
+const packageLabelSlugs = new Set([
+  "amor-anjo-kit-lip-gloss-e-balm-labial-com-chaveiro-de-laco-am-mf043",
+  "amor-anjo-serum-labial-nutritivo-speedy-am-mf044",
+  "balm-labial-melancia-vivai-3460-1-1",
+  "balsamo-labial-com-tampa-decorada-amor-anjo-am-mf027a",
+  "balsamo-labial-kiss-me-com-pingente-de-coracao-cocofleur-cf1061",
+  "balsamo-labial-lip-balm-glam-bobbi-rara-brb-465",
+  "base-em-po-compacto-bobbi-rara-bb5157-5201",
+  "base-facial-cobertura-leve-lua-neve-ln09100",
+  "base-facial-omg-pink21-cs6642",
+  "base-liquida-base-gloss-sarah-s-beauty-s6929",
+  "base-liquida-com-tampa-azul-sarah-s-beauty-s8367",
+  "base-liquida-matte-5-tons-belle-angel-30-ml-b110-2",
+  "base-liquida-matte-toque-special-ts01046",
+  "base-liquida-matte-una-fenzza-25-ml-be07",
+  "base-liquida-matte-viv-sortimento-1-vivai-1090-1-1",
+  "base-liquida-miracle-touch-lua-neve-ln02002a",
+  "base-matte-amora-pink21-cs6943",
+  "base-matte-colors-pink21-cs6434",
+  "base-matte-pink-shock-pink21-cs7078"
+]);
+
+export function reviewedWholesaleText(
+  product: { slug: string; wholesalePackage: string | null },
+  packagePieces?: number | null,
+  packagePriceCents?: number | null
+) {
   if (requiresCatalogConfirmation(product)) return "Confirme o preço e a quantidade por embalagem pelo WhatsApp.";
   if (product.slug === "base-liquida-matte-yoyo-maquiamor-yya-a25" &&
     product.wholesalePackage?.trim() === "Unidade de venda: unidade. Caixa com 36 unidades: R$ 180,00.") {
     return "Venda somente por embalagem fechada. O preço por unidade é apenas uma referência.";
+  }
+  if (packageLabelSlugs.has(product.slug) && packagePieces && packagePieces > 1 && packagePriceCents && packagePriceCents > 0) {
+    const text = product.wholesalePackage?.trim() ?? "";
+    const label = /^Unidade de venda: unidade\. (Caixa(?: com|:) (\d+) unidades(?::|; preço da embalagem) R\$ ([\d.]+,\d{2})\.)$/u.exec(text);
+    if (label && Number(label[2]) === packagePieces && Number(label[3].replace(/[.,]/g, "")) === packagePriceCents) {
+      return "Venda somente por embalagem fechada. " + label[1];
+    }
   }
   return product.wholesalePackage;
 }

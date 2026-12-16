@@ -132,7 +132,10 @@ export default async function ProductPage({ params }: PageProps) {
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
   const promotion = held ? null : productPromotionPricing(product);
-  const wholesaleLines = productWholesaleLines({ ...product, wholesalePackage: reviewedWholesaleText(product) }).map((line) =>
+  const wholesaleLines = productWholesaleLines({
+    ...product,
+    wholesalePackage: reviewedWholesaleText(product, packagePieces, packagePriceCents)
+  }).map((line) =>
     promotion && line.key === "wholesalePackage" && packagePieces
       ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
       : line

@@ -14,10 +14,20 @@ const fixture = {
   wholesalePackage: "Unidade de venda: unidade. Caixa com 36 unidades: R$ 180,00."
 };
 
-test("only the four reviewed listings are held, regardless of inventory mode", () => {
+test("only the explicitly reviewed listings are held, regardless of inventory mode", () => {
   const slugs = [
     "base-liquida-soft-matte-fenzza-fz35038", "base-liquida-soft-matte-fenzza-fz35038-a",
-    "base-liquida-full-cover-febella-bb50410", "base-liquida-full-cover-febella-bb50410-01"
+    "base-liquida-full-cover-febella-bb50410", "base-liquida-full-cover-febella-bb50410-01",
+    "agua-termal-fresh-mist-hudamoji-hdbc011",
+    "alinhador-anti-frizz-wax-stick-pink21-cs7129",
+    "aozy-gloss-labial-sweet-life-al211",
+    "ardell-cola-escura-para-cilios-individuais-lashtite-234716",
+    "base-em-bastao-matte-base-stick-belle-angel-rb018",
+    "base-facial-soft-matte-pink21-cs5673",
+    "base-facial-super-matte-pink21-cs6430",
+    "base-hidratante-pink-tint-pink21-cs6374",
+    "base-liquida-soft-blend-miss-corina-d-004",
+    "base-matte-amora-pink21-cs6942"
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
   for (const slug of slugs) {
@@ -67,4 +77,20 @@ test("old carts retain the inquiry model outside the priced subtotal", () => {
   const cart = [{ quantity: 36, packagePieces: 36, product: { ...fixture, name: "YYA-A25" } }];
   const mixed = new URL(buildCartWhatsAppHref(cart, 18000, null, [line])).searchParams.get("text")!;
   assert.match(mixed, /YYA-A25.*180,00[^]*Fora do subtotal:[^]*Base BB50410/);
+});
+
+test("package labels require an approved slug and matching current sales terms", () => {
+  const original = "Unidade de venda: unidade. Caixa com 24 unidades: R$ 160,80.";
+  const product = { slug: "base-matte-colors-pink21-cs6434", wholesalePackage: original };
+  assert.equal(reviewedWholesaleText(product, 24, 16080), "Venda somente por embalagem fechada. Caixa com 24 unidades: R$ 160,80.");
+  assert.equal(reviewedWholesaleText(product, 12, 16080), original);
+  assert.equal(reviewedWholesaleText(product, 24, 12000), original);
+  assert.equal(reviewedWholesaleText(product, null, null), original);
+  assert.equal(reviewedWholesaleText({ ...product, slug: "outro" }, 24, 16080), original);
+  assert.equal(reviewedWholesaleText({ ...product, wholesalePackage: "Novo lote" }, 24, 16080), "Novo lote");
+  const other = {
+    slug: "balsamo-labial-kiss-me-com-pingente-de-coracao-cocofleur-cf1061",
+    wholesalePackage: "Unidade de venda: unidade. Caixa: 24 unidades; preço da embalagem R$ 129,60."
+  };
+  assert.equal(reviewedWholesaleText(other, 24, 12960), "Venda somente por embalagem fechada. Caixa: 24 unidades; preço da embalagem R$ 129,60.");
 });
