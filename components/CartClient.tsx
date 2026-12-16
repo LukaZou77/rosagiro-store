@@ -206,6 +206,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                     </small>
                   ) : null}
                   {line.packagePieces ? <small>Cores e variações conforme a composição original da embalagem.</small> : null}
+                  {line.catalogConfirmationRequired && line.warning ? <br /> : null}
                   {line.warning ? <em>{line.warning}</em> : null}
                 </div>
                 {adjustedQuantity ? (
