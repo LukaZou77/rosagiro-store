@@ -1,3 +1,4 @@
+import { catalogReviewSlugs } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import "server-only";
 
@@ -147,6 +148,7 @@ function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCo
 
   return {
     deletedAt: null,
+    slug: stockFilter === "ready" || stockFilter === "out" ? { notIn: catalogReviewSlugs } : undefined,
     id: !INVENTORY_MANAGEMENT_ENABLED && stockFilter === "out" ? { in: [] } : undefined,
     active: activeOnly ? true : undefined,
     stockStatus:
@@ -181,6 +183,7 @@ function productOrderBy(sort = "featured"): Prisma.ProductOrderByWithRelationInp
 
 const catalogPriceCandidateSelect = {
   id: true,
+  slug: true,
   priceCents: true,
   baseBoxPriceCents: true,
   baseBoxPieces: true,
@@ -359,7 +362,7 @@ export async function getProducts(options: ProductListOptions = {}) {
 export async function getPromotionPage(page = 1, query = "") {
   const codeMatches = await getCatalogCodeMatches(query.trim());
   const candidates = await prisma.product.findMany({
-    where: { ...productWhere({ query }, codeMatches), promotionEnabled: true },
+    where: { ...productWhere({ query }, codeMatches), slug: { notIn: catalogReviewSlugs }, promotionEnabled: true },
     select: productCardSelect,
     orderBy: [{ featuredRank: "asc" }, { id: "asc" }]
   });
@@ -510,6 +513,7 @@ const getRecommendationPoolCached = unstable_cache(async function getRecommendat
   const products = await prisma.product.findMany({
     where: {
       ...productWhere({ categorySlug }),
+      slug: { notIn: catalogReviewSlugs },
       stockStatus: INVENTORY_MANAGEMENT_ENABLED ? { not: SOURCE_CATALOG_CONSULTATION_STATUS } : undefined,
       OR: INVENTORY_MANAGEMENT_ENABLED
       ? [{ inventory: { quantity: { gt: 0 } } }, { skus: { some: { active: true, quantity: { gt: 0 } } } }]
@@ -540,6 +544,7 @@ export async function getRecommendationProducts(options: {
 export async function getPromotionCollections() {
   const stockWhere = {
     ...productWhere(),
+    slug: { notIn: catalogReviewSlugs },
     stockStatus: INVENTORY_MANAGEMENT_ENABLED ? { not: SOURCE_CATALOG_CONSULTATION_STATUS } : undefined,
     OR: INVENTORY_MANAGEMENT_ENABLED
       ? [{ inventory: { quantity: { gt: 0 } } }, { skus: { some: { active: true, quantity: { gt: 0 } } } }]

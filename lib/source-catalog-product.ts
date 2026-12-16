@@ -1,8 +1,10 @@
+import { requiresCatalogConfirmation } from "./catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 
 export const SOURCE_CATALOG_CONSULTATION_STATUS = "Sob consulta";
 
 export type SourceCatalogMarker = {
+  slug?: string;
   stockStatus?: string | null;
 };
 
@@ -19,7 +21,7 @@ export function isProductStockConsultationRequired(
   product: SourceCatalogMarker,
   inventoryManaged: boolean = INVENTORY_MANAGEMENT_ENABLED
 ) {
-  return inventoryManaged && isSourceCatalogConsultationProduct(product);
+  return requiresCatalogConfirmation(product) || (inventoryManaged && isSourceCatalogConsultationProduct(product));
 }
 
 export function sourceCatalogVerifiedSaleUnit(wholesalePackage?: string | null): VerifiedSaleUnit | null {

@@ -1,3 +1,4 @@
+import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import { money } from "@/lib/money";
 import {
@@ -100,6 +101,13 @@ export function buildCatalogWhatsAppHref(categoryLabel: string, productCount: nu
 }
 
 export function buildProductWhatsAppHref(product: ProductContact, phone?: string | null) {
+  if (requiresCatalogConfirmation(product)) {
+    return buildHref([
+      `Oi! Vocês têm ${product.name} em estoque?`,
+      "Podem confirmar o preço e quantas unidades vêm na embalagem?",
+      siteUrl(`/produto/${product.slug}`)
+    ].join("\n"), phone);
+  }
   const consultationOnly = isProductStockConsultationRequired(product);
   const packagePieces = consultationOnly ? null : productWholesalePackagePieces(product);
   const packagePriceCents = packagePieces ? productWholesalePackagePriceCents(product) : null;
@@ -140,8 +148,21 @@ export function buildProductWhatsAppHref(product: ProductContact, phone?: string
   );
 }
 
-export function buildCartWhatsAppHref(items: CartContactItem[], subtotalCents: number, phone?: string | null) {
-  if (!items.length) return buildGeneralWhatsAppHref("carrinho vazio", phone);
+export function buildCartWhatsAppHref(
+  items: CartContactItem[],
+  subtotalCents: number,
+  phone?: string | null,
+  summaryLines: { name: string; slug: string; catalogConfirmationRequired?: boolean }[] = []
+) {
+  const inquiries = summaryLines
+    .filter((line) => line.catalogConfirmationRequired)
+    .map((line) => `- ${line.name} ${siteUrl(`/produto/${line.slug}`)}`);
+  const question = "Podem confirmar o estoque, o preço e a quantidade por embalagem destes produtos?";
+  if (!items.length) {
+    return inquiries.length
+      ? buildHref([`Oi! ${question}`, ...inquiries].join("\n"), phone)
+      : buildGeneralWhatsAppHref("carrinho vazio", phone);
+  }
 
   const missingCents = Math.max(siteConfig.wholesale.minimumOrderCents - subtotalCents, 0);
   const lines = items.map((item) => {
@@ -164,7 +185,8 @@ export function buildCartWhatsAppHref(items: CartContactItem[], subtotalCents: n
       missingCents > 0 ? `Ainda faltam ${money(missingCents)} para fechar o pedido mínimo.` : "A lista já passa do pedido mínimo.",
       "Minha cidade/UF: ",
       "Compra para revenda ou reposição.",
-      siteConfig.whatsapp.messages.cartQuestion
+      siteConfig.whatsapp.messages.cartQuestion,
+      ...(inquiries.length ? ["", "Fora do subtotal:", question, ...inquiries] : [])
     ].join("\n"),
     phone
   );

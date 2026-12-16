@@ -1,3 +1,4 @@
+import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
 import { NextResponse } from "next/server";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
@@ -100,8 +101,9 @@ export async function POST(request: Request) {
       const product = productMap.get(item.slug);
       const stockQuantity = product ? productWholesaleStockQuantity(product) : 0;
       const quantityLimit = product ? productWholesaleOrderQuantityLimit(product) : 0;
-      const packagePieces = product ? productWholesalePackagePieces(product) : null;
-      const packagePriceCents = product ? productWholesalePackagePriceCents(product) : null;
+      const held = product && requiresCatalogConfirmation(product);
+      const packagePieces = product && !held ? productWholesalePackagePieces(product) : null;
+      const packagePriceCents = product && !held ? productWholesalePackagePriceCents(product) : null;
       const packageValid = Boolean(packagePieces && item.quantity % packagePieces === 0);
       const packageCount = packagePieces && packageValid ? item.quantity / packagePieces : 0;
       const active = Boolean(product?.active);
@@ -110,7 +112,7 @@ export async function POST(request: Request) {
       const acceptedQuantity = product ? item.quantity : 0;
       const priceCents = product && packagePieces && packagePriceCents
         ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
-        : product?.priceCents || 0;
+        : held ? 0 : product?.priceCents || 0;
       const lineTotalCents = available && packagePriceCents ? packageCount * packagePriceCents : 0;
       const warning = !product
         ? "Produto não encontrado."
@@ -136,7 +138,8 @@ export async function POST(request: Request) {
         priceCents,
         requestedQuantity: item.quantity,
         quantity: acceptedQuantity,
-        stockQuantity,
+        stockQuantity: held ? null : stockQuantity,
+        ...(held && active ? { catalogConfirmationRequired: true } : {}),
         quantityLimit,
         packagePieces,
         packagePriceCents,

@@ -33,7 +33,8 @@ function removeLine(slug: string) {
   writeCart(readCart().filter((item) => !sameCartLine(item, slug)));
 }
 
-function lineSummaryLabel(line: Pick<CartSummaryLine, "available" | "packagePriceCents" | "priceCents">) {
+function lineSummaryLabel(line: Pick<CartSummaryLine, "available" | "packagePriceCents" | "priceCents" | "catalogConfirmationRequired">) {
+  if (line.catalogConfirmationRequired) return "Sob consulta";
   if (line.packagePriceCents !== null) return `${money(line.packagePriceCents)} por embalagem`;
   return line.available ? money(line.priceCents) : "Indisponível";
 }
@@ -155,8 +156,8 @@ export function QuickPurchaseDrawer() {
     [summary]
   );
   const whatsappHref = useMemo(
-    () => buildCartWhatsAppHref(whatsappItems, summary?.subtotalCents || 0, whatsappPhone),
-    [summary?.subtotalCents, whatsappItems, whatsappPhone]
+    () => buildCartWhatsAppHref(whatsappItems, summary?.subtotalCents || 0, whatsappPhone, summary?.lines),
+    [summary, whatsappItems, whatsappPhone]
   );
   const progress =
     summary && summary.minimumOrderCents > 0
@@ -359,9 +360,9 @@ export function QuickPurchaseDrawer() {
             <Link className="button secondary wide" href="/carrinho" onClick={closeDrawer}>
               Ver pedido completo
             </Link>
-            {hasValidLines ? (
+            {hasValidLines || summary?.lines.some((line) => line.catalogConfirmationRequired) ? (
               <WhatsAppLink href={whatsappHref} className="button secondary wide">
-                {siteConfig.whatsapp.cartCta}
+                {hasValidLines ? siteConfig.whatsapp.cartCta : "Consultar estoque no WhatsApp"}
               </WhatsAppLink>
             ) : (
               <span className="button secondary wide disabled" aria-disabled="true">

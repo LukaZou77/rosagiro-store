@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { catalogReviewSlugs, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
+import { productShortStockLabel, productStockTone } from "./product-conversion";
+import { productCardPricing, productWholesaleOrderQuantityLimit } from "./product-wholesale";
+import { isProductStockConsultationRequired } from "./source-catalog-product";
+import { buildCartWhatsAppHref, buildProductWhatsAppHref } from "./whatsapp";
+import { productJsonLd, productMetaDescription } from "./seo";
+
+const yya = "base-liquida-matte-yoyo-maquiamor-yya-a25";
+const fixture = {
+  active: true, inventory: { quantity: 999 }, priceCents: 500, baseBoxPieces: 36,
+  baseBoxPriceCents: 18000, name: "Modelo", brand: { name: "Marca" },
+  wholesalePackage: "Unidade de venda: unidade. Caixa com 36 unidades: R$ 180,00."
+};
+
+test("only the four reviewed listings are held, regardless of inventory mode", () => {
+  const slugs = [
+    "base-liquida-soft-matte-fenzza-fz35038", "base-liquida-soft-matte-fenzza-fz35038-a",
+    "base-liquida-full-cover-febella-bb50410", "base-liquida-full-cover-febella-bb50410-01"
+  ];
+  assert.deepEqual(catalogReviewSlugs, slugs);
+  for (const slug of slugs) {
+    const product = { ...fixture, slug };
+    for (const mode of [true, false]) {
+      assert.equal(isProductStockConsultationRequired(product, mode), true);
+      assert.equal(productWholesaleOrderQuantityLimit(product, mode), 0);
+    }
+    assert.equal(productShortStockLabel(product), "Sob consulta");
+    assert.equal(productStockTone(product), "consultation");
+    assert.equal(productCardPricing(product).unitPriceCents, null);
+    assert.equal(productCardPricing(product).package, null);
+    const seoProduct = product as unknown as Parameters<typeof productJsonLd>[0];
+    assert.equal(productJsonLd(seoProduct), null);
+    assert.doesNotMatch(productMetaDescription(seoProduct), /R\$|disponível|indisponível/);
+    const message = new URL(buildProductWhatsAppHref(product)).searchParams.get("text")!;
+    assert.ok(message.includes(slug) && message.includes("estoque"));
+    assert.ok(!message.includes("R$") && !message.includes("36 unidades"));
+    assert.equal(requiresCatalogConfirmation({ slug: slug + "-outro" }), false);
+  }
+});
+
+test("each disputed photo is suppressed only for the mismatched model", () => {
+  for (const [i, filename] of [[0, "package-fz35038.jpg"], [2, "package-bb50410.jpg"]] as const) {
+    const slug = catalogReviewSlugs[i];
+    const gallery = ["front.jpg", "/products/" + slug + "/" + filename + "?v=10", "other.jpg"];
+    assert.deepEqual(reviewedProductDetail(slug, gallery, "").gallery, ["front.jpg", "other.jpg"]);
+    assert.deepEqual(reviewedProductDetail(catalogReviewSlugs[i + 1], gallery, "").gallery, gallery);
+    assert.equal(reviewedProductDetail(slug, gallery, "Texto novo").description, "Texto novo");
+  }
+});
+
+test("YYA display clarification preserves billing and does not override new source text", () => {
+  const product = { ...fixture, slug: yya };
+  assert.equal(requiresCatalogConfirmation(product), false);
+  assert.match(reviewedWholesaleText(product)!, /Venda somente por embalagem fechada/);
+  assert.deepEqual(productCardPricing(product).package, { pieces: 36, priceCents: 18000 });
+  assert.equal(reviewedWholesaleText({ ...product, wholesalePackage: "Novo lote" }), "Novo lote");
+  assert.equal(reviewedWholesaleText({ ...product, slug: "outro" }), fixture.wholesalePackage);
+  assert.equal(productCardPricing({ ...product, promotionEnabled: true, promotionPackagePriceCents: 15000 }).package?.priceCents, 15000);
+});
+
+test("old carts retain the inquiry model outside the priced subtotal", () => {
+  const line = { name: "Base BB50410", slug: catalogReviewSlugs[2], catalogConfirmationRequired: true };
+  const text = new URL(buildCartWhatsAppHref([], 0, null, [line])).searchParams.get("text")!;
+  assert.ok(text.includes(line.name) && text.includes(line.slug) && !text.includes("R$"));
+  const cart = [{ quantity: 36, packagePieces: 36, product: { ...fixture, name: "YYA-A25" } }];
+  const mixed = new URL(buildCartWhatsAppHref(cart, 18000, null, [line])).searchParams.get("text")!;
+  assert.match(mixed, /YYA-A25.*180,00[^]*Fora do subtotal:[^]*Base BB50410/);
+});

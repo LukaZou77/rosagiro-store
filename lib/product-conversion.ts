@@ -6,6 +6,7 @@ import { isProductStockConsultationRequired } from "@/lib/source-catalog-product
 export type ProductStockTone = "ready" | "low" | "out" | "consultation";
 
 type StockSource = Pick<CatalogProduct, "inventory"> & {
+  slug?: string;
   stockStatus?: string | null;
   priceCents?: number;
   baseBoxPieces?: number | null;
@@ -24,32 +25,32 @@ export function productOrderQuantityLimit(product: StockSource) {
 }
 
 export function productStockTone(product: StockSource): ProductStockTone {
+  if (isProductStockConsultationRequired(product)) return "consultation";
   if (!INVENTORY_MANAGEMENT_ENABLED) {
     const pieces = productWholesalePackagePieces(product);
     const price = productWholesalePackagePriceCents({ ...product, priceCents: product.priceCents || 0 });
     return pieces && price ? "ready" : "consultation";
   }
-  if (isProductStockConsultationRequired(product)) return "consultation";
   const quantity = productQuantity(product);
   if (quantity <= 0) return "out";
   return "ready";
 }
 
 export function productStockLabel(product: StockSource) {
+  if (isProductStockConsultationRequired(product)) return "Estoque sob consulta";
   if (!INVENTORY_MANAGEMENT_ENABLED) {
     return productStockTone(product) === "ready" ? "Disponível para pedido" : "Embalagem ou preço sob consulta";
   }
-  if (isProductStockConsultationRequired(product)) return "Estoque sob consulta";
   const quantity = productQuantity(product);
   if (quantity <= 0) return "Sem estoque";
   return "Em estoque";
 }
 
 export function productShortStockLabel(product: StockSource) {
+  if (isProductStockConsultationRequired(product)) return "Sob consulta";
   if (!INVENTORY_MANAGEMENT_ENABLED) {
     return productStockTone(product) === "ready" ? "Disponível" : "Embalagem sob consulta";
   }
-  if (isProductStockConsultationRequired(product)) return "Sob consulta";
   return productStockLabel(product);
 }
 

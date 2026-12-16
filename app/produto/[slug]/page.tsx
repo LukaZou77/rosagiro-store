@@ -16,6 +16,7 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationProducts, getRelatedProducts } from "@/lib/catalog";
+import { requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
@@ -84,7 +85,7 @@ async function ProductRecommendations({
           recommendations={completionRecommendations}
           openDrawerOnAdd
           title={siteConfig.productConversion.completionTitle}
-          body={`Combine ${productName} com itens em estoque para aproximar sua lista do pedido mínimo.`}
+          body={requiresCatalogConfirmation({ slug: productSlug }) ? "Veja outros produtos desta categoria." : `Combine ${productName} com itens em estoque para aproximar sua lista do pedido mínimo.`}
         />
       </section>
     );
@@ -113,6 +114,7 @@ export default async function ProductPage({ params }: PageProps) {
   const canonicalSlug = await getProductCanonicalSlug(product);
 
   const quantity = productOrderQuantityLimit(product);
+  const held = requiresCatalogConfirmation(product);
   const consultationOnly = isProductStockConsultationRequired(product);
   const stockLabel = productStockLabel(product);
   const stockTone = productStockTone(product);
@@ -120,13 +122,17 @@ export default async function ProductPage({ params }: PageProps) {
   const whatsappHref = buildProductWhatsAppHref(product, storeProfile.whatsapp);
   const trustSignals = storeTrustSignals(storeProfile);
   const skuImages = activeSkus.map((sku) => sku.image).filter((image): image is string => Boolean(image));
-  const gallery = orderProductDetailImages(product.image, product.gallery, skuImages);
+  const { gallery, description: editorialDescription } = reviewedProductDetail(
+    product.slug,
+    orderProductDetailImages(product.image, product.gallery, skuImages),
+    productEditorialDescription(product.descriptionPt)
+  );
   const galleryState = productDetailGalleryState(gallery);
   const serviceCards = productDetailServiceCards();
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
-  const promotion = productPromotionPricing(product);
-  const wholesaleLines = productWholesaleLines(product).map((line) =>
+  const promotion = held ? null : productPromotionPricing(product);
+  const wholesaleLines = productWholesaleLines({ ...product, wholesalePackage: reviewedWholesaleText(product) }).map((line) =>
     promotion && line.key === "wholesalePackage" && packagePieces
       ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
       : line
@@ -141,7 +147,6 @@ export default async function ProductPage({ params }: PageProps) {
   const priceLabel = isSourceCatalogConsultationProduct(product)
     ? sourceCatalogPriceLabel(product.wholesalePackage)
     : siteConfig.productConversion.priceLabel;
-  const editorialDescription = productEditorialDescription(product.descriptionPt);
   const productStructuredData = productJsonLd(product, canonicalSlug);
 
   return (
@@ -152,7 +157,7 @@ export default async function ProductPage({ params }: PageProps) {
           name: product.name,
           brand: product.brand.name,
           category: product.category.label,
-          priceCents: displayPrice
+          priceCents: held ? undefined : displayPrice
         }}
       />
       <StructuredData
@@ -171,7 +176,7 @@ export default async function ProductPage({ params }: PageProps) {
           {galleryState.count > 0 ? (
             <div className="product-media-standard">
               <strong>{galleryState.label}</strong>
-              <span>{galleryState.isRich ? siteConfig.productConversion.galleryRichHint : siteConfig.productConversion.galleryLeanHint}</span>
+              <span>{held ? "Peça uma foto da embalagem atual pelo WhatsApp." : galleryState.isRich ? siteConfig.productConversion.galleryRichHint : siteConfig.productConversion.galleryLeanHint}</span>
             </div>
           ) : null}
         </div>
@@ -192,7 +197,7 @@ export default async function ProductPage({ params }: PageProps) {
           </p>
           <h1>{product.name}</h1>
           {promotion ? <p className={buyingStyles.promotionDetail}>Oferta · de <del>{money(promotion.regularPackagePriceCents)}</del> por embalagem</p> : null}
-          {!packagePieces || !packagePriceCents ? (
+          {!held && (!packagePieces || !packagePriceCents) ? (
             <>
               <p className="description product-commercial-summary">{productCommercialSummary(product)}</p>
               <div className="price-line wholesale-price-line">
@@ -202,52 +207,63 @@ export default async function ProductPage({ params }: PageProps) {
             </>
           ) : null}
           <div className={`purchase-panel ${available ? "" : "is-unavailable"}`}>
-            <div className="purchase-panel-heading">
+            <div className={held ? `purchase-panel-heading ${buyingStyles.consultHeading}` : "purchase-panel-heading"}>
               <span>{siteConfig.productConversion.detailPanelTitle}</span>
               <strong className={`stock-text ${stockTone}`}>{stockLabel}</strong>
             </div>
-            <ProductPackagePrice
-              className={buyingStyles.packagePrice}
-              packagePieces={packagePieces}
-              packagePriceCents={packagePriceCents}
-              unitPriceCents={displayPrice}
-              unitPriceLabel={consultationOnly ? priceLabel : undefined}
-            />
-            <div className={`purchase-panel-actions ${buyingStyles.purchaseActions}`}>
-              {consultationOnly ? (
-                <span className="button primary wide disabled" aria-disabled="true">
-                  Estoque sob consulta
-                </span>
-              ) : packageOrderable && packagePieces && packagePriceCents ? (
-                <div className={buyingStyles.mobilePurchaseBar}>
-                  <div className={buyingStyles.mobilePackagePrice}>
-                    <strong>{money(packagePriceCents)}</strong>
-                    <small>por embalagem</small>
-                  </div>
-                  <AddToCartButton
-                    analyticsItem={{
-                      name: product.name,
-                      brand: product.brand.name,
-                      category: product.category.label,
-                      priceCents: displayPrice
-                    }}
-                    slug={product.slug}
-                    quantity={packagePieces}
-                    quantityLimit={quantity}
-                    label={`Adicionar 1 embalagem (${packagePieces} un.)`}
-                    wide
-                  />
+            {held ? (
+              <>
+                <p>Confirme o preço e a quantidade por embalagem com a nossa equipe.</p>
+                <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
+                  Consultar estoque no WhatsApp
+                </WhatsAppLink>
+              </>
+            ) : (
+              <>
+                <ProductPackagePrice
+                  className={buyingStyles.packagePrice}
+                  packagePieces={packagePieces}
+                  packagePriceCents={packagePriceCents}
+                  unitPriceCents={displayPrice}
+                  unitPriceLabel={consultationOnly ? priceLabel : undefined}
+                />
+                <div className={`purchase-panel-actions ${buyingStyles.purchaseActions}`}>
+                  {consultationOnly ? (
+                    <span className="button primary wide disabled" aria-disabled="true">
+                      Estoque sob consulta
+                    </span>
+                  ) : packageOrderable && packagePieces && packagePriceCents ? (
+                    <div className={buyingStyles.mobilePurchaseBar}>
+                      <div className={buyingStyles.mobilePackagePrice}>
+                        <strong>{money(packagePriceCents)}</strong>
+                        <small>por embalagem</small>
+                      </div>
+                      <AddToCartButton
+                        analyticsItem={{
+                          name: product.name,
+                          brand: product.brand.name,
+                          category: product.category.label,
+                          priceCents: displayPrice
+                        }}
+                        slug={product.slug}
+                        quantity={packagePieces}
+                        quantityLimit={quantity}
+                        label={`Adicionar 1 embalagem (${packagePieces} un.)`}
+                        wide
+                      />
+                    </div>
+                  ) : (
+                    <span className="button primary wide disabled" aria-disabled="true">
+                      {packagePieces && packagePriceCents ? "Sem embalagem completa" : "Embalagem sob consulta"}
+                    </span>
+                  )}
+                  <WhatsAppLink href={whatsappHref} className="button whatsapp">
+                    {siteConfig.whatsapp.productCta}
+                  </WhatsAppLink>
+                  <small>{siteConfig.productConversion.bundlePrompt}</small>
                 </div>
-              ) : (
-                <span className="button primary wide disabled" aria-disabled="true">
-                  {packagePieces && packagePriceCents ? "Sem embalagem completa" : "Embalagem sob consulta"}
-                </span>
-              )}
-              <WhatsAppLink href={whatsappHref} className="button whatsapp">
-                {siteConfig.whatsapp.productCta}
-              </WhatsAppLink>
-              <small>{siteConfig.productConversion.bundlePrompt}</small>
-            </div>
+              </>
+            )}
             <div className="purchase-metrics" aria-label="Resumo de compra">
               <div>
                 <span>{siteConfig.productConversion.minimumLabel}</span>
@@ -259,13 +275,22 @@ export default async function ProductPage({ params }: PageProps) {
                 <strong>{siteConfig.productConversion.freightText}</strong>
               </div>
             </div>
-            <p>{packagePieces && packagePriceCents
-              ? "Venda por embalagem fechada. O preço por unidade é uma referência; cores e variações seguem a composição original da embalagem."
-              : siteConfig.productConversion.detailPanelNote}</p>
-            <div className="fixed-package-note">
-              <strong>{purchaseNotice.title}</strong>
-              <span>{purchaseNotice.description}</span>
-            </div>
+            {held ? (
+              <div className="fixed-package-note">
+                <strong>Embalagem fechada</strong>
+                <span>Não é possível escolher cores nem comprar unidades avulsas.</span>
+              </div>
+            ) : (
+              <>
+                <p>{packagePieces && packagePriceCents
+                  ? "Venda por embalagem fechada. O preço por unidade é uma referência; cores e variações seguem a composição original da embalagem."
+                  : siteConfig.productConversion.detailPanelNote}</p>
+                <div className="fixed-package-note">
+                  <strong>{purchaseNotice.title}</strong>
+                  <span>{purchaseNotice.description}</span>
+                </div>
+              </>
+            )}
           </div>
           {editorialDescription ? (
             <section className={buyingStyles.editorialDescription} aria-labelledby="product-description-title">

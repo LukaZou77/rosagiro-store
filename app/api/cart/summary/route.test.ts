@@ -498,3 +498,21 @@ test("preserves the complete cart response while selecting only fields used by w
     reviewCount: true
   });
 });
+
+test("held cart lines cannot satisfy checkout or contribute to a mixed subtotal", async () => {
+  const slug = "base-liquida-soft-matte-fenzza-fz35038-a";
+  cartProducts = [productFixture({ slug }), productFixture()];
+  recommendationProducts = [productFixture({ slug: "base-liquida-full-cover-febella-bb50410" })];
+  const result = await POST(cartRequest([{ slug, quantity: 24 }, { slug: "produto-teste", quantity: 200 }]));
+  const data = await result.json();
+  assert.equal(data.lines[0].catalogConfirmationRequired, true);
+  assert.equal(data.lines[0].stockQuantity, null);
+  assert.equal(data.lines[0].available, false);
+  assert.equal(data.lines[0].packagePriceCents, null);
+  assert.equal(data.lines[0].packagePieces, null);
+  assert.equal(data.lines[0].lineTotalCents, 0);
+  assert.equal(data.subtotalCents, 50000);
+  assert.equal(data.minimumReached, true);
+  assert.equal(data.packageReady, false);
+  assert.deepEqual(data.recommendations, []);
+});

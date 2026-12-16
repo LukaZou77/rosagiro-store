@@ -1,3 +1,4 @@
+import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import { MAX_WHOLESALE_LINE_QUANTITY } from "./wholesale-order";
 import {
@@ -135,7 +136,7 @@ export function productCardPricing(product: WholesalePackagePriceInput) {
   return {
     package: displayedPackage,
     displayPriceCents,
-    unitPriceCents: hasVerifiedUnitPrice ? displayPriceCents : null
+    unitPriceCents: hasVerifiedUnitPrice && !requiresCatalogConfirmation(product) ? displayPriceCents : null
   };
 }
 
@@ -146,6 +147,7 @@ export function productCardDisplayUnitPriceCents(product: WholesalePackagePriceI
 export function productWholesaleLineTotalCents(product: WholesalePackagePriceInput, quantity: number) {
   const pieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
+  if (requiresCatalogConfirmation(product)) return 0;
   const normalizedQuantity = Math.max(0, Math.floor(Number(quantity) || 0));
   if (!pieces || !packagePriceCents || normalizedQuantity % pieces !== 0) return 0;
   return packagePriceCents * (normalizedQuantity / pieces);
@@ -166,6 +168,7 @@ export function productWholesaleOrderQuantityLimit(
   product: WholesaleStockInput,
   inventoryManaged: boolean = INVENTORY_MANAGEMENT_ENABLED
 ) {
+  if (requiresCatalogConfirmation(product)) return 0;
   return inventoryManaged ? productWholesaleStockQuantity(product) : MAX_WHOLESALE_LINE_QUANTITY;
 }
 

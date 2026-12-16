@@ -85,7 +85,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
         })),
     [lines]
   );
-  const whatsappHref = useMemo(() => buildCartWhatsAppHref(whatsappItems, subtotal, whatsappPhone), [whatsappItems, subtotal, whatsappPhone]);
+  const whatsappHref = useMemo(() => buildCartWhatsAppHref(whatsappItems, subtotal, whatsappPhone, lines), [whatsappItems, subtotal, whatsappPhone, lines]);
   const hasValidLines = whatsappItems.length > 0;
   const reviewedLines = lines.map((line) => {
     if (line.available && line.packageValid) return { line, issue: null };
@@ -303,9 +303,9 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             body={minimumReached ? siteConfig.productConversion.completionReachedBody : siteConfig.productConversion.completionBody}
           />
         ) : null}
-        {hasValidLines ? (
+        {hasValidLines || lines.some((line) => line.catalogConfirmationRequired) ? (
           <WhatsAppLink href={whatsappHref} className="button secondary wide">
-            {siteConfig.whatsapp.cartCta}
+            {hasValidLines ? siteConfig.whatsapp.cartCta : "Consultar estoque no WhatsApp"}
           </WhatsAppLink>
         ) : null}
       </aside>

@@ -297,8 +297,8 @@ export function CheckoutClient({
     [items]
   );
   const checkoutWhatsAppHref = useMemo(
-    () => buildCartWhatsAppHref(checkoutWhatsAppItems, subtotal, whatsappPhone),
-    [checkoutWhatsAppItems, subtotal, whatsappPhone]
+    () => buildCartWhatsAppHref(checkoutWhatsAppItems, subtotal, whatsappPhone, summary?.lines),
+    [checkoutWhatsAppItems, subtotal, whatsappPhone, summary?.lines]
   );
   const contactValue = useMemo(
     () => ({
@@ -1148,18 +1148,21 @@ export function CheckoutClient({
   }
 
   if (!packageReady && summary?.lines.length) {
+    const needsConfirmation = summary.lines.some((line) => line.catalogConfirmationRequired);
     return (
       <section className="checkout-shell empty-checkout-shell">
         <div className="cart-panel empty-checkout-card">
           <p className="eyebrow">Pedido de atacado</p>
-          <h1>{summary.orderLimitNotice ? "Revise o valor do pedido." : "Ajuste as embalagens do pedido."}</h1>
-          <p>{summary.orderLimitNotice || "Os produtos são vendidos somente na embalagem fechada original, sem escolha de cores. Revise as quantidades antes de continuar."}</p>
+          <h1>{summary.orderLimitNotice ? "Revise o valor do pedido." : needsConfirmation ? "Há produtos sob consulta." : "Ajuste as embalagens do pedido."}</h1>
+          <p>{summary.orderLimitNotice || (needsConfirmation
+            ? "Consulte o estoque pelo WhatsApp. Para continuar com os demais produtos, retire os itens sob consulta do carrinho."
+            : "Os produtos são vendidos somente na embalagem fechada original, sem escolha de cores. Revise as quantidades antes de continuar.")}</p>
           <div className="empty-actions">
             <Link className="button primary" href="/carrinho">
               Revisar pedido
             </Link>
             <WhatsAppLink className="button secondary" href={checkoutWhatsAppHref}>
-              {summary.orderLimitNotice ? "Falar no WhatsApp" : "Confirmar embalagem no WhatsApp"}
+              {summary.orderLimitNotice ? "Falar no WhatsApp" : needsConfirmation ? "Consultar estoque no WhatsApp" : "Confirmar embalagem no WhatsApp"}
             </WhatsAppLink>
           </div>
         </div>

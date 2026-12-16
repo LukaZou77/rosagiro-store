@@ -1,3 +1,4 @@
+import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import type { Metadata } from "next";
 import type { CatalogProduct } from "@/lib/catalog";
 import type { CatalogPriceRange } from "@/lib/catalog-price-range";
@@ -374,6 +375,9 @@ export function productMetaDescription(product: CatalogProduct) {
   const displayName = productDisplayName(product.name, product.brand.name);
   const nameIncludesBrand = displayName.toLocaleLowerCase("pt-BR").includes(product.brand.name.toLocaleLowerCase("pt-BR"));
   const productName = nameIncludesBrand || !shouldDisplayProductBrand(product.brand.name) ? displayName : `${displayName} da ${product.brand.name}`;
+  if (requiresCatalogConfirmation(product)) {
+    return compactText(`${productName} no atacado. Confirme estoque, preço e quantidade por embalagem pelo WhatsApp.`, META_DESCRIPTION_MAX_LENGTH);
+  }
   if (consultationOnly) {
     const priceLabel = sourceCatalogPriceLabel(product.wholesalePackage).toLocaleLowerCase("pt-BR");
     return compactText(

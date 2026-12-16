@@ -8,7 +8,8 @@ export type CartSummaryLine = {
   priceCents: number;
   requestedQuantity: number;
   quantity: number;
-  stockQuantity: number;
+  stockQuantity: number | null;
+  catalogConfirmationRequired?: boolean;
   quantityLimit: number;
   packagePieces: number | null;
   packagePriceCents: number | null;

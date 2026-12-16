@@ -1,3 +1,4 @@
+import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
@@ -49,6 +50,7 @@ function productCardTags(product: CatalogCardProduct) {
 
 export function ProductCard({ product, whatsappPhone }: { product: CatalogCardProduct; whatsappPhone?: string | null }) {
   const quantity = productOrderQuantityLimit(product);
+  const held = requiresCatalogConfirmation(product);
   const consultationOnly = isProductStockConsultationRequired(product);
   const heroBadge = product.badges.map(customerDisplayText).find(isSpecialCardBadge) || "";
   const stockTone = productStockTone(product);
@@ -57,7 +59,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
   const infoTags = productCardTags(product);
   const { package: displayedPackage, displayPriceCents: displayPrice } = productCardPricing(product);
   const packagePieces = displayedPackage?.pieces;
-  const promotion = productPromotionPricing(product);
+  const promotion = held ? null : productPromotionPricing(product);
   const available = Boolean(packagePieces && quantity >= packagePieces);
   const packageOrderable = available;
   const showBrand = shouldDisplayProductBrand(product.brand.name);
@@ -90,7 +92,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
           <small className={`stock-chip ${stockTone}`}>{shortStockLabel}</small>
         </div>
         <IntentLink href={`/produto/${product.slug}`} className="product-card-title" title={product.name}>
-          <h3>{product.name}</h3>
+          <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
         </IntentLink>
         {product.matchedCodes?.length ? (
           <div className="product-card-tags">
@@ -106,52 +108,64 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
             ))}
           </div>
         ) : null}
-        <div className="product-card-bottom">
-          <div className={buyingStyles.cardPrice}>
-            <div className={buyingStyles.cardUnitPrice}>
-              <strong>{money(displayPrice)}</strong>
-              <span>{displayedPackage ? "/ un. (aprox.)" : priceLabel}</span>
+        {held ? (
+          <div className="product-card-bottom">
+            <div className={buyingStyles.cardPrice}>
+              <strong>Preço e embalagem</strong>
+              <small>Consulte nossa equipe antes de fazer o pedido.</small>
             </div>
-            {promotion ? <small>De <del>{money(promotion.regularPackagePriceCents)}</del> / embalagem</small> : null}
-            <small>
-              {displayedPackage
-                ? `${displayedPackage.pieces} ${displayedPackage.pieces === 1 ? "unidade" : "unidades"} · ${money(displayedPackage.priceCents)} por embalagem`
-                : productWholesalePackageLabel(product)}
-            </small>
-          </div>
-          <div className="product-card-actions">
-            {consultationOnly ? (
-              <button type="button" disabled>
-                Estoque sob consulta
-              </button>
-            ) : !packagePieces ? (
-              <IntentLink className="button secondary" href={`/produto/${product.slug}`}>
-                Consultar embalagem
-              </IntentLink>
-            ) : !packageOrderable ? (
-              <button type="button" disabled>
-                Sem embalagem completa
-              </button>
-            ) : (
-              <AddToCartButton
-                analyticsItem={{
-                  name: product.name,
-                  brand: product.brand.name,
-                  category: product.category.label,
-                  priceCents: displayPrice
-                }}
-                slug={product.slug}
-                quantity={packagePieces}
-                quantityLimit={quantity}
-                label="Adicionar 1 embalagem"
-                disabled={!available}
-              />
-            )}
-            <WhatsAppLink href={whatsappHref} className="whatsapp-inline" ariaLabel={`Consultar ${product.name} no WhatsApp`}>
-              {siteConfig.whatsapp.productSecondaryCta}
+            <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultCard}`} ariaLabel={`Consultar estoque de ${product.name} no WhatsApp`}>
+              Consultar no WhatsApp
             </WhatsAppLink>
           </div>
-        </div>
+        ) : (
+          <div className="product-card-bottom">
+            <div className={buyingStyles.cardPrice}>
+              <div className={buyingStyles.cardUnitPrice}>
+                <strong>{money(displayPrice)}</strong>
+                <span>{displayedPackage ? "/ un. (aprox.)" : priceLabel}</span>
+              </div>
+              {promotion ? <small>De <del>{money(promotion.regularPackagePriceCents)}</del> / embalagem</small> : null}
+              <small>
+                {displayedPackage
+                  ? `${displayedPackage.pieces} ${displayedPackage.pieces === 1 ? "unidade" : "unidades"} · ${money(displayedPackage.priceCents)} por embalagem`
+                  : productWholesalePackageLabel(product)}
+              </small>
+            </div>
+            <div className="product-card-actions">
+              {consultationOnly ? (
+                <button type="button" disabled>
+                  Estoque sob consulta
+                </button>
+              ) : !packagePieces ? (
+                <IntentLink className="button secondary" href={`/produto/${product.slug}`}>
+                  Consultar embalagem
+                </IntentLink>
+              ) : !packageOrderable ? (
+                <button type="button" disabled>
+                  Sem embalagem completa
+                </button>
+              ) : (
+                <AddToCartButton
+                  analyticsItem={{
+                    name: product.name,
+                    brand: product.brand.name,
+                    category: product.category.label,
+                    priceCents: displayPrice
+                  }}
+                  slug={product.slug}
+                  quantity={packagePieces}
+                  quantityLimit={quantity}
+                  label="Adicionar 1 embalagem"
+                  disabled={!available}
+                />
+              )}
+              <WhatsAppLink href={whatsappHref} className="whatsapp-inline" ariaLabel={`Consultar ${product.name} no WhatsApp`}>
+                {siteConfig.whatsapp.productSecondaryCta}
+              </WhatsAppLink>
+            </div>
+          </div>
+        )}
       </div>
     </article>
   );
