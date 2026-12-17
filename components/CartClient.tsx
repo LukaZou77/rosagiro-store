@@ -11,7 +11,7 @@ import { StoreTrustSignals } from "@/components/StoreTrustSignals";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import type { CartSummary } from "@/lib/cart-summary";
-import { referenceQuantityUnit, cartContentsLabel, isStoreSalesLot, salesLotNote } from "@/lib/store-sales-lot";
+import { isKitDisplay, referenceQuantityUnit, cartContentsLabel, isStoreSalesLot, salesLotNote } from "@/lib/store-sales-lot";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
 import { addWholesalePackageQuantity, roundUpToWholesalePackage } from "@/lib/wholesale-order";
@@ -198,7 +198,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                   {line.brandName ? <span>{line.brandName}</span> : null}
                   <strong id={issue ? `cart-item-title-${line.slug}` : undefined}>{line.name}</strong>
                   {line.packagePriceCents && packagePieces ? (
-                    <small>{money(line.packagePriceCents)} por {line.referenceUnit ?? "embalagem"} · aprox. {money(line.priceCents)} por unidade</small>
+                    <small>{money(line.packagePriceCents)} por {line.referenceUnit ?? "embalagem"} · aprox. {money(line.priceCents)} por {isKitDisplay(line.slug, packagePieces) ? "kit" : "unidade"}</small>
                   ) : null}
                   {packagePieces ? (
                     <small>

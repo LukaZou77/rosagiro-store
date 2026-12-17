@@ -76,8 +76,12 @@ const singleKits = new Set([mermaidKit,
   "cosmetic-set-strawberry-dream-love-rain-lr91169"
 ]);
 
+export function isKitDisplay(slug: string | undefined, packagePieces: number | null | undefined) {
+  return slug === "lip-balm-chaveiro-bobbi-rara-brb-127-138" && packagePieces === 12;
+}
+
 export function cartContentsLabel(slug: string | undefined, quantity: number, packagePieces?: number | null) {
-  if (slug && singleKits.has(slug) && packagePieces === 1) return `${quantity} ${quantity === 1 ? "kit" : "kits"}`;
+  if (isKitDisplay(slug, packagePieces) || (slug && singleKits.has(slug) && packagePieces === 1)) return `${quantity} ${quantity === 1 ? "kit" : "kits"}`;
   return `${quantity} unidades`;
 }
 

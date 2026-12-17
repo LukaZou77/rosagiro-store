@@ -5,17 +5,19 @@ export function ProductPackagePrice({
   packagePieces,
   unitPriceCents = null,
   unitPriceLabel,
+  kitDisplay = false,
   className
 }: {
   packagePriceCents: number | null;
   packagePieces: number | null;
   unitPriceCents?: number | null;
   unitPriceLabel?: string;
+  kitDisplay?: boolean;
   className?: string;
 }) {
   if (!packagePriceCents || !packagePieces) return null;
 
-  const unitLabel = packagePieces === 1 ? "unidade" : "unidades";
+  const unitLabel = kitDisplay ? "kits" : packagePieces === 1 ? "unidade" : "unidades";
   const unitReference = unitPriceCents === null ? "" : unitPriceLabel
     ? `${unitPriceLabel} ${money(unitPriceCents)}`
     : `aprox. ${money(unitPriceCents)} por unidade`;

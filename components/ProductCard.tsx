@@ -1,5 +1,6 @@
 import { referenceInquiry } from "./ReferenceBoxes";
 import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
+import { isKitDisplay } from "@/lib/store-sales-lot";
 import { historicalPhotoNotice, requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
@@ -170,12 +171,12 @@ export function ProductCard({ product, whatsappPhone, cardLayout }: {
             <div className={buyingStyles.cardPrice}>
               <div className={buyingStyles.cardUnitPrice}>
                 <strong>{money(displayPrice)}</strong>
-                <span>{displayedPackage ? "/ un. (aprox.)" : priceLabel}</span>
+                <span>{displayedPackage ? (isKitDisplay(product.slug, displayedPackage.pieces) ? "/ kit" : "/ un. (aprox.)") : priceLabel}</span>
               </div>
               {promotion ? <small>De <del>{money(promotion.regularPackagePriceCents)}</del> / embalagem</small> : null}
               <small>
                 {displayedPackage
-                  ? `${displayedPackage.pieces} ${displayedPackage.pieces === 1 ? "unidade" : "unidades"} · ${money(displayedPackage.priceCents)} por embalagem`
+                  ? `${displayedPackage.pieces} ${isKitDisplay(product.slug, displayedPackage.pieces) ? "kits" : displayedPackage.pieces === 1 ? "unidade" : "unidades"} · ${money(displayedPackage.priceCents)} por embalagem`
                   : productWholesalePackageLabel(product)}
               </small>
             </div>

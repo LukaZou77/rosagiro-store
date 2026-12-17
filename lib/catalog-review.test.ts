@@ -50,6 +50,11 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
     "discoteen-batom-no-stress-hb86231",
     "alleva-primer-facial-matte-al7703",
+    // Supplier-unavailable serum and three disputed pack quotes. Keep their stored prices.
+    "serum-facial-safira-7898451967699",
+    "corretivo-em-bastao-toque-special-ts02011",
+    "gloss-labial-bobbi-rara-pompom-coracao-brb-406",
+    "bruma-fixadora-bfr-00225",
     // Pending confirmation of pack quantities, shade assortment or conflicting prices.
     "po-compacto-toque-special-ts01132b",
     "base-de-maquiagem-em-po-dalla-vegano-dl0206",
@@ -412,5 +417,17 @@ test("S6733 is sold only as the confirmed 12-piece box, including in existing ca
     assert.equal(productWholesaleOrderQuantityLimit(stale, false), 0);
     assert.equal(productCardPricing(stale).package, null);
     assert.equal(productWholesaleLineTotalCents(stale, 24), 0);
+  }
+});
+
+test("the three superseded displays cannot be quoted from stale product rows", () => {
+  for (const [slug, oldTotal, baseBoxPieces, baseBoxPriceCents] of [
+    ["lip-balm-chaveiro-bobbi-rara-brb-127-138", 11520, 12, 12000],
+    ["tinta-de-cabelo-neon-temporary-yoyomaquiamor-yyc-0065", 15600, 48, 24000],
+    ["toque-special-esfoliante-corporal-e-facial-morango-ts5501003-bmq0002", 20400, 48, 40800]
+  ] as const) {
+    assert.equal(requiresCatalogConfirmation({ slug, baseBoxPieces: 24, baseBoxPriceCents: oldTotal }), true);
+    assert.equal(requiresCatalogConfirmation({ slug, baseBoxPieces, baseBoxPriceCents }), false);
+    assert.equal(requiresCatalogConfirmation({ slug: slug + "-outro", baseBoxPieces: 24, baseBoxPriceCents: oldTotal }), false);
   }
 });

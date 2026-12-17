@@ -1,3 +1,4 @@
+import { cartContentsLabel } from "./store-sales-lot";
 import assert from "node:assert/strict";
 import fiveLots from "./verified-five-lots.json";
 import test from "node:test";
@@ -34,4 +35,12 @@ test("unit-only offers are exact five-item lots, independent of the old twelve-i
     assert.equal(salesTermsForDisplay(slug, "Unidade de venda: unidade. " + offer, 5, total), offer);
     assert.equal(hasStoreSalesLot([{ slug, baseBoxPieces: 5, baseBoxPriceCents: total, promotionEnabled: true }]), false);
   }
+});
+
+test("BRB-127-138 counts sale kits only for the current twelve-kit display", () => {
+  const slug = "lip-balm-chaveiro-bobbi-rara-brb-127-138";
+  assert.equal(cartContentsLabel(slug, 12, 12), "12 kits");
+  assert.equal(cartContentsLabel(slug, 24, 12), "24 kits");
+  assert.equal(cartContentsLabel(slug, 24, 24), "24 unidades");
+  assert.equal(cartContentsLabel(slug + "-other", 12, 12), "12 unidades");
 });

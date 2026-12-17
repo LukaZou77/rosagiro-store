@@ -26,7 +26,7 @@ import { needsMinimumReview, amoraShadeLink, historicalPhotoNotice, requiresCata
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { reviewedPackageLabel } from "@/lib/reviewed-package-label";
-import { isSingleFiveLot, isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
+import { isKitDisplay, isSingleFiveLot, isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
 import { productOrderQuantityLimit, productStockLabel, productStockTone } from "@/lib/product-conversion";
 import { reviewedCopy } from "@/lib/product-copy-reviewed";
@@ -282,7 +282,8 @@ export default async function ProductPage({ params }: PageProps) {
                   packagePieces={packagePieces}
                   packagePriceCents={packagePriceCents}
                   unitPriceCents={displayPrice}
-                  unitPriceLabel={consultationOnly ? priceLabel : undefined}
+                  kitDisplay={isKitDisplay(product.slug, packagePieces)}
+                  unitPriceLabel={isKitDisplay(product.slug, packagePieces) ? "Por kit" : consultationOnly ? priceLabel : undefined}
                 />
                 <div className={`purchase-panel-actions ${buyingStyles.purchaseActions}`}>
                   {consultationOnly ? (
@@ -305,7 +306,7 @@ export default async function ProductPage({ params }: PageProps) {
                         slug={product.slug}
                         quantity={packagePieces}
                         quantityLimit={quantity}
-                        label={`Adicionar 1 embalagem (${packagePieces} un.)`}
+                        label={`Adicionar 1 embalagem (${packagePieces} ${isKitDisplay(product.slug, packagePieces) ? "kits" : "un."})`}
                         wide
                       />
                     </div>

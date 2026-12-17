@@ -95,6 +95,11 @@ export const catalogReviewSlugs = [
   // WhatsApp only until the HB86231 lot and AL7703 availability are confirmed.
   "discoteen-batom-no-stress-hb86231",
   "alleva-primer-facial-matte-al7703",
+  // Supplier-unavailable serum and three disputed pack quotes. Keep their stored prices.
+  "serum-facial-safira-7898451967699",
+  "corretivo-em-bastao-toque-special-ts02011",
+  "gloss-labial-bobbi-rara-pompom-coracao-brb-406",
+  "bruma-fixadora-bfr-00225",
   // Pending confirmation of pack quantities, shade assortment or conflicting prices.
   "po-compacto-toque-special-ts01132b",
   "base-de-maquiagem-em-po-dalla-vegano-dl0206",
@@ -135,6 +140,12 @@ export function requiresCatalogConfirmation(product: {
 }) {
   if (!product.slug) return false;
   if (heldSlugs.has(product.slug)) return true;
+  // Do not offer a stale sales box while the product cache catches up with the supplier correction.
+  if (product.baseBoxPieces === 24 && (
+    (product.slug === "lip-balm-chaveiro-bobbi-rara-brb-127-138" && product.baseBoxPriceCents === 11520) ||
+    (product.slug === "tinta-de-cabelo-neon-temporary-yoyomaquiamor-yyc-0065" && product.baseBoxPriceCents === 15600) ||
+    (product.slug === "toque-special-esfoliante-corporal-e-facial-morango-ts5501003-bmq0002" && product.baseBoxPriceCents === 20400)
+  )) return true;
   // Older cached rows and the supplier label still say 24 for this 12-piece display.
   if (product.slug === "lip-gloss-com-chaveiro-sarah-s-beauty-s6733") {
     return product.baseBoxPieces !== 12 || product.baseBoxPriceCents !== 12600 ||
