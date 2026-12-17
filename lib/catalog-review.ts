@@ -119,6 +119,7 @@ export const catalogReviewSlugs = [
   ...pending.minimumReview,
   ...pending.identityReview,
   ...pending.quoteReview,
+  ...pending.traceReview,
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];

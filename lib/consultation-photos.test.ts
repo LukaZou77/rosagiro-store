@@ -8,8 +8,8 @@ import { requiresCatalogConfirmation } from "./catalog-review";
 import { GET } from "../app/catalog/consulta/[asset]/route";
 
 test("reviewed artwork is bound to the exact held listing and immutable image revision", () => {
-  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 620);
-  assert.equal(new Set(photos.map(r => r.src)).size, 500);
+  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 623);
+  assert.equal(new Set(photos.map(r => r.src)).size, 502);
   assert.equal(new Set(consultationListings).size, 36);
   assert.equal(requiresCatalogConfirmation({ slug: "unrelated", stockStatus: "Sob consulta" }), false);
   assert.equal(photos.filter(r => !r.key).length, 0);
@@ -70,4 +70,18 @@ test("only the incorrect HB-704 photos are suppressed on the disputed product", 
   assert.deepEqual(storefrontGallery(product, [...photos, "/correct.jpg"]), ["/correct.jpg"]);
   assert.deepEqual(storefrontGallery({ slug: "another" }, photos), photos);
   assert.deepEqual(storefrontGallery({ ...product, promotionEnabled: true }, photos), photos);
+});
+
+test("an unrelated second image is suppressed only for the exact held product", () => {
+  for (const [slug, wrong] of [
+    ["primer-facial-amor-anjo-202503-115b", "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-facial-amor-anjo-202503-115b/package-202503_115b.jpg"],
+    ["gloss-sos-bocao-colors-volume-labial-vivai-310011-06", "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gloss-sos-bocao-colors-volume-labial-vivai-310011-06/package-clean-310011.jpg"],
+    ["mascara-de-cilios-viv-222311", "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-de-cilios-viv-222311/package-clean-222311.jpg"]
+  ]) {
+    const gallery = ["main.jpg", wrong, "updated.jpg"];
+    assert.deepEqual(storefrontGallery({ slug }, gallery), ["main.jpg", "updated.jpg"]);
+    assert.deepEqual(storefrontGallery({ slug: "other" }, gallery), gallery);
+    assert.deepEqual(storefrontGallery({ slug, promotionEnabled: true }, gallery), gallery);
+    assert.deepEqual(storefrontGallery({ slug, promotionPackagePriceCents: 7000 }, gallery), gallery);
+  }
 });

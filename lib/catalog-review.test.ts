@@ -75,6 +75,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     ...pending.minimumReview,
     ...pending.identityReview,
     ...pending.quoteReview,
+    ...pending.traceReview,
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
@@ -442,4 +443,20 @@ test("quoted pack disputes stay inquiry-only without affecting siblings or owner
   for (const slug of ["base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01", "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02", "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06", "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16", "alleva-serum-facial-anti-acne-13-em-1-al7004"]) {
     assert.equal(requiresCatalogConfirmation({ slug }), false);
   }
+});
+
+test("traced packaging and price conflicts stay isolated from matching sibling references", () => {
+  assert.equal(new Set(pending.traceReview).size, 15);
+  for (const slug of pending.traceReview) {
+    assert.ok(requiresCatalogConfirmation({ slug }));
+    assert.ok(!pending.quoteReview.includes(slug));
+  }
+  for (const slug of [
+    "iluminador-e-blush-2-em-1-bobbi-rara-bb5199",
+    "batom-all-day-matte-vivai-3244-1-1",
+    "batom-duo-glam-vivai-3238-1-1",
+    "mascara-de-cilios-eyelashes-vivai-2228-1-1",
+    "mascara-de-cilios-mask-bordo-vivai-2231-1-1",
+    "mascara-de-cilios-viv-2223-1-1"
+  ]) assert.equal(requiresCatalogConfirmation({ slug }), false);
 });
