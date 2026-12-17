@@ -435,7 +435,8 @@ export function productMetaDescription(product: CatalogProduct) {
   if (requiresCatalogConfirmation(product)) {
     // These long names lost all product identity when the price was removed.
     if (product.slug === "amor-anjo-estojo-de-maquiagem-floral-am-kt003-rosa-variacoes-01-a-04" ||
-        product.slug === "esfoliante-corporal-e-facial-coconut-misscare-by-miss-rose-230-g-mr083-c") {
+        product.slug === "esfoliante-corporal-e-facial-coconut-misscare-by-miss-rose-230-g-mr083-c" ||
+        product.slug === "lua-neve-kit-corretivo-liquido-e-lapis-corretivo-professional-2-em-1-ln05067-ded3bbea") {
       return withPurchaseConditions("Consulte preço e embalagem pelo WhatsApp.");
     }
     return withPurchaseConditions("Confirme estoque, preço e quantidade por embalagem pelo WhatsApp.");

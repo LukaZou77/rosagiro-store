@@ -74,6 +74,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     ...pending.missingReferences,
     ...pending.minimumReview,
     ...pending.identityReview,
+    ...pending.quoteReview,
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
@@ -429,5 +430,16 @@ test("the three superseded displays cannot be quoted from stale product rows", (
     assert.equal(requiresCatalogConfirmation({ slug, baseBoxPieces: 24, baseBoxPriceCents: oldTotal }), true);
     assert.equal(requiresCatalogConfirmation({ slug, baseBoxPieces, baseBoxPriceCents }), false);
     assert.equal(requiresCatalogConfirmation({ slug: slug + "-outro", baseBoxPieces: 24, baseBoxPriceCents: oldTotal }), false);
+  }
+});
+
+test("quoted pack disputes stay inquiry-only without affecting siblings or owner promotions", () => {
+  assert.equal(new Set(pending.quoteReview).size, 63);
+  for (const slug of ["paleta-de-sombras-2-em-1-sombra-e-iluminador-amor-anjo-am-ms018",
+    "lapis-delineador-de-olhos-a-prova-d-agua-fenzza-fz14041", "mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704"]) {
+    assert.ok(pending.quoteReview.includes(slug));
+  }
+  for (const slug of ["base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01", "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02", "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06", "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16", "alleva-serum-facial-anti-acne-13-em-1-al7004"]) {
+    assert.equal(requiresCatalogConfirmation({ slug }), false);
   }
 });

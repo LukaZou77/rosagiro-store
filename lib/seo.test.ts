@@ -547,6 +547,14 @@ test("reviewed product volumes change only the matched Product JSON-LD property"
       weightGrams: 950
     };
     const data = productJsonLd(product);
+    // This reviewed volume is retained for reopening, but no offer is valid during the hold.
+    if (slug === "fenzza-base-liquida-una-bf07") {
+      assert.equal(data, null);
+      assert.equal(productJsonLd({ ...product, volume: "unreviewed volume" }), null);
+      assert.equal(product.volume, entry.original);
+      assert.equal(product.weightGrams, 950);
+      continue;
+    }
     assert.ok(data, slug);
     if (entry.replacement === null) {
       assert.equal(volumeProperty(data), undefined, slug);
@@ -572,4 +580,14 @@ test("reviewed product volumes change only the matched Product JSON-LD property"
     assert.equal(product.volume, entry.original, slug);
     assert.equal(product.weightGrams, 950, slug);
   }
+});
+
+test("LN05067 keeps its reference and WhatsApp inquiry in the search description", () => {
+  const product = { ...sampleProduct, slug: "lua-neve-kit-corretivo-liquido-e-lapis-corretivo-professional-2-em-1-ln05067-ded3bbea",
+    name: "Lua & Neve Kit corretivo líquido e lápis corretivo Professional 2 em 1 LN05067", brand: { ...sampleProduct.brand, name: "Lua&Neve" } };
+  const summary = productMetaDescription(product);
+  assert.ok(summary.length <= META_DESCRIPTION_MAX_LENGTH);
+  assert.match(summary, /LN05067.*WhatsApp/);
+  assert.doesNotMatch(summary, /R\$/);
+  assert.equal(productJsonLd(product), null);
 });

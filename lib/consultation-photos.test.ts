@@ -8,8 +8,8 @@ import { requiresCatalogConfirmation } from "./catalog-review";
 import { GET } from "../app/catalog/consulta/[asset]/route";
 
 test("reviewed artwork is bound to the exact held listing and immutable image revision", () => {
-  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 603);
-  assert.equal(new Set(photos.map(r => r.src)).size, 485);
+  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 620);
+  assert.equal(new Set(photos.map(r => r.src)).size, 500);
   assert.equal(new Set(consultationListings).size, 36);
   assert.equal(requiresCatalogConfirmation({ slug: "unrelated", stockStatus: "Sob consulta" }), false);
   assert.equal(photos.filter(r => !r.key).length, 0);
@@ -61,4 +61,13 @@ test("the storefront cannot be used to render an arbitrary URL or serve a change
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("only the incorrect HB-704 photos are suppressed on the disputed product", () => {
+  const product = { slug: "mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704" };
+  const photos = ["https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704/sku-01-hb_704.jpg", "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704/sku-02-hb_704.jpg", "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704/package-hb_704.jpg"];
+  assert.equal(storefrontPhoto(product, photos[0]), "");
+  assert.deepEqual(storefrontGallery(product, [...photos, "/correct.jpg"]), ["/correct.jpg"]);
+  assert.deepEqual(storefrontGallery({ slug: "another" }, photos), photos);
+  assert.deepEqual(storefrontGallery({ ...product, promotionEnabled: true }, photos), photos);
 });
