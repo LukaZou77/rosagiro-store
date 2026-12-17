@@ -13,6 +13,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { shouldDisplayProductBrand } from "@/components/ProductBrandDisplay";
 import buyingStyles from "@/components/ProductBuying.module.css";
 import { ProductAnalyticsTracker } from "@/components/ProductAnalyticsTracker";
+import { storefrontGallery, storefrontPhoto } from "@/lib/consultation-photos";
 import { ProductGallery } from "@/components/ProductGallery";
 import { ProductPackagePrice } from "@/components/ProductPackagePrice";
 import { StoreShell } from "@/components/StoreShell";
@@ -66,7 +67,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title,
     description,
     path: `/produto/${await getProductCanonicalSlug(product)}`,
-    image: boxes?.available[0]?.image ?? product.image
+    image: boxes?.available[0]?.image ?? storefrontPhoto(product, product.image)
   });
   return { ...metadata, ...reviewedSearchMetadata(product, title, metadata.description ?? description) };
 }
@@ -140,7 +141,7 @@ export default async function ProductPage({ params }: PageProps) {
   const whatsappHref = family && !held ? referenceInquiry(product, storeProfile.whatsapp, undefined, boxes?.storeLot) : buildProductWhatsAppHref(product, storeProfile.whatsapp);
   const trustSignals = storeTrustSignals(storeProfile);
   const skuImages = activeSkus.map((sku) => sku.image).filter((image): image is string => Boolean(image));
-  const { gallery, description: editorialDescription } = boxes ? {
+  const { gallery: sourceGallery, description: editorialDescription } = boxes ? {
     gallery: [...new Set(boxes.available.map(option => option.image))],
     description: boxes.description
   } : reviewedProductDetail(
@@ -148,6 +149,7 @@ export default async function ProductPage({ params }: PageProps) {
     orderProductDetailImages(product.image, product.gallery, skuImages),
     verifiedOrderCopy(product, productEditorialDescription(product.descriptionPt), !consultationOnly && quantity >= (productWholesalePackagePieces(product) ?? Infinity)) || reviewedCopy(product)
   );
+  const gallery = storefrontGallery(product, sourceGallery);
   const galleryState = productDetailGalleryState(gallery);
   const serviceCards = productDetailServiceCards();
   const packagePieces = productWholesalePackagePieces(product);

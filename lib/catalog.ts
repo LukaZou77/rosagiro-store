@@ -1,3 +1,4 @@
+import { storefrontPhoto } from "./consultation-photos";
 import { reviewedPackageDescription } from "./reviewed-package-label";
 import { catalogReviewSlugs } from "@/lib/catalog-review";
 import { replacementForBarcode } from "@/lib/catalog-redirects";
@@ -219,6 +220,8 @@ function withProductDisplayText(product: CatalogProduct): CatalogProduct {
 function withProductCardDisplayText(product: CatalogCardProduct): CatalogCardProduct {
   return {
     ...product,
+    image: storefrontPhoto(product, product.image),
+    skus: product.skus.map(sku => sku.image ? { ...sku, image: storefrontPhoto(product, sku.image) } : sku),
     name: productDisplayName(product.name, product.brand.name),
     subcategory: customerDisplayText(product.subcategory),
     badges: product.badges.map(customerDisplayText),

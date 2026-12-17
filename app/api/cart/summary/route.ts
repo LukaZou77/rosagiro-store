@@ -1,3 +1,4 @@
+import { storefrontPhoto } from "@/lib/consultation-photos";
 import { productDisplayName, publicBrandName } from "@/lib/display-text";
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
@@ -158,7 +159,7 @@ export async function POST(request: Request) {
         ...(reselect && product ? { referencePath: "/produto/" + product.slug + "#referencias" } : {}),
         name: inquiry ? name + " · " + item.slug.slice(inquiry.slug.length + 5).toUpperCase() : name,
         brandName: publicBrandName(product?.brand.name || ""),
-        image: product?.image || "",
+        image: product?.image ? storefrontPhoto(product, product.image) : "",
         priceCents,
         requestedQuantity: item.quantity,
         quantity: acceptedQuantity,
