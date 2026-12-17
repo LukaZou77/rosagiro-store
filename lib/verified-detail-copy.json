@@ -3295,5 +3295,47 @@
   "stock": "Sob consulta",
   "pt": "A caixa de lenços demaquilantes Jummyju contém 6 pacotes com 30 lenços cada. A foto mostra quatro versões. A venda é por caixa fechada, sem escolha de versão. Se precisar de uma combinação específica, consulte a composição da caixa pelo WhatsApp antes de comprar.",
   "terms": "Caixa com 6 unidades: R$ 27,00."
+ },
+ "lip-gloss-hydra-febella-bm40139-01": {
+  "name": "Lip Gloss Hydra Febella BM40139-01",
+  "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/lip-gloss-hydra-febella-bm40139-01/sku-01-bm40139_01_02.jpg",
+  "mpn": null,
+  "pt": "O Lip Gloss Hydra da Febella, referência BM40139-01, traz a identificação “Lip Oil” no frasco transparente de formato ondulado e tampa rosa. As fotos mostram uma versão avermelhada e outra clara com partículas de brilho. A caixa é vendida fechada, sem escolha individual de cor.",
+  "gallery": [
+   "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/lip-gloss-hydra-febella-bm40139-01/package-bm40139_01.jpg"
+  ],
+  "unit": 610,
+  "qty": 36,
+  "total": 21960,
+  "variants": [
+   "BM40139-01-02"
+  ],
+  "raw": "Preço unitário: 6,10; Embalagem para atacado: 219,60c/36pçs.",
+  "before": "",
+  "terms": "Caixa com 36 unidades: R$ 219,60."
+ },
+ "primer-labial-bobbi-rara-brb-008-26": {
+  "name": "Primer Labial Bobbi Rara BRB-008-26",
+  "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-labial-bobbi-rara-brb-008-26/sku-01-brb_008_26_01.jpg",
+  "mpn": null,
+  "pt": "O primer da Bobbi Rara vem em bisnaga rosa com ilustração de personagem. Para identificar a referência BRB-008-26, confira o código na frente do expositor. As fotos mostram diferentes tampas decoradas, entre elas as de coelhinho. A venda é por caixa fechada, sem escolha de modelo.",
+  "gallery": [
+   "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-labial-bobbi-rara-brb-008-26/sku-02-brb_008_26_02.jpg",
+   "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-labial-bobbi-rara-brb-008-26/sku-03-brb_008_26_03.jpg",
+   "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-labial-bobbi-rara-brb-008-26/sku-04-brb_008_26_04.jpg",
+   "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-labial-bobbi-rara-brb-008-26/package-brb_008_26.jpg"
+  ],
+  "unit": 735,
+  "qty": 24,
+  "total": 17640,
+  "variants": [
+   "BRB-008-26-01",
+   "BRB-008-26-02",
+   "BRB-008-26-03",
+   "BRB-008-26-04"
+  ],
+  "raw": "Preço unitário: 7,35; Embalagem para atacado: 176,40c/24pçs.",
+  "before": "",
+  "terms": "Caixa com 24 unidades: R$ 176,40."
  }
 }
