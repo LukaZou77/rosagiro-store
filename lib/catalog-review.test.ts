@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amoraShadeLink, catalogReviewSlugs, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
+import { amoraShadeLink, catalogReviewSlugs, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
 import { productShortStockLabel, productStockTone } from "./product-conversion";
 import { productCardPricing, productWholesaleOrderQuantityLimit } from "./product-wholesale";
 import { isProductStockConsultationRequired } from "./source-catalog-product";
@@ -49,10 +49,37 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
     "discoteen-batom-no-stress-hb86231",
     "alleva-primer-facial-matte-al7703",
+    // No matching item in the current wholesale catalog. Leave other variants available.
+    "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
+    "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
+    "esponja-para-maquiagem-com-pote-decorado-lb02-42",
+    "gloss-labial-shine-com-embalagem-de-pelucia-cocofleur-cf1179",
+    "iluminador-compacto-de-coracao-com-pingente-cocofleur-cf1184",
+    "lip-tint-com-tampa-rosa-labranche-la8116",
+    "mascara-para-cilios-colossal-go-extreme-bobbi-rara-brb-189-315",
+    "oleo-labial-duplo-com-pingente-de-morango-cocofleur-cf1153-02",
+    "oleo-labial-lip-oil-brilho-bobbi-rara-brb-0492",
+    "paleta-blush-e-iluminador-coracao-bobbi-rara-bb142",
+    "paleta-de-sombras-de-quatro-tons-amor-anjo-6-g-am-ms055",
+    "unhas-posticas-la-bella-lb08-01-1",
+    "unhas-posticas-la-bella-lb08-02-1",
+    "unhas-posticas-la-bella-lb08-04-1",
+    "unhas-posticas-la-bella-lb08-04-2",
+    "unhas-posticas-la-bella-lb08-05-01",
+    "unhas-posticas-la-bella-lb08-05-02",
+    "unhas-posticas-la-bella-lb08-06-1",
+    "unhas-posticas-la-bella-lb08-07-01",
+    "unhas-posticas-la-bella-lb08-08",
+    "unhas-posticas-la-bella-lb08-09",
+    "unhas-posticas-merrycolor-lb08-03-1",
+    "unhas-posticas-merrycolor-lb08-03-2",
     "agua-micelar-dermachem-acido-salicilico-7908346903548",
     "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6"
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
+  assert.equal(slugs.filter(historicalPhotoNotice).length, 23);
+  assert.equal(historicalPhotoNotice("discoteen-batom-no-stress-hb86231"), null);
+  assert.equal(historicalPhotoNotice("pinca-para-cilios-com-acabamento-colorido-la-bella"), null);
   for (const slug of slugs) {
     const product = { ...fixture, slug };
     for (const mode of [true, false]) {

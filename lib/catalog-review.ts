@@ -1,5 +1,38 @@
 import { retiredProductRoutes } from "./catalog-redirects";
 
+const historicalPhotoSlugs = [
+  // No matching item in the current wholesale catalog. Leave other variants available.
+  "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
+  "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
+  "esponja-para-maquiagem-com-pote-decorado-lb02-42",
+  "gloss-labial-shine-com-embalagem-de-pelucia-cocofleur-cf1179",
+  "iluminador-compacto-de-coracao-com-pingente-cocofleur-cf1184",
+  "lip-tint-com-tampa-rosa-labranche-la8116",
+  "mascara-para-cilios-colossal-go-extreme-bobbi-rara-brb-189-315",
+  "oleo-labial-duplo-com-pingente-de-morango-cocofleur-cf1153-02",
+  "oleo-labial-lip-oil-brilho-bobbi-rara-brb-0492",
+  "paleta-blush-e-iluminador-coracao-bobbi-rara-bb142",
+  "paleta-de-sombras-de-quatro-tons-amor-anjo-6-g-am-ms055",
+  "unhas-posticas-la-bella-lb08-01-1",
+  "unhas-posticas-la-bella-lb08-02-1",
+  "unhas-posticas-la-bella-lb08-04-1",
+  "unhas-posticas-la-bella-lb08-04-2",
+  "unhas-posticas-la-bella-lb08-05-01",
+  "unhas-posticas-la-bella-lb08-05-02",
+  "unhas-posticas-la-bella-lb08-06-1",
+  "unhas-posticas-la-bella-lb08-07-01",
+  "unhas-posticas-la-bella-lb08-08",
+  "unhas-posticas-la-bella-lb08-09",
+  "unhas-posticas-merrycolor-lb08-03-1",
+  "unhas-posticas-merrycolor-lb08-03-2"
+];
+
+export function historicalPhotoNotice(slug: string) {
+  return historicalPhotoSlugs.includes(slug)
+    ? "O preço da foto é antigo. Confirme o valor e a embalagem pelo WhatsApp."
+    : null;
+}
+
 // Explicit product holds after catalog review. A missing feed never triggers a hold.
 export const catalogReviewSlugs = [
   "base-liquida-soft-matte-fenzza-fz35038",
@@ -16,6 +49,7 @@ export const catalogReviewSlugs = [
   // WhatsApp only until the HB86231 lot and AL7703 availability are confirmed.
   "discoteen-batom-no-stress-hb86231",
   "alleva-primer-facial-matte-al7703",
+  ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];
 

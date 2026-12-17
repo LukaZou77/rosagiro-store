@@ -1,6 +1,6 @@
 import { referenceInquiry } from "./ReferenceBoxes";
 import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
-import { requiresCatalogConfirmation } from "@/lib/catalog-review";
+import { historicalPhotoNotice, requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
@@ -154,7 +154,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
           <div className="product-card-bottom">
             <div className={buyingStyles.cardPrice}>
               <strong>Preço e embalagem</strong>
-              <small>Consulte nossa equipe antes de fazer o pedido.</small>
+              <small>{historicalPhotoNotice(product.slug) ?? "Consulte nossa equipe antes de fazer o pedido."}</small>
             </div>
             <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultCard}`} ariaLabel={`Consultar estoque de ${product.name} no WhatsApp`}>
               Consultar no WhatsApp

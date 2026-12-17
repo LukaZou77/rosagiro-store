@@ -21,7 +21,7 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationProducts, getRelatedProducts } from "@/lib/catalog";
-import { amoraShadeLink, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
+import { amoraShadeLink, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { reviewedPackageLabel } from "@/lib/reviewed-package-label";
@@ -259,7 +259,7 @@ export default async function ProductPage({ params }: PageProps) {
               <ReferenceBoxPicker product={product} boxes={boxes} phone={storeProfile.whatsapp} limit={quantity} />
             ) : held ? (
               <>
-                <p>Confirme o preço e a quantidade por embalagem com a nossa equipe.</p>
+                <p>{historicalPhotoNotice(product.slug) ?? "Confirme o preço e a quantidade por embalagem com a nossa equipe."}</p>
                 <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
                   Consultar estoque no WhatsApp
                 </WhatsAppLink>
