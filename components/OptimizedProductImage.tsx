@@ -23,6 +23,7 @@ const SOURCE_BOARD_PATH = /^\/products\/boards\/[^/]+\/[a-f0-9]{64}\.(?:jpe?g|pn
  */
 export function isSourceBoardImage(src?: string | null) {
   if (!src) return false;
+  if (/^\/catalog\/rg-20261216\/(fz50005-b661065118\.jpg|is104-9b18c93b49\.png|ln5502039-10520c9847\.jpg|ln5502038-e8b51d114a\.jpg|ln5502040-7286032824\.jpg)$/.test(src)) return true;
   if (/^\/catalog\/confirmed\/(lr91198|k026-4|la3001-b|lb08-03-3)\.svg$/.test(src)) return true;
 
   try {

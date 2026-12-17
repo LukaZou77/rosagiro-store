@@ -14,12 +14,29 @@ type Source = {
 };
 
 type Reference = { id: string; code: string; label: string; image: string; total: number | null; display?: string };
-type Board = { id: string; price: number; pieces: number | null; description: string; packing: string; options: Reference[] };
+type Board = { id: string; price: number; pieces: number | null; description: string; packing: string; storeLot?: boolean; options: Reference[] };
 
 // Verified supplier boards, 2026-12-16. Prices are whole-box cents, never rounded unit prices × 12.
 // Owner-confirmed totals supersede conflicting printed terms for K026-4, LA3001-B and LB08-03-3.
 // Keep matching the original SKU image before using the storefront presentation.
 const boards: Record<string, Board> = {
+  "lencos-demaquilantes-25-unidades-labranche": {
+    id: "rgdrive_e970b4cca0b40de3d15cf536", price: 480, pieces: null, storeLot: true,
+    description: "Lenços demaquilantes Labranche. Cada pacote contém 25 lenços. O lote de venda da RosaGiro reúne 12 pacotes de uma única referência. A caixa master contém 48 pacotes.",
+    packing: "12 pacotes de 25 lenços",
+    options: [
+      { code: "LA3120", label: "Uva", total: 5760,
+        id: "rgsku_68422173055189c984dd6531", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1_Xpnt5GcaSJh47TkyygB0X7q76fU0TAk/25054c011f38fb8d58a383c49573385b38fcfd912b0dc55e98023f4107b8fff8.jpg" },
+      { code: "LA3121", label: "Morango", total: 5760,
+        id: "rgsku_ef65b7fc581f6d5139ff0c8d", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1eykxsemZFvXSI0Qw2lQTGdBL8TjSCkUL/8484e8308877b1d0a76b5bba71cdef6a32eceaca08f43ea1a19121e1df6ae97b.jpg" },
+      { code: "LA3122", label: "Melancia", total: 5760,
+        id: "rgsku_354219c5f4abbd087338b134", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1rzL3WPhhMX7W1tqBYLMmN6ejqYI_BL5N/29b89e650b09e844bbc8e57daa569e681f373d589754790bf94218f1b6f97c5c.jpg" },
+      { code: "LA3117", label: "Vitamina C", total: null,
+        id: "rgsku_729ce829ddd68561e6183770", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1RCmyPe1W4j-oCgDhxuCDOVfPBZ3z13PD/57b29e9bee3ce51cfc18dd4a6bd414b2695799659ceb45d54073443b3c48a1fe.jpg" },
+      { code: "LA3119", label: "Rosa Mosqueta", total: null,
+        id: "rgsku_c3f5c06d4c001b85ae04c376", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1X3n9bsGPdUe4tgTYhr6bXNKmwp7OfSCp/df1e81ad57147cd50127c6ff4ee2091fc87e55b8fa89001486480f231ea2200b.jpg" }
+    ]
+  },
   "creme-facial-kakaziyan-k026": {
     id: "rgdrive_741114e3df62595351b19f71", price: 1200, pieces: null,
     description: "Creme facial Kakaziyan. As referências da linha K026 são identificadas pela cor da embalagem.",
@@ -118,7 +135,7 @@ export function referenceBoxes(p: Source) {
     return [{ id, key: p.slug + "#" + id, sku, label: r.label, image: r.display ?? r.image, total }];
   });
   const available = options.filter(r => r.total !== null);
-  return { options, available, description: board.description, packing: board.packing };
+  return { options, available, description: board.description, packing: board.packing, storeLot: !!board.storeLot };
 }
 
 export type ReferenceBoxes = NonNullable<ReturnType<typeof referenceBoxes>>;

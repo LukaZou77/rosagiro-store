@@ -129,7 +129,7 @@ export default async function ProductPage({ params }: PageProps) {
   const stockLabel = productStockLabel(product);
   const stockTone = productStockTone(product);
   const activeSkus = product.skus.filter((sku) => sku.active).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-  const whatsappHref = family ? referenceInquiry(product, storeProfile.whatsapp) : buildProductWhatsAppHref(product, storeProfile.whatsapp);
+  const whatsappHref = family ? referenceInquiry(product, storeProfile.whatsapp, undefined, boxes?.storeLot) : buildProductWhatsAppHref(product, storeProfile.whatsapp);
   const trustSignals = storeTrustSignals(storeProfile);
   const skuImages = activeSkus.map((sku) => sku.image).filter((image): image is string => Boolean(image));
   const { gallery, description: editorialDescription } = boxes ? {
@@ -147,7 +147,9 @@ export default async function ProductPage({ params }: PageProps) {
   const promotion = held ? null : productPromotionPricing(product);
   const wholesaleLines = productWholesaleLines({
     ...product,
-    wholesalePackage: family
+    wholesalePackage: boxes?.storeLot
+      ? "Lote de venda da RosaGiro com 12 pacotes da mesma referência. Cada pacote contém 25 lenços."
+      : family
       ? (boxes?.available.length ? "Caixas fechadas por referência. Confira o total de cada caixa antes de adicionar ao carrinho."
         : "Confirme o preço e a quantidade por caixa pelo WhatsApp.")
       : salesTermsForDisplay(
@@ -176,7 +178,7 @@ export default async function ProductPage({ params }: PageProps) {
       image: box.image, gallery: [box.image],
       skus: product.skus.filter(s => s.id === box.sku.id).map(s => ({ ...s, image: box.image })),
       mpn: box.sku.code, gtin: null,
-      descriptionPt: boxes.description + " Caixa com " + boxes.packing + ".",
+      descriptionPt: boxes.storeLot ? boxes.description : boxes.description + " Caixa com " + boxes.packing + ".",
       baseBoxPieces: 12, baseBoxPriceCents: box.total
     }, canonicalSlug);
     if (!data) return [];
@@ -319,7 +321,9 @@ export default async function ProductPage({ params }: PageProps) {
                 <strong>{siteConfig.productConversion.freightText}</strong>
               </div>
             </div>
-            {boxes ? (
+            {boxes?.storeLot ? (
+              <p>Venda por lote. Não é possível combinar referências no mesmo lote.</p>
+            ) : boxes ? (
               <p>Venda por caixa completa. Não é possível combinar referências dentro de uma caixa.</p>
             ) : storeLot ? (
               <div className="fixed-package-note">

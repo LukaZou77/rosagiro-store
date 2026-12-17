@@ -68,7 +68,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
   const heroBadge = product.badges.map(customerDisplayText).find(isSpecialCardBadge) || "";
   const stockTone = productStockTone(product);
   const shortStockLabel = productShortStockLabel(product);
-  const whatsappHref = family ? referenceInquiry(product, whatsappPhone, code) : buildProductWhatsAppHref(product, whatsappPhone);
+  const whatsappHref = family ? referenceInquiry(product, whatsappPhone, code, boxes?.storeLot) : buildProductWhatsAppHref(product, whatsappPhone);
   const infoTags = productCardTags(product);
   const matchedCodes = product.matchedCodes;
   const codeTag = matchedCodes?.length ? (
@@ -108,7 +108,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
       <div className="product-card-body">
         <div className="product-meta-line">
           {showBrand ? <span>{product.brand.name}</span> : null}
-          <small className={`stock-chip ${boxPrices.length ? "ready" : stockTone}`}>{boxPrices.length ? "Por caixa" : family ? "Sob consulta" : shortStockLabel}</small>
+          <small className={`stock-chip ${boxPrices.length ? "ready" : stockTone}`}>{boxPrices.length ? (boxes?.storeLot ? "Por lote" : "Por caixa") : family ? "Sob consulta" : shortStockLabel}</small>
         </div>
         <IntentLink href={href} className="product-card-title" title={product.name}>
           <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
@@ -142,9 +142,9 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
             <div className={buyingStyles.cardPrice}>
               <div className={buyingStyles.cardUnitPrice}>
                 <strong>{money(startingPrice)}</strong>
-                <span>{Math.max(...boxPrices) !== startingPrice ? "a " + money(Math.max(...boxPrices)) : "por caixa"}</span>
+                <span>{Math.max(...boxPrices) !== startingPrice ? "a " + money(Math.max(...boxPrices)) : boxes.storeLot ? "por lote" : "por caixa"}</span>
               </div>
-              <small>{boxes.packing} por caixa</small>
+              <small>{boxes.packing} por {boxes.storeLot ? "lote" : "caixa"}</small>
             </div>
             <IntentLink className={`button primary ${buyingStyles.consultCard}`} href={ref ? href : href + "#referencias"}>
               {ref ? "Ver referência" : "Ver referências"}

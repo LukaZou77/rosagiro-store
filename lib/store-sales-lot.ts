@@ -1,6 +1,7 @@
 // A store sales lot does not establish the manufacturer's pack size.
 // Match only the reviewed listings at their approved quantity and total (in cents).
 const salesLots = new Map<string, readonly [number, number]>([
+  ["isis-mousse-de-limpeza-facial-acido-hialuronico-is104", [12, 10680]],
   ["amor-anjo-kit-de-lip-gloss-popfruit-am-kt011", [6, 12000]],
   ["batom-soft-matte-barbie-com-chaveiro-porta-batom-fenzza-bar014", [12, 33120]],
   ["body-splash-barbie-by-nath-araujo-fenzza-bar030", [12, 14520]],
@@ -39,13 +40,27 @@ const salesLots = new Map<string, readonly [number, number]>([
 // The catalog unit prefix drives the reference price. Display the actual sales terms.
 const mermaidKit = "cosmetic-set-maleta-sereia-love-rain-lr91198";
 
+const singleKits = new Set([mermaidKit,
+  "cosmetic-set-maleta-princesa-love-rain-lr91136",
+  "cosmetic-set-maleta-raposa-love-rain-lr91195",
+  "cosmetic-set-strawberry-dream-love-rain-lr91169"
+]);
+
 export function cartContentsLabel(slug: string | undefined, quantity: number, packagePieces?: number | null) {
-  if (slug === mermaidKit && packagePieces === 1) return `${quantity} ${quantity === 1 ? "kit" : "kits"}`;
+  if (slug && singleKits.has(slug) && packagePieces === 1) return `${quantity} ${quantity === 1 ? "kit" : "kits"}`;
   return `${quantity} unidades`;
 }
 
 const reviewedPacks = new Map<string, readonly [number, number]>([
   [mermaidKit, [1, 25800]],
+  ["cosmetic-set-maleta-princesa-love-rain-lr91136", [1, 26800]],
+  ["cosmetic-set-maleta-raposa-love-rain-lr91195", [1, 28800]],
+  ["cosmetic-set-strawberry-dream-love-rain-lr91169", [1, 2450]],
+  ["fenzza-fixador-de-maquiagem-fix-make-fz50005", [24, 25920]],
+  ["lua-neve-gelatina-capilar-melancia-ln5502039", [12, 8280]],
+  ["lua-neve-gelatina-capilar-rosa-mosqueta-ln5502038", [12, 8280]],
+  ["lua-neve-gelatina-capilar-tutti-frutti-ln5502040", [12, 8280]],
+  ["paleta-de-sombras-love-em-formato-de-coracao-yoyo-maquiamor-yy-bx009", [12, 57600]],
   ["hudamoji-po-compacto-e-po-solto-hdpodp001", [12, 15120]],
   ["maleta-de-maquiagem-com-duas-camadas-love-rain-lr-2505", [1, 4800]],
   ["maleta-de-maquiagem-com-gavetas-love-rain-lr-2509", [1, 19800]],

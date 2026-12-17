@@ -16,9 +16,11 @@ type Props = {
   limit: number;
 };
 
-export function referenceInquiry(product: Pick<CatalogProduct, "slug" | "name">, phone?: string | null, code?: string) {
+export function referenceInquiry(product: Pick<CatalogProduct, "slug" | "name">, phone?: string | null, code?: string, storeLot = false) {
   const message = [
       "Olá! Estou vendo " + product.name + " na RosaGiro.",
+      storeLot ? (code ? "Podem confirmar a disponibilidade e o preço do lote da referência " + code + "?" :
+        "Podem me ajudar a escolher os lenços por referência?") :
       code ? "Podem confirmar o preço e a quantidade por caixa da referência " + code + "?" :
         "Podem me ajudar com as referências e a compra por caixa?",
       siteUrl("/produto/" + product.slug)
@@ -27,10 +29,12 @@ export function referenceInquiry(product: Pick<CatalogProduct, "slug" | "name">,
 }
 
 export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
-  const query = (code?: string) => referenceInquiry(product, phone, code);
+  const query = (code?: string) => referenceInquiry(product, phone, code, boxes.storeLot);
   return (
-    <section id="referencias" className={styles.picker} aria-label="Caixas por referência">
-      <p>Escolha a referência. As opções disponíveis para compra vêm em caixas com {boxes.packing}.</p>
+    <section id="referencias" className={styles.picker} aria-label={boxes.storeLot ? "Lotes por referência" : "Caixas por referência"}>
+      {boxes.storeLot
+        ? <p>Escolha a referência. Cada lote da RosaGiro contém {boxes.packing}.</p>
+        : <p>Escolha a referência. As opções disponíveis para compra vêm em caixas com {boxes.packing}.</p>}
       {[...boxes.available, ...boxes.options.filter(o => !o.total)].map(option => {
         const { sku, label, total, key, id } = option;
         return (
@@ -44,11 +48,11 @@ export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
             <div className={styles.details}>
               <b>{sku.code}</b>
               <small>{label}</small>
-              {total ? <strong>{money(total)} <small>/ caixa</small></strong> : <small>Sob consulta</small>}
+              {total ? <strong>{money(total)} <small>/ {boxes.storeLot ? "lote" : "caixa"}</small></strong> : <small>Sob consulta</small>}
             </div>
             {total ? (
               <AddToCartButton slug={key} reference={{ slug: product.slug, skuId: sku.id, code: sku.code }}
-                quantity={12} quantityLimit={limit} label="Adicionar caixa"
+                quantity={12} quantityLimit={limit} label={boxes.storeLot ? "Adicionar lote" : "Adicionar caixa"}
                 analyticsItem={{ name: product.name + " · " + sku.code, brand: product.brand.name,
                   category: product.category.label, priceCents: wholesaleReferenceUnitPriceCents(total, 12) }} />
             ) : (

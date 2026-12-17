@@ -38,6 +38,32 @@ test("the confirmed brown variant has its own SKU and 12-piece display without a
   assert.equal(resolveBox(key, drift)?.sku?.code, "LA3001-A");
 });
 
+test("Labranche lots use 12 packets of one verified reference and never price the two historical options", () => {
+  const wipes = {
+    ...product, slug: "lencos-demaquilantes-25-unidades-labranche", id: "rgdrive_e970b4cca0b40de3d15cf536",
+    priceCents: 480, baseBoxPieces: null, name: "Labranche", skus: [
+      { id: "rgsku_68422173055189c984dd6531", name: "Uva", code: "LA3120", active: true, priceCents: 480,
+        image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1_Xpnt5GcaSJh47TkyygB0X7q76fU0TAk/25054c011f38fb8d58a383c49573385b38fcfd912b0dc55e98023f4107b8fff8.jpg" },
+      { id: "rgsku_729ce829ddd68561e6183770", name: "Vitamina C", code: "LA3117", active: true, priceCents: 480,
+        image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1RCmyPe1W4j-oCgDhxuCDOVfPBZ3z13PD/57b29e9bee3ce51cfc18dd4a6bd414b2695799659ceb45d54073443b3c48a1fe.jpg" },
+      { id: "rgsku_c3f5c06d4c001b85ae04c376", name: "Rosa Mosqueta", code: "LA3119", active: true, priceCents: 480,
+        image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1X3n9bsGPdUe4tgTYhr6bXNKmwp7OfSCp/df1e81ad57147cd50127c6ff4ee2091fc87e55b8fa89001486480f231ea2200b.jpg" }
+    ]
+  };
+  const references = referenceBoxes(wipes);
+  assert.equal(references?.storeLot, true);
+  assert.deepEqual(references?.available.map(row => row.sku.code), ["LA3120"]);
+  const grape = wipes.slug + "#ref-la3120";
+  const selected = resolveBox(grape, wipes);
+  assert.equal(selected?.product.baseBoxPriceCents, 5760);
+  assert.equal(selected?.product.baseBoxPieces, 12);
+  assert.equal(selected?.sku?.code, "LA3120");
+  for (const key of ["la3117", "la3119", "la3122", "other"]) {
+    assert.equal(resolveBox(wipes.slug + "#ref-" + key, wipes), null);
+  }
+  assert.equal(resolveBox(grape, { ...wipes, promotionEnabled: true }), null);
+});
+
 test("unknown keys cannot inherit another SKU's price", () => {
   assert.equal(resolveBox(key + "-unknown", product), null);
   assert.equal(resolveBox(key, { ...product, slug: "other" }), null);
