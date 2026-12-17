@@ -85,7 +85,11 @@ test("diagnostics report the effective production mode and warn about invalid co
     MERCADO_PAGO_ACCESS_TOKEN: "test-token",
     MERCADO_PAGO_WEBHOOK_SECRET: "test-secret"
   } as const;
-  assert.equal(buildPaymentConfigDiagnostics({ ...production, PAYMENT_MODE: "mercado_pago_live" }).status, "READY");
+  const live = { ...production, PAYMENT_MODE: "mercado_pago_live" };
+  assert.equal(buildPaymentConfigDiagnostics(live).status, "WARNING");
+  const configured = buildPaymentConfigDiagnostics({ ...live, CRON_SECRET: "private-cron-token" });
+  assert.equal(configured.status, "READY");
+  assert.doesNotMatch(JSON.stringify(configured), /private-cron-token/);
   const manual = buildPaymentConfigDiagnostics({ ...production, PAYMENT_MODE: "mercado_pago_sandbox" });
   assert.equal(manual.modeLabel, "manual");
   assert.equal(manual.statusLabel, "Atendimento manual");

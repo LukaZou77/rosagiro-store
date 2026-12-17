@@ -125,6 +125,7 @@ const paymentCheckLabelsZh: Record<string, string> = {
   "payment-mode": "付款模式",
   "access-token": "Mercado Pago 访问令牌",
   "webhook-secret": "Webhook 密钥",
+  "recheck-cron": "自动补查付款",
   "public-url": "公开 HTTPS URL"
 };
 
@@ -144,6 +145,9 @@ function paymentCheckMessageZh(check: PaymentCheck, mode: string) {
       if (check.status === "READY") return "当前环境已配置令牌，具体值不会显示。";
       if (check.status === "ACTION_REQUIRED") return "尚未配置 MERCADO_PAGO_ACCESS_TOKEN。";
       return "仅 Checkout Pro 需要访问令牌。";
+    case "recheck-cron":
+      if (mode !== "mercado_pago_live" && mode !== "mercado_pago_sandbox") return "当前付款模式无需补查。";
+      return check.status === "READY" ? "已配置定时任务访问密钥。" : "缺少 CRON_SECRET，自动补查无法运行。";
     case "webhook-secret":
       if (check.status === "READY") return "已配置用于校验 x-signature 的密钥，具体值不会显示。";
       if (check.status === "ACTION_REQUIRED") return "处理 Webhook 前必须配置 MERCADO_PAGO_WEBHOOK_SECRET。";

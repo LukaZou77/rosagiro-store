@@ -114,6 +114,15 @@ function buildConfigChecks(env: NodeJS.ProcessEnv): PaymentDiagnosticCheck[] {
           : "Webhook secret exigido somente para Checkout Pro."
     }),
     check({
+      key: "recheck-cron",
+      label: "Verificação automática de pagamentos",
+      status: clean(env.CRON_SECRET) || !mercadoPagoMode ? "READY" : "WARNING",
+      severity: "medium",
+      message: !mercadoPagoMode ? "Fora do Checkout Pro, esta verificação não se aplica."
+        : clean(env.CRON_SECRET) ? "Chave de acesso à tarefa configurada."
+        : "Sem CRON_SECRET a verificação automática não pode ser executada."
+    }),
+    check({
       key: "public-url",
       label: "URL pública HTTPS",
       status: hasPublicSiteUrl ? "READY" : mercadoPagoMode ? "ACTION_REQUIRED" : "WARNING",

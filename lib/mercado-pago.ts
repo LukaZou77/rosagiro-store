@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { parseBrazilianDocument } from "@/lib/brazilian-document";
 import { prisma } from "@/lib/db";
+import { legacyReceipt, rejectedNoticePrefix } from "@/lib/mercado-pago-notice";
 import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
 import { isMercadoPagoProcessingStatus, mercadoPagoCheckoutUrl, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
@@ -372,6 +373,13 @@ function verifyWebhookSignature(request: Request, url: URL, payload: MercadoPago
     return { valid: false, reason: "SIGNATURE_HEADERS_MISSING" };
   }
 
+  const queryId = url.searchParams.get("data.id");
+  if (!/^\d+$/.test(timestamp) || !/^[a-fA-F0-9]{64}$/.test(hash) ||
+      url.searchParams.getAll("data.id").length > 1 || url.searchParams.getAll("type").length > 1 ||
+      (queryId != null && payload.data?.id != null && queryId !== String(payload.data.id)) ||
+      (url.searchParams.has("type") && payload.type != null && url.searchParams.get("type") !== payload.type)) {
+    return { valid: false, reason: "SIGNATURE_MISMATCH" };
+  }
   const manifest = `id:${dataId};request-id:${requestId};ts:${timestamp};`;
   const expected = createHmac("sha256", secret).update(manifest).digest("hex");
   const expectedBuffer = Buffer.from(expected, "hex");
@@ -418,10 +426,33 @@ async function fetchPaymentDetails(paymentId: string, accessToken: string) {
   return payload;
 }
 
-export async function reconcileMercadoPagoPaymentForOrder(orderNumber: string, paymentId: string, totalCents: number) {
+export async function reconcileMercadoPagoPaymentForOrder(
+  orderNumber: string, paymentId: string, totalCents: number, options?: { approvedOnly: true }
+) {
   const { accessToken, mode } = mercadoPagoConfig();
   const details = await fetchPaymentDetails(paymentId, accessToken);
   const evidence = verifyMercadoPagoPaymentEvidence(details, { orderNumber, paymentId, totalCents, mode });
+  if (options?.approvedOnly) {
+    // Only authoritative detail data may settle a missed callback. In particular
+    // never let a stale search projection change a hold, failure or adjustment.
+    if (evidence !== "approved" || !details.date_approved ||
+        details.status_detail !== "accredited" || details.transaction_amount_refunded !== 0 ||
+        (details.notification_url != null && details.notification_url !== siteUrl() + "/api/webhooks/mercado-pago") ||
+        (details.metadata != null && (typeof details.metadata !== "object" || Array.isArray(details.metadata) ||
+          ("order_number" in details.metadata && details.metadata.order_number !== orderNumber)))) return "review";
+    try {
+      await markOrderPaid(orderNumber, {
+        source: "mercado_pago", provider: "MERCADO_PAGO", providerPaymentId: paymentId,
+        providerExternalReference: orderNumber, providerStatus: "approved",
+        providerStatusDetail: cleanText(details.status_detail) || null, providerPayload: toJsonValue(details),
+        paidAt: new Date(details.date_approved), recheckTotalCents: totalCents
+      });
+      return "paid";
+    } catch (error) {
+      if (error instanceof OrderError) return "review";
+      throw error;
+    }
+  }
   if (evidence === "review") {
     if (details?.external_reference === orderNumber) {
       const order = await prisma.order.findUnique({ where: { orderNumber }, include: { payment: true } });
@@ -459,7 +490,7 @@ async function applyPaymentDetails(
   }
   const hasAdjustment = hasMercadoPagoRefundEvidence(paymentDetails) ||
     ["refunded", "charged_back", "in_mediation"].includes(providerStatus);
-  if (hasAdjustment && !isVerifiedPaymentReviewIdentity(order, paymentDetails, identity)) {
+  if (!isVerifiedPaymentReviewIdentity(order, paymentDetails, identity)) {
     return { status: "PAYMENT_IDENTITY_MISMATCH", orderNumber: externalReference };
   }
   const orderId = order.id;
@@ -581,60 +612,67 @@ export async function processMercadoPagoWebhook(request: Request, payload: Merca
   }
 
   if (!signature.valid) {
+    const legacy = legacyReceipt(url, payload);
+    if (legacy) {
+      // Acknowledge transport only AFTER persistence. Unverified receipts can
+      // neither initiate a provider lookup nor change any order/payment data.
+      await prisma.paymentWebhookEvent.upsert({
+        where: { dedupeKey: legacy.dedupeKey },
+        update: { requestId },
+        create: {
+          dedupeKey: legacy.dedupeKey, requestId, eventType: legacy.topic,
+          action: "ipn.received", signatureValid: false, payload: payloadJson
+        }
+      });
+      return { httpStatus: 200, body: { ok: true, status: "IPN_RECEIVED" } };
+    }
+    const rejectedKey = rejectedNoticePrefix + createHash("sha256").update(dedupeKey).digest("hex");
     await prisma.paymentWebhookEvent.upsert({
-      where: { dedupeKey },
-      update: {
-        signatureValid: false,
-        payload: payloadJson
-      },
+      where: { dedupeKey: rejectedKey },
+      update: { requestId, payload: payloadJson },
       create: {
-        dedupeKey,
-        providerEventId,
-        requestId,
-        dataId,
-        eventType,
-        action,
-        signatureValid: false,
-        payload: payloadJson,
-        processedAt: new Date()
+        dedupeKey: rejectedKey, providerEventId, requestId, dataId, eventType, action,
+        signatureValid: false, payload: payloadJson
       }
     });
-    return {
-      httpStatus: signature.reason === "WEBHOOK_SECRET_MISSING" ? 503 : 401,
-      body: { ok: false, status: signature.reason }
-    };
+    console.warn("mp.webhook.rejected", signature.reason);
+    return { httpStatus: 401, body: { ok: false, status: signature.reason } };
+  }
+
+  // A non-payment notification must never be looked up as a payment with a
+  // coincidentally equal number. Keep unhandled signed events visible to ops.
+  if (eventType !== "payment" || !/^[1-9]\d{0,29}$/.test(dataId)) {
+    console.warn("mp.webhook.unsupported");
+    return { httpStatus: 422, body: { ok: false, status: "UNSUPPORTED_EVENT" } };
   }
 
   const existing = await prisma.paymentWebhookEvent.findUnique({ where: { dedupeKey } });
+  if (existing?.signatureValid && existing.dataId !== dataId) {
+    console.warn("mp.webhook.conflicting_id");
+    return { httpStatus: 409, body: { ok: false, status: "EVENT_CONFLICT" } };
+  }
   if (existing?.processedAt && existing.signatureValid) {
-    return {
-      httpStatus: 200,
-      body: { ok: true, status: "DUPLICATE", dataId }
-    };
+    return { httpStatus: 200, body: { ok: true, status: "DUPLICATE", dataId } };
   }
 
+  const fields = { providerEventId, requestId, dataId, eventType, action, signatureValid: true, payload: payloadJson };
+  if (existing && !existing.signatureValid) {
+    // Reclaim a historical rejection atomically. Never clear a concurrent
+    // success or inherit the old rejection's misleading processedAt timestamp.
+    await prisma.paymentWebhookEvent.updateMany({
+      where: { dedupeKey, signatureValid: false }, data: { ...fields, processedAt: null }
+    });
+  }
   const event = await prisma.paymentWebhookEvent.upsert({
     where: { dedupeKey },
-    update: { signatureValid: true, payload: payloadJson },
-    create: {
-      dedupeKey,
-      providerEventId,
-      requestId,
-      dataId,
-      eventType,
-      action,
-      signatureValid: true,
-      payload: payloadJson
-    }
+    update: { requestId },
+    create: { dedupeKey, ...fields }
   });
-
-  if (!dataId) {
-    await prisma.paymentWebhookEvent.update({
-      where: { id: event.id },
-      data: { processedAt: new Date() }
-    });
-    return { httpStatus: 202, body: { ok: false, status: "PAYMENT_ID_MISSING" } };
+  if (event.signatureValid === false || (event.dataId != null && event.dataId !== dataId)) {
+    console.warn("mp.webhook.conflicting_id");
+    return { httpStatus: 409, body: { ok: false, status: "EVENT_CONFLICT" } };
   }
+  if (event.processedAt) return { httpStatus: 200, body: { ok: true, status: "DUPLICATE", dataId } };
 
   if (isMercadoPagoSimulatorNotification({ payload, dataId, eventType, action })) {
     await prisma.paymentWebhookEvent.update({
@@ -646,7 +684,19 @@ export async function processMercadoPagoWebhook(request: Request, payload: Merca
 
   const { accessToken, mode } = mercadoPagoConfig();
   const paymentDetails = await fetchPaymentDetails(dataId, accessToken);
+  if (!paymentDetails || typeof paymentDetails.status !== "string" || !paymentDetails.status.trim() ||
+      typeof paymentDetails.external_reference !== "string" || !paymentDetails.external_reference.trim() ||
+      typeof paymentDetails.transaction_amount !== "number" || !Number.isFinite(paymentDetails.transaction_amount)) {
+    throw new MercadoPagoError("Resposta de pagamento incompleta.");
+  }
   const result = await applyPaymentDetails(paymentDetails, { paymentId: dataId, mode });
+  if (["MISSING_EXTERNAL_REFERENCE", "ORDER_NOT_FOUND", "PAYMENT_IDENTITY_MISMATCH"].includes(result.status)) {
+    console.warn("mp.webhook.unresolved", result.status);
+    return { httpStatus: 502, body: { ok: false, status: result.status } };
+  }
+  if (["AMOUNT_MISMATCH", "SETTLEMENT_FAILED", "PAYMENT_REVIEW"].includes(result.status)) {
+    console.warn("mp.webhook.review", result.status);
+  }
 
   await prisma.paymentWebhookEvent.update({
     where: { id: event.id },

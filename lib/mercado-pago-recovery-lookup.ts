@@ -9,6 +9,7 @@ type LookupInput = {
   accessToken: string;
   mode: MercadoPagoMode;
   publicSiteOrigin: string;
+  paymentsOnly?: boolean;
 };
 
 export type MercadoPagoCheckoutLookup =
@@ -63,6 +64,7 @@ async function paymentSearchResult(
 
   let candidate: MercadoPagoCheckoutLookup | null = null;
   const seen = new Set<string>();
+  let extraReads = 0;
   for (const row of results) {
     if (!object(row)) return review;
     const id = paymentId(row.id);
@@ -76,8 +78,11 @@ async function paymentSearchResult(
     const expectedMode = input.mode === "mercado_pago_live";
     if (row.live_mode !== undefined && row.live_mode !== expectedMode) return review;
     if (row.transaction_amount_refunded !== undefined && cents(row.transaction_amount_refunded) !== 0) return review;
+    if (input.paymentsOnly && ((row.refunds != null && (!Array.isArray(row.refunds) || row.refunds.length > 0)) ||
+        row.status_detail === "partially_refunded" || row.status === "in_mediation")) return review;
     if (failedStatuses.has(row.status)) {
       if (row.live_mode === undefined) {
+        if (input.paymentsOnly && ++extraReads > 2) return review;
         // Search projections can omit the mode. Only the exact verified failure can release a retry.
         const evidence = verifyMercadoPagoPaymentEvidence(await readPayment(id), { ...input, paymentId: id });
         if (evidence !== "failed") return review;
@@ -164,6 +169,8 @@ export async function lookupMercadoPagoCheckout(input: LookupInput): Promise<Mer
   const page = await get("/v1/payments/search", { ...query, sort: "date_created", criteria: "desc" });
   const payment = await paymentSearchResult(page, input, id => get(`/v1/payments/${id}`));
   if (payment) return payment;
+  // Background reconciliation must never open, recover or create a checkout.
+  if (input.paymentsOnly) return { kind: "not_found" };
 
   let id = input.existingPreferenceId;
   if (id === null) {

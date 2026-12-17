@@ -10,6 +10,7 @@ import { createOrderNotificationSafely } from "@/lib/admin-notifications";
 import { cleanCustomerName, normalizeBrazilWhatsapp, upsertCustomerFromContact } from "@/lib/customers";
 import { prisma } from "@/lib/db";
 import { deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
+import { isMercadoPagoRecheckCandidate } from "@/lib/mercado-pago-recheck";
 import { validateCheckoutAddress } from "@/lib/google-address";
 import { discountCents, money, totalCents } from "@/lib/money";
 import {
@@ -365,6 +366,7 @@ type MercadoPagoConfirmation = {
   providerStatusDetail?: string | null;
   providerPayload?: Prisma.InputJsonValue;
   lastWebhookAt?: Date;
+  recheckTotalCents?: number;
   paidAt?: Date;
 };
 
@@ -377,6 +379,11 @@ export async function markOrderPaid(orderNumber: string, confirmation: PaymentCo
   const { order, newlyPaid } = await prisma.$transaction(async (tx) => {
     // Order status and payment evidence share the same lock across all confirmation paths.
     await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
+    const recheck = confirmation.source === "mercado_pago" && confirmation.recheckTotalCents !== undefined;
+    if (recheck) {
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE "orderId" =
+        (SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber}) FOR UPDATE`;
+    }
     const order = await tx.order.findUnique({
       where: { orderNumber },
       include: { items: true, payment: true }
@@ -392,9 +399,16 @@ export async function markOrderPaid(orderNumber: string, confirmation: PaymentCo
     }
     if (confirmation.source === "mercado_pago") {
       const adjustment = await tx.paymentReviewIssue.findFirst({
-        where: { orderId: order.id, kind: "PAYMENT_DISPUTE", providerPaymentId: confirmation.providerPaymentId },
+        where: recheck ? { orderId: order.id } :
+          { orderId: order.id, kind: "PAYMENT_DISPUTE", providerPaymentId: confirmation.providerPaymentId },
         select: { id: true }
       });
+      if (recheck && (order.totalCents !== confirmation.recheckTotalCents || !confirmation.paidAt ||
+          confirmation.paidAt.getTime() < order.createdAt.getTime() ||
+          !isMercadoPagoRecheckCandidate({ ...order, paymentReviewIssues: adjustment ? [adjustment] : [] },
+            confirmation.providerPaymentId))) {
+        throw new OrderError("A situação do pedido mudou. Confira o pagamento antes de prosseguir.", 409);
+      }
       if (adjustment || (payment.providerPaymentId === confirmation.providerPaymentId &&
           deriveBuyerPaymentAdjustment({ payment }))) {
         throw new OrderError("Pagamento com ocorrência registrada no Mercado Pago; revisão necessária.");

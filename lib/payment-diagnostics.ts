@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { noticeKind, legacyReceiptPrefix, rejectedNoticePrefix } from "@/lib/mercado-pago-notice";
 import {
   buildPaymentConfigDiagnostics,
   type PaymentDiagnosticCheck,
@@ -43,6 +44,7 @@ export type RecentWebhookDiagnostic = {
   dataId: string | null;
   eventType: string | null;
   action: string | null;
+  kind: ReturnType<typeof noticeKind>;
   signatureValid: boolean;
   processedAt: Date | null;
   createdAt: Date;
@@ -64,6 +66,8 @@ export type PaymentDiagnosticSnapshot = {
     pendingPayments: number;
     webhookEvents: number;
     invalidWebhookSignatures: number;
+    legacyReceipts: number;
+    stalledWebhooks: number;
   };
 };
 
@@ -85,7 +89,15 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       prisma.payment.count({ where: { provider: "SIMULATED" } }),
       prisma.payment.count({ where: { status: "PENDING" } }),
       prisma.paymentWebhookEvent.count(),
-      prisma.paymentWebhookEvent.count({ where: { signatureValid: false } })
+      prisma.paymentWebhookEvent.count({ where: {
+        signatureValid: false, dedupeKey: { startsWith: rejectedNoticePrefix }
+      } }),
+      prisma.paymentWebhookEvent.count({ where: {
+        signatureValid: false, dedupeKey: { startsWith: legacyReceiptPrefix }
+      } }),
+      prisma.paymentWebhookEvent.count({ where: {
+        signatureValid: true, processedAt: null, createdAt: { lt: new Date(Date.now() - 5 * 60_000) }
+      } })
     ])
   ]);
 
@@ -121,6 +133,7 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       dataId: event.dataId,
       eventType: event.eventType,
       action: event.action,
+      kind: noticeKind(event),
       signatureValid: event.signatureValid,
       processedAt: event.processedAt,
       createdAt: event.createdAt
@@ -130,7 +143,9 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       localPayments: counts[1],
       pendingPayments: counts[2],
       webhookEvents: counts[3],
-      invalidWebhookSignatures: counts[4]
+      invalidWebhookSignatures: counts[4],
+      legacyReceipts: counts[5],
+      stalledWebhooks: counts[6]
     }
   };
 }

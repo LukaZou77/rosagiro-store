@@ -158,6 +158,88 @@ test("PostgreSQL serializes duplicate approvals, manual reconciliation and provi
     assert.equal(afterCurrentRejection.status, "FAILED");
     retryFetch.mock.restore();
 
+    // Exercise the real database locks and cron route against a fake provider.
+    // The credentials, references, orders and timestamps are local fixtures only.
+    const { GET: tick } = await import("../app/api/cron/mercado-pago-recheck/route");
+    const { reconcileMercadoPagoPaymentForOrder: reconcile } = await import("@/lib/mercado-pago");
+    const taskUrl = "https://example.test/api/cron/mercado-pago-recheck";
+    const slot = Math.floor(Date.now() / 900_000) * 900_000;
+    const createdAt = new Date(slot - 600_000);
+    async function eligible(label: string) {
+      const row = await fixture(label, "PENDING_PAYMENT", "PIX");
+      return prisma.order.update({ where: { id: row.id }, data: {
+        createdAt, payment: { update: { provider: "MERCADO_PAGO", providerExternalReference: row.orderNumber,
+          providerStatus: "preference_created", providerPreferenceId: "pref-" + label } }
+      } });
+    }
+    const missed = await eligible("missed");
+    const recovered = paymentId();
+    const detail = {
+      id: recovered, external_reference: missed.orderNumber, live_mode: true, currency_id: "BRL",
+      transaction_amount: 628.70, transaction_amount_refunded: 0, captured: true, status: "approved",
+      status_detail: "accredited", date_approved: new Date(slot - 300_000).toISOString()
+    };
+    const lookup = context.mock.method(globalThis, "fetch", async (input: string | URL, init: RequestInit) => {
+      const url = new URL(input);
+      assert.equal(url.origin, "https://api.mercadopago.com");
+      assert.equal(init.method ?? "GET", "GET");
+      assert.equal(init.redirect, "error");
+      if (url.pathname === "/v1/payments/search") {
+        assert.equal(url.searchParams.get("external_reference"), missed.orderNumber);
+        return Response.json({ paging: { total: 1, offset: 0, limit: 50 }, results: [detail] });
+      }
+      assert.equal(url.pathname, "/v1/payments/" + detail.id);
+      return Response.json(detail);
+    });
+
+    delete process.env.CRON_SECRET;
+    assert.equal((await tick(new Request(taskUrl))).status, 401);
+    process.env.CRON_SECRET = "local-synthetic-cron-key";
+    assert.equal((await tick(new Request(taskUrl, { headers: { authorization: "Bearer incorrect" } }))).status, 401);
+    assert.equal(lookup.mock.callCount(), 0);
+    const authorized = () => tick(new Request(taskUrl, { headers: { authorization: "Bearer local-synthetic-cron-key" } }));
+    const [first, second] = await Promise.all([authorized(), authorized()]);
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal((await first.json()).paid, 1);
+    assert.doesNotMatch(await second.text(), /RG-|synthetic|Bearer/);
+    assert.equal(lookup.mock.callCount(), 2);
+    await notify(recovered, webhookId + "-late");
+    assert.equal((await notify(recovered, webhookId + "-late")).body.status, "DUPLICATE");
+    assert.equal((await prisma.order.findUniqueOrThrow({ where: { id: missed.id } })).status, "PAID");
+    assert.equal(await prisma.adminNotification.count({ where: { entityId: missed.id, notificationType: "ORDER_PAID" } }), 1);
+
+    const concurrent = await eligible("simultaneous");
+    detail.external_reference = concurrent.orderNumber;
+    detail.id = paymentId();
+    // Both paths verify the same approval, then serialize on the order.
+    const verifyAgain = () => reconcile(concurrent.orderNumber, detail.id, 62870, { approvedOnly: true });
+    // Wait for every concurrent write even if one assertion fails, before fixture cleanup.
+    const results = await Promise.allSettled([verifyAgain(), notify(detail.id, webhookId + "-concurrent"), verifyAgain()]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+    assert.equal(results[1].status, "fulfilled");
+    assert.equal(results[1].value.httpStatus, 200);
+    const final = await prisma.payment.findUniqueOrThrow({ where: { orderId: concurrent.id } });
+    assert.equal(final.status, "PAID");
+    assert.equal(final.providerPaymentId, detail.id);
+    assert.equal(await prisma.adminNotification.count({ where: { entityId: concurrent.id, notificationType: "ORDER_PAID" } }), 1);
+    const blocked = await eligible("drift");
+    detail.id = paymentId();
+    detail.external_reference = blocked.orderNumber;
+    const verifyBlocked = () => reconcile(blocked.orderNumber, detail.id, 62870, { approvedOnly: true });
+    detail.date_approved = new Date(createdAt.getTime() - 1).toISOString();
+    assert.equal(await verifyBlocked(), "review");
+    detail.date_approved = new Date(slot).toISOString();
+    await prisma.order.update({ where: { id: blocked.id }, data: { totalCents: 62871 } });
+    assert.equal(await verifyBlocked(), "review");
+    await prisma.order.update({ where: { id: blocked.id }, data: { totalCents: 62870 } });
+    await prisma.paymentReviewIssue.create({ data: { orderId: blocked.id, kind: "PAYMENT_DISPUTE",
+      providerPaymentId: paymentId(), expectedCents: 62870, providerStatus: "refunded" } });
+    assert.equal(await verifyBlocked(), "review");
+    assert.equal((await prisma.payment.findUniqueOrThrow({ where: { orderId: blocked.id } })).status, "PENDING");
+    assert.equal(await prisma.adminNotification.count({ where: { entityId: blocked.id } }), 0);
+    lookup.mock.restore();
+
     const legacyPix = await fixture("gateway-race", "PENDING_PAYMENT", "PIX");
     let markGatewayStarted!: () => void;
     let finishGatewayRequest!: () => void;

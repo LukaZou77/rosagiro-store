@@ -103,9 +103,9 @@ export default async function AdminPaymentsPage() {
           <small>{t("aguardando pagamento", "等待付款")}</small>
         </div>
         <div>
-          <span>Webhooks</span>
+          <span>{t("Notificações", "付款通知")}</span>
           <strong>{snapshot.counts.webhookEvents}</strong>
-          <small>{snapshot.counts.invalidWebhookSignatures} {t("assinatura(s) inválida(s)", "个无效签名")}</small>
+          <small>{t("Desde a atualização", "启用新分类后")} · IPN {snapshot.counts.legacyReceipts} · {t("Rejeitadas", "验签拒绝")} {snapshot.counts.invalidWebhookSignatures}</small>
         </div>
         <div>
           <span>{t("Parcelamento", "分期")}</span>
@@ -207,11 +207,20 @@ export default async function AdminPaymentsPage() {
       <section className="import-panel">
         <div className="readiness-group-heading">
           <div>
-            <span>{t("Webhooks recentes", "近期 Webhook")}</span>
+            <span>{t("Notificações recentes", "近期付款通知")}</span>
             <h2>{t("Eventos desidentificados", "去标识化事件")}</h2>
           </div>
           <strong>{snapshot.recentWebhookEvents.length}</strong>
         </div>
+        {snapshot.counts.stalledWebhooks > 0 && (
+          <p role="alert" className="table-note">
+            {t("Webhooks válidos sem conclusão há mais de 5 minutos", "通过验签但超过 5 分钟尚未处理完的通知")} · {snapshot.counts.stalledWebhooks}
+          </p>
+        )}
+        <p className="table-note">
+          {t("IPN indica apenas recebimento. Registros antigos sem validação podem incluir IPN.",
+            "旧版 IPN 仅表示收到通知。历史未验证记录中也可能包含 IPN。")}
+        </p>
         <div className="preview-table-wrap">
           <table className="preview-table payment-diagnostic-table">
             <thead>
@@ -225,7 +234,7 @@ export default async function AdminPaymentsPage() {
             </thead>
             <tbody>
               {snapshot.recentWebhookEvents.map((event) => (
-                <tr key={event.id} className={event.signatureValid ? "" : "has-error"}>
+                <tr key={event.id} className={event.kind === "rejected" ? "has-error" : ""}>
                   <td>
                     <strong>{shortValue(event.providerEventId, emptyValue)}</strong>
                     <small>Request: {shortValue(event.requestId, emptyValue)}</small>
@@ -236,13 +245,19 @@ export default async function AdminPaymentsPage() {
                     <small>{event.action || t("Sem ação", "无动作")}</small>
                   </td>
                   <td>
-                    <span className={event.signatureValid ? "status-chip success" : "status-chip warning"}>
-                      {event.signatureValid ? t("Válida", "有效") : t("Inválida", "无效")}
+                    <span className={event.signatureValid ? "status-chip success" : event.kind === "rejected" ? "status-chip warning" : "status-chip"}>
+                      {event.kind === "legacy" ? t("IPN sem validação", "旧版 IPN 未验签")
+                        : event.kind === "historical" ? t("Histórico sem validação", "历史未验证")
+                        : event.signatureValid ? t("Válida", "有效") : t("Rejeitada", "验签拒绝")}
                     </span>
                   </td>
                   <td>
                     <small>{t("Criado: ", "创建时间：")}{formatAdminDateTime(event.createdAt, emptyValue, locale)}</small>
-                    <small>{t("Processado: ", "处理时间：")}{formatAdminDateTime(event.processedAt, emptyValue, locale)}</small>
+                    <small>{event.kind === "legacy" ? t("Apenas recebido", "仅收件")
+                      : event.kind === "pending" ? t("Processamento pendente", "待处理")
+                      : event.kind === "rejected" ? t("Não processado", "未处理")
+                      : event.kind === "historical" ? t("Consulte o pedido", "以订单为准")
+                      : t("Processado em ", "处理于 ") + formatAdminDateTime(event.processedAt, emptyValue, locale)}</small>
                   </td>
                 </tr>
               ))}
