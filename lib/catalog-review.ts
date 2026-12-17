@@ -13,6 +13,9 @@ export const catalogReviewSlugs = [
   "base-matte-amora-pink21-cs6942",
   // Blue cleanser: no current supplier price. Suppress stale quotes on old carts too.
   "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
+  // WhatsApp only until the HB86231 lot and AL7703 availability are confirmed.
+  "discoteen-batom-no-stress-hb86231",
+  "alleva-primer-facial-matte-al7703",
   ...retiredProductRoutes.map((entry) => entry.from)
 ];
 

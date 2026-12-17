@@ -47,6 +47,8 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "base-facial-super-matte-pink21-cs6430",
     "base-matte-amora-pink21-cs6942",
     "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
+    "discoteen-batom-no-stress-hb86231",
+    "alleva-primer-facial-matte-al7703",
     "agua-micelar-dermachem-acido-salicilico-7908346903548",
     "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6"
   ];
