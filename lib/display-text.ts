@@ -16,11 +16,25 @@ export function customerDisplayText(value: string) {
     .replace(/\bnecessaires\b/g, "nécessaires");
 }
 
-export function productDisplayName(name: string, brandName: string) {
-  if (!/^marca n[aã]o informada$/i.test(brandName.trim())) return name;
-  return name.replace(/^marca n[aã]o informada\s*[:\-]?\s+/i, "").trim() || name;
+// This supplier placeholder is not a public brand. Product URLs remain unchanged.
+export function isMissingBrand(value: string) {
+  return /^marca[\s-]+n[aã]o[\s-]+informada$/i.test(value.trim().normalize("NFC"));
 }
 
 export function shouldDisplayProductBrand(brandName: string) {
-  return Boolean(brandName.trim()) && !/^marca n[aã]o informada$/i.test(brandName.trim());
+  return Boolean(brandName.trim()) && !isMissingBrand(brandName);
+}
+
+export function publicBrandName(brandName: string) {
+  return shouldDisplayProductBrand(brandName) ? brandName : "";
+}
+
+export function isStorefrontBrand(brand: { name: string; slug: string }) {
+  return shouldDisplayProductBrand(brand.name) && !isMissingBrand(brand.slug);
+}
+
+// A historical product name can retain the prefix after its real brand is verified.
+export function productDisplayName(name: string, brandName = "") {
+  if (isMissingBrand(name)) return publicBrandName(brandName) || "Produto";
+  return name.replace(/^\s*marca\s+n[aã]o\s+informada\s*[:\-]?\s+/i, "");
 }

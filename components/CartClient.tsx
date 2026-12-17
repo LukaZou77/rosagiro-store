@@ -195,7 +195,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                   <div className="quick-line-placeholder" aria-hidden="true" />
                 )}
                 <div>
-                  <span>{line.brandName}</span>
+                  {line.brandName ? <span>{line.brandName}</span> : null}
                   <strong id={issue ? `cart-item-title-${line.slug}` : undefined}>{line.name}</strong>
                   {line.packagePriceCents && packagePieces ? (
                     <small>{money(line.packagePriceCents)} por {line.referenceUnit ?? "embalagem"} · aprox. {money(line.priceCents)} por unidade</small>

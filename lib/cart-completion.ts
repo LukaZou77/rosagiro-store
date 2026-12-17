@@ -1,3 +1,4 @@
+import { productDisplayName, publicBrandName } from "@/lib/display-text";
 import { hasReferenceBoxes } from "@/lib/catalog-boxes";
 import {
   productWholesaleLineTotalCents,
@@ -121,8 +122,8 @@ export function getCartCompletionRecommendations(
     .slice(0, limit)
     .map(({ product, quantityLimit, packagePieces, packagePrice }) => ({
       slug: product.slug,
-      name: product.name,
-      brandName: product.brand.name,
+      name: productDisplayName(product.name, product.brand.name),
+      brandName: publicBrandName(product.brand.name),
       image: product.image,
       priceCents: product.priceCents,
       packagePriceCents: packagePrice,

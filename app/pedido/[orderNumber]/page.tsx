@@ -1,3 +1,4 @@
+import { productDisplayName } from "@/lib/display-text";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -187,7 +188,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           {order.items.map((item) => (
             <div key={item.id}>
               <span>
-                {item.productName}
+                {productDisplayName(item.productName, item.productBrand)}
                 {item.productSkuName ? ` - ${item.productSkuName}` : ""}
                 <br />
                 <small>

@@ -79,3 +79,24 @@ test("product inquiry uses the package price and its rounded unit reference", ()
   assert.match(message, /Embalagem ou preço sob consulta|Disponibilidade: disponível para pedido/);
   assert.doesNotMatch(message, /R\$\s*340,20|R\$\s*9,45/);
 });
+
+test("hides internal brand labels in product, cart and inquiry text while preserving legacy links", () => {
+  const slug = "marca-nao-informada-sombra-100";
+  const product = {
+    slug, name: "Marca não informada Sombra 100", brand: { name: "Marca não informada" },
+    priceCents: 945, wholesalePackage: "Embalagem fechada com 36 unidades: R$ 340,20."
+  };
+  const message = (href: string) => new URL(href).searchParams.get("text") || "";
+  const single = message(buildProductWhatsAppHref(product));
+  assert.match(single, /Produto: Sombra 100\n/);
+  assert.ok(single.includes("/produto/" + slug));
+  assert.doesNotMatch(single, /marca n[aã]o informada|^Marca:/im);
+  const cart = message(buildCartWhatsAppHref([{ product, quantity: 36, packagePieces: 36 }], 34020,
+    undefined, [{ name: product.name, slug, catalogConfirmationRequired: true }]));
+  assert.doesNotMatch(cart, /marca n[aã]o informada|\(\)/i);
+  assert.ok(cart.includes("Sombra 100 ="));
+  assert.ok(cart.includes("/produto/" + slug));
+  const confirmed = { ...product, brand: { name: "Sweet" } };
+  assert.match(message(buildProductWhatsAppHref(confirmed)), /Produto: Sombra 100\nMarca: Sweet\n/);
+  assert.match(message(buildCartWhatsAppHref([{ product: confirmed, quantity: 36 }], 34020)), /Sombra 100 \(Sweet\)/);
+});

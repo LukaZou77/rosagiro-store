@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isStorefrontBrand } from "@/lib/display-text";
+
 import { prisma } from "@/lib/db";
 import { getPublishedGuideArticles } from "@/lib/guide-articles";
 import { MIN_INDEXABLE_BRAND_PRODUCTS } from "@/lib/seo";
@@ -75,12 +77,13 @@ export async function brandSitemapEntries(): Promise<SitemapEntry[]> {
     where: { products: { some: { active: true, deletedAt: null } } },
     select: {
       slug: true,
+      name: true,
       updatedAt: true,
       _count: { select: { products: { where: { active: true, deletedAt: null } } } }
     }
   });
   return brands
-    .filter((brand) => brand._count.products >= MIN_INDEXABLE_BRAND_PRODUCTS)
+    .filter((brand) => isStorefrontBrand(brand) && brand._count.products >= MIN_INDEXABLE_BRAND_PRODUCTS)
     .map((brand) => ({ url: siteUrl(`/marcas/${brand.slug}`), lastModified: brand.updatedAt }));
 }
 

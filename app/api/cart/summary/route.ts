@@ -1,3 +1,4 @@
+import { productDisplayName, publicBrandName } from "@/lib/display-text";
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
 import { boxParent, choiceUnit, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
@@ -108,6 +109,7 @@ export async function POST(request: Request) {
       const inquiry = !resolved && parent && item.slug !== parent.slug && requiresCatalogConfirmation(parent)
         ? parent : undefined;
       const product = resolved?.product ?? inquiry;
+      const name = product ? productDisplayName(product.name, product.brand.name) : item.slug;
       const stockQuantity = product ? productWholesaleStockQuantity(product) : 0;
       const quantityLimit = product ? productWholesaleOrderQuantityLimit(product) : 0;
       const held = product && (requiresCatalogConfirmation(product) ||
@@ -154,8 +156,8 @@ export async function POST(request: Request) {
         slug: item.slug,
         ...(resolved?.sku && unit ? { chosenReference: resolved.sku.code, referenceUnit: unit } : {}),
         ...(reselect && product ? { referencePath: "/produto/" + product.slug + "#referencias" } : {}),
-        name: inquiry ? inquiry.name + " · " + item.slug.slice(inquiry.slug.length + 5).toUpperCase() : product?.name || item.slug,
-        brandName: product?.brand.name || "",
+        name: inquiry ? name + " · " + item.slug.slice(inquiry.slug.length + 5).toUpperCase() : name,
+        brandName: publicBrandName(product?.brand.name || ""),
         image: product?.image || "",
         priceCents,
         requestedQuantity: item.quantity,

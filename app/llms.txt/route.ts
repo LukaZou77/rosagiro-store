@@ -1,3 +1,4 @@
+import { shouldDisplayProductBrand } from "@/lib/display-text";
 import { getCategories, getProductCount, getProducts } from "@/lib/catalog";
 import { getPublishedGuideArticles } from "@/lib/guide-articles";
 import { siteConfig, siteUrl } from "@/lib/site-config";
@@ -16,7 +17,7 @@ export async function GET() {
   const categoryLines = categories.map((category) => `- ${category.label}: ${siteUrl(`/categoria/${category.slug}`)}`);
   const productLines = products
     .slice(0, 12)
-    .map((product) => `- ${product.name} (${product.brand.name}): ${siteUrl(`/produto/${product.slug}`)}`);
+    .map((product) => `- ${product.name}${shouldDisplayProductBrand(product.brand.name) ? ` (${product.brand.name})` : ""}: ${siteUrl(`/produto/${product.slug}`)}`);
   const guideLines = guides.map((guide) => `- ${guide.title}: ${siteUrl(`/guias/${guide.slug}`)}`);
   const contactLines = [
     store.whatsapp ? `- WhatsApp: ${store.whatsapp}` : "",

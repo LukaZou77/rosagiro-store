@@ -11,7 +11,7 @@ import { SOURCE_CATALOG_CONSULTATION_STATUS } from "@/lib/source-catalog-product
 import { STOREFRONT_CATALOG_CACHE_TAG } from "@/lib/cache-tags";
 import { prisma } from "@/lib/db";
 import { BODY_AREA_CATEGORY_ORDER } from "@/lib/category-taxonomy";
-import { customerDisplayText, productDisplayName } from "@/lib/display-text";
+import { customerDisplayText, isMissingBrand, isStorefrontBrand, productDisplayName } from "@/lib/display-text";
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
 import { type CatalogPriceRange } from "@/lib/catalog-price-range";
 import { catalogPriceOrderedIds, isCatalogPriceSort } from "@/lib/catalog-price-order";
@@ -267,7 +267,8 @@ export async function getFeaturedBrands() {
     orderBy: { name: "asc" }
   });
 
-  if (brands.length) return brands;
+  const visibleBrands = brands.filter(isStorefrontBrand);
+  if (visibleBrands.length) return visibleBrands;
   return (await getActiveBrandSummaries()).slice(0, 8);
 }
 
@@ -296,6 +297,7 @@ export async function getActiveBrandSummaries() {
   });
 
   return brands
+    .filter(isStorefrontBrand)
     .map((brand) => ({
       slug: brand.slug,
       name: brand.name,
@@ -336,7 +338,7 @@ const getActiveBrandSummaryCached = unstable_cache(async function getActiveBrand
     }
   });
 
-  if (!brand) return null;
+  if (!brand || !isStorefrontBrand(brand)) return null;
   return {
     slug: brand.slug,
     name: brand.name,
@@ -346,12 +348,15 @@ const getActiveBrandSummaryCached = unstable_cache(async function getActiveBrand
     featured: brand.featured,
     productCount: brand._count.products
   };
-}, ["active-brand-summary"], {
+}, ["active-brand-summary-v2"], {
   revalidate: 300,
   tags: [STOREFRONT_CATALOG_CACHE_TAG]
 });
 
-export const getActiveBrandSummary = cache(getActiveBrandSummaryCached);
+export const getActiveBrandSummary = cache(async (slug: string) => {
+  if (isMissingBrand(slug)) return null;
+  return getActiveBrandSummaryCached(slug);
+});
 
 export async function getProducts(options: ProductListOptions = {}) {
   const { sort = "featured", take, skip } = options;
@@ -522,11 +527,11 @@ export async function getBrandOptionsForCategory(categorySlug?: string) {
         some: productWhere({ categorySlug })
       }
     },
-    select: { name: true },
+    select: { name: true, slug: true },
     orderBy: { name: "asc" }
   });
 
-  return brands.map((brand) => brand.name);
+  return brands.filter(isStorefrontBrand).map((brand) => brand.name);
 }
 
 const getRecommendationPoolCached = unstable_cache(async function getRecommendationPool(categorySlug?: string) {
@@ -545,7 +550,7 @@ const getRecommendationPoolCached = unstable_cache(async function getRecommendat
   });
 
   return products.map(withProductCardDisplayText);
-}, ["recommendation-product-pool"], {
+}, ["recommendation-product-pool-v2"], {
   revalidate: 300,
   tags: [STOREFRONT_CATALOG_CACHE_TAG]
 });
@@ -618,7 +623,7 @@ const getProductCached = unstable_cache(async function getProduct(slug: string) 
   });
 
   return product ? withProductDisplayText(product) : null;
-}, ["storefront-product"], {
+}, ["storefront-product-v2"], {
   revalidate: 300,
   tags: [STOREFRONT_CATALOG_CACHE_TAG]
 });

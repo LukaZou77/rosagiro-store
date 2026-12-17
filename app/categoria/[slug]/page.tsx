@@ -1,3 +1,4 @@
+import { isMissingBrand } from "@/lib/display-text";
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
 import type { Metadata } from "next";
 import { IntentLink } from "@/components/IntentLink";
@@ -59,6 +60,11 @@ function safeStock(value: string) {
   return stockLabels[value] ? value : "all";
 }
 
+function brandFilter(input: string | string[] | undefined) {
+  const name = value(input);
+  return name && !isMissingBrand(name) ? name : "all";
+}
+
 function safePage(value: string | undefined) {
   const page = Number(value || "1");
   if (!Number.isFinite(page) || page < 1) return 1;
@@ -97,7 +103,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     path,
     page,
     query: value(queryParams.q)?.trim() || "",
-    brand: value(queryParams.brand) || "all",
+    brand: brandFilter(queryParams.brand),
     subcategory: value(queryParams.subcategory),
     stockFilter: safeStock(value(queryParams.stock) || "all"),
     priceRange: parseCatalogPriceRange(value(queryParams.price)),
@@ -274,7 +280,7 @@ function CatalogPagination({
 export default async function CategoryPage({ params, searchParams }: PageProps) {
   const [{ slug }, queryParams] = await Promise.all([params, searchParams]);
   const categorySlug = slug || "all";
-  const brand = value(queryParams.brand) || "all";
+  const brand = brandFilter(queryParams.brand);
   const query = value(queryParams.q)?.trim() || "";
   const sort = safeSort(value(queryParams.sort) || "featured");
   const stockFilter = safeStock(value(queryParams.stock) || "all");

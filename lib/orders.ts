@@ -1,3 +1,4 @@
+import { productDisplayName } from "@/lib/display-text";
 import "server-only";
 
 import { boxParent, choiceUnit, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
@@ -214,28 +215,29 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     const resolved = resolveBox(item.slug, productBySlug.get(boxParent(item.slug)));
     const product = resolved?.product;
     if (!product) throw new OrderError("Um produto do carrinho não está mais disponível.");
+    const displayName = productDisplayName(product.name, product.brand.name);
     if (!resolved.sku && hasReferenceBoxes(product.slug)) {
       throw new OrderError("Escolha uma referência disponível na página do produto.");
     }
     if (isProductStockConsultationRequired(product)) {
-      throw new OrderError(`${product.name}: confirme estoque, preço e embalagem pelo WhatsApp antes de finalizar.`);
+      throw new OrderError(`${displayName}: confirme estoque, preço e embalagem pelo WhatsApp antes de finalizar.`);
     }
     const packagePieces = productWholesalePackagePieces(product);
     if (!packagePieces) {
-      throw new OrderError(`${product.name}: confirme a embalagem fechada pelo WhatsApp antes de finalizar.`);
+      throw new OrderError(`${displayName}: confirme a embalagem fechada pelo WhatsApp antes de finalizar.`);
     }
     if (!Number.isInteger(item.quantity) || item.quantity <= 0 || item.quantity % packagePieces !== 0) {
       if (choiceUnit(product.slug) === "lote") {
-        throw new OrderError(`${product.name} é vendido em lotes de ${packagePieces} unidades da mesma referência.`);
+        throw new OrderError(`${displayName} é vendido em lotes de ${packagePieces} unidades da mesma referência.`);
       }
-      throw new OrderError(`${product.name} é vendido em embalagem fechada com ${packagePieces} unidades.`);
+      throw new OrderError(`${displayName} é vendido em embalagem fechada com ${packagePieces} unidades.`);
     }
     if (productWholesaleOrderQuantityLimit(product) < item.quantity) {
-      throw new OrderError(`${product.name} não tem estoque suficiente de embalagens completas para esta quantidade.`);
+      throw new OrderError(`${displayName} não tem estoque suficiente de embalagens completas para esta quantidade.`);
     }
     const packagePriceCents = productWholesalePackagePriceCents(product);
     if (!packagePriceCents) {
-      throw new OrderError(`${product.name}: confirme o valor da embalagem pelo WhatsApp antes de finalizar.`);
+      throw new OrderError(`${displayName}: confirme o valor da embalagem pelo WhatsApp antes de finalizar.`);
     }
     const packageCount = item.quantity / packagePieces;
     return {

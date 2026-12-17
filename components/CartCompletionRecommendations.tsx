@@ -80,7 +80,7 @@ export function CartCompletionRecommendations({
                 <IntentLink href={`/produto/${recommendation.slug}`}>
                   <strong>{recommendation.name}</strong>
                 </IntentLink>
-                <small>{recommendation.brandName} / Disponível</small>
+                <small>{recommendation.brandName ? `${recommendation.brandName} / ` : ""}Disponível</small>
                 <small>Embalagem fechada com {recommendation.packagePieces} {recommendation.packagePieces === 1 ? "unidade" : "unidades"}</small>
                 <div className="completion-price">
                   <b>{money(recommendation.packagePriceCents)} por embalagem</b>

@@ -1,3 +1,4 @@
+import { shouldDisplayProductBrand } from "@/lib/display-text";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IntentLink } from "@/components/IntentLink";
@@ -113,7 +114,7 @@ export default async function HomePage() {
                 height={850}
                 sizes="(min-width: 960px) 360px, 92vw"
               />
-              <span>{heroProduct.brand.name}</span>
+              {shouldDisplayProductBrand(heroProduct.brand.name) ? <span>{heroProduct.brand.name}</span> : null}
               <strong>{heroProduct.name}</strong>
               <small>{displayPriceLabel(heroProduct)}</small>
             </IntentLink>
@@ -130,7 +131,7 @@ export default async function HomePage() {
                 />
                 <span>
                   <strong>{product.name}</strong>
-                  <small>{product.brand.name}</small>
+                  {shouldDisplayProductBrand(product.brand.name) ? <small>{product.brand.name}</small> : null}
                 </span>
                 <b>{displayPriceLabel(product)}</b>
               </IntentLink>

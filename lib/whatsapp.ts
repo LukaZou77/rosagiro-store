@@ -1,3 +1,4 @@
+import { productDisplayName, shouldDisplayProductBrand } from "@/lib/display-text";
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import { cartContentsLabel } from "./store-sales-lot";
@@ -103,9 +104,10 @@ export function buildCatalogWhatsAppHref(categoryLabel: string, productCount: nu
 }
 
 export function buildProductWhatsAppHref(product: ProductContact, phone?: string | null) {
+  const name = productDisplayName(product.name, product.brand.name);
   if (requiresCatalogConfirmation(product)) {
     return buildHref([
-      `Oi! Vocês têm ${product.name} em estoque?`,
+      `Oi! Vocês têm ${name} em estoque?`,
       "Podem confirmar o preço e quantas unidades vêm na embalagem?",
       siteUrl(`/produto/${product.slug}`)
     ].join("\n"), phone);
@@ -130,8 +132,8 @@ export function buildProductWhatsAppHref(product: ProductContact, phone?: string
   return buildHref(
     [
       siteConfig.whatsapp.messages.productGreeting,
-      `Produto: ${product.name}`,
-      `Marca: ${product.brand.name}`,
+      `Produto: ${name}`,
+      shouldDisplayProductBrand(product.brand.name) ? `Marca: ${product.brand.name}` : "",
       `${priceLabel}: ${money(displayedUnitPrice)}`,
       product.volume ? `${isSourceCatalogConsultationProduct(product) ? "Especificações" : "Volume"}: ${product.volume}` : "",
       INVENTORY_MANAGEMENT_ENABLED
@@ -158,7 +160,7 @@ export function buildCartWhatsAppHref(
 ) {
   const inquiries = summaryLines
     .filter((line) => line.catalogConfirmationRequired)
-    .map((line) => `- ${line.name} ${siteUrl(`/produto/${line.slug}`)}`);
+    .map((line) => `- ${productDisplayName(line.name)} ${siteUrl(`/produto/${line.slug}`)}`);
   const question = "Podem confirmar o estoque, o preço e a quantidade por embalagem destes produtos?";
   if (!items.length) {
     return inquiries.length
@@ -178,7 +180,9 @@ export function buildCartWhatsAppHref(
       : `${item.quantity} unidades`;
 
     const lineTotalCents = Math.max(0, Math.floor(Number(item.lineTotalCents) || 0)) || item.product.priceCents * item.quantity;
-    return `- ${quantityLabel}: ${item.product.name} (${item.product.brand.name}) = ${money(lineTotalCents)}`;
+    const name = productDisplayName(item.product.name, item.product.brand.name);
+    const brand = shouldDisplayProductBrand(item.product.brand.name) ? ` (${item.product.brand.name})` : "";
+    return `- ${quantityLabel}: ${name}${brand} = ${money(lineTotalCents)}`;
   });
 
   return buildHref(
