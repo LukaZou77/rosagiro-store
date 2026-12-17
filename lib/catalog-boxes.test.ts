@@ -79,3 +79,79 @@ test("changes to supplier evidence or promotion status invalidate a previously q
     assert.equal(resolveBox(key, { ...product, skus: [{ ...product.skus[0], ...change }] }), null);
   }
 });
+
+test("printed groups keep distinct order codes without fabricating SKU foreign keys", () => {
+  const lipstick = {
+    id: "rgdrive_bdf53b6c11899141865cdcb5",
+    slug: "batom-charm-lips-ruby-rose-hb-l6001",
+    active: true,
+    name: "Batom Charm Lips Ruby Rose HB-L6001",
+    priceCents: 520,
+    baseBoxPriceCents: 37440,
+    baseBoxPieces: 72,
+    stockStatus: "Em estoque",
+    image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1tjR8ODF_iUUaDfsVvtflHaG5w1kNbyEV/23ae0c3b38d74bb317c23fe579cedfcc0240c2b3244ab283047bd829ba10bd3b.jpg",
+    descriptionPt: "Batom Charm Lips Ruby Rose HB-L6001. Disponibilidade sob consulta.",
+    wholesalePackage: "Caixa com 72 unidades: R$ 374,40.",
+    skus: []
+  };
+  const groups = referenceBoxes(lipstick);
+  assert.equal(groups?.units, 72);
+  assert.equal(groups?.available.length, 2);
+  for (const code of ["HB-L6001-G1", "HB-L6001-G2"]) {
+    const key = lipstick.slug + "#ref-" + code.toLowerCase();
+    const item = resolveBox(key, lipstick);
+    assert.equal(item?.sku?.id, null);
+    assert.equal(item?.sku?.code, code);
+    assert.equal(item?.product.baseBoxPieces, 72);
+    assert.equal(item?.product.baseBoxPriceCents, 37440);
+    assert.equal(resolveBox(key, { ...lipstick, image: "changed" }), null);
+    assert.equal(resolveBox(key, { ...lipstick, wholesalePackage: "new pack" }), null);
+    assert.equal(resolveBox(key, { ...lipstick, promotionEnabled: true }), null);
+    assert.equal(resolveBox(key, { ...lipstick, skus: product.skus }), null);
+  }
+  assert.equal(resolveBox(lipstick.slug + "#ref-hb-l6001-g3", lipstick), null);
+});
+
+test("eyeliner colors remain separate 48-piece boxes, including when one source changes", () => {
+  const pen = {
+    id: "rgdrive_49ab6901de229fd292de639b",
+    slug: "sarah-s-beauty-caneta-delineadora-s3239",
+    active: true,
+    name: "Sarah's Beauty Caneta delineadora S3239",
+    priceCents: 530,
+    baseBoxPriceCents: 25440,
+    baseBoxPieces: 48,
+    stockStatus: "Sob consulta",
+    image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1beBJdqZBCC4w4wrq8xRthxUgTIUg3qxx/8eaaa73bf29049b8ce2d173d648570ab707751d264c05a6e6ef0c20020eb3664.jpg",
+    descriptionPt: "Caneta delineadora marrom Sarah's Beauty, modelo S3239M. Disponibilidade sob consulta.",
+    wholesalePackage: "Caixa com 48 unidades: R$ 254,40.",
+    skus: [
+      {
+        id: "rgsku_92fd5eff464cab714e4198b5",
+        code: "S3239P",
+        name: "Preto",
+        priceCents: 530,
+        active: true,
+        image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1cunJqCbsYyKj5uQFIdIs-Nr8H2qOGTow/1a542d83b8ecd59e8132df30900c26037fe1d23140d08bdaa128ac14a8a4c317.jpg"
+      },
+      {
+        id: "rgsku_a26085d0095bdbe3cec9c6b8",
+        code: "S3239M",
+        name: "Marrom",
+        priceCents: 530,
+        active: true,
+        image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1beBJdqZBCC4w4wrq8xRthxUgTIUg3qxx/8eaaa73bf29049b8ce2d173d648570ab707751d264c05a6e6ef0c20020eb3664.jpg"
+      }
+    ]
+  };
+  const key = pen.slug + "#ref-s3239m";
+  assert.equal(referenceBoxes(pen)?.units, 48);
+  assert.equal(resolveBox(key, pen)?.sku?.name, "Marrom");
+  assert.equal(resolveBox(key, pen)?.product.baseBoxPriceCents, 25440);
+  assert.equal(resolveBox(key, pen)?.product.baseBoxPieces, 48);
+  const changed = { ...pen, skus: pen.skus.filter(s => s.code !== "S3239M") };
+  assert.equal(resolveBox(key, changed), null);
+  assert.equal(resolveBox(pen.slug + "#ref-s3239p", changed)?.sku?.name, "Preto");
+  assert.equal(resolveBox(key, { ...pen, baseBoxPieces: 12 }), null);
+});

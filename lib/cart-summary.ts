@@ -10,6 +10,9 @@ export type CartSummaryLine = {
   quantity: number;
   stockQuantity: number | null;
   catalogConfirmationRequired?: boolean;
+  chosenReference?: string;
+  referenceUnit?: "lote" | "caixa";
+  referencePath?: string;
   quantityLimit: number;
   packagePieces: number | null;
   packagePriceCents: number | null;

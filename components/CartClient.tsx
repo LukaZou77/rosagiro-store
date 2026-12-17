@@ -198,20 +198,27 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                   <span>{line.brandName}</span>
                   <strong id={issue ? `cart-item-title-${line.slug}` : undefined}>{line.name}</strong>
                   {line.packagePriceCents && packagePieces ? (
-                    <small>{money(line.packagePriceCents)} por embalagem · aprox. {money(line.priceCents)} por unidade</small>
+                    <small>{money(line.packagePriceCents)} por {line.referenceUnit ?? "embalagem"} · aprox. {money(line.priceCents)} por unidade</small>
                   ) : null}
                   {packagePieces ? (
                     <small>
-                      {line.packageValid
+                      {line.referenceUnit === "lote"
+                        ? line.packageValid
+                          ? `${line.packageCount} ${line.packageCount === 1 ? "lote" : "lotes"} · ${line.requestedQuantity} potes`
+                          : `Lote com ${packagePieces} potes`
+                        : line.packageValid
                         ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} fechada${line.packageCount === 1 ? "" : "s"} · ${cartContentsLabel(line.slug, line.requestedQuantity, packagePieces)}`
                         : `Embalagem fechada com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"}`}
                     </small>
                   ) : null}
                   {line.packagePieces ? (
-                    <small>{isStoreSalesLot(line) ? salesLotNote : "Cores e variações conforme a composição original da embalagem."}</small>
+                    <small>{line.chosenReference
+                      ? "Referência escolhida: " + line.chosenReference
+                      : isStoreSalesLot(line) ? salesLotNote : "Cores e variações conforme a composição original da embalagem."}</small>
                   ) : null}
                   {line.catalogConfirmationRequired && line.warning ? <br /> : null}
                   {line.warning ? <em>{line.warning}</em> : null}
+                  {line.referencePath ? <Link href={line.referencePath}>Escolher referência</Link> : null}
                 </div>
                 {adjustedQuantity ? (
                   <button
@@ -225,15 +232,15 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
                   <div className="qty-control">
                     <button
                       type="button"
-                      aria-label="Diminuir uma embalagem"
+                      aria-label={line.referenceUnit === "lote" ? "Diminuir um lote" : "Diminuir uma embalagem"}
                       onClick={() => updateQuantity(line.slug, line.requestedQuantity - packagePieces)}
                     >
                       -
                     </button>
-                    <span>{line.packageCount} emb.</span>
+                    <span>{line.packageCount} {line.referenceUnit === "lote" ? (line.packageCount === 1 ? "lote" : "lotes") : "emb."}</span>
                     <button
                       type="button"
-                      aria-label="Aumentar uma embalagem"
+                      aria-label={line.referenceUnit === "lote" ? "Aumentar um lote" : "Aumentar uma embalagem"}
                       onClick={() => updateQuantity(line.slug, nextQuantity)}
                       disabled={nextQuantity <= line.requestedQuantity}
                     >

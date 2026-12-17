@@ -154,7 +154,7 @@ export function buildCartWhatsAppHref(
   items: CartContactItem[],
   subtotalCents: number,
   phone?: string | null,
-  summaryLines: { name: string; slug: string; catalogConfirmationRequired?: boolean }[] = []
+  summaryLines: { name: string; slug: string; catalogConfirmationRequired?: boolean; referenceUnit?: "lote" | "caixa" }[] = []
 ) {
   const inquiries = summaryLines
     .filter((line) => line.catalogConfirmationRequired)
@@ -170,7 +170,10 @@ export function buildCartWhatsAppHref(
   const lines = items.map((item) => {
     const packagePieces = Math.floor(Number(item.packagePieces) || 0);
     const packageCount = packagePieces > 0 ? Math.floor(item.quantity / packagePieces) : 0;
-    const quantityLabel = packageCount > 0
+    const lot = summaryLines.some(line => line.slug === item.slug && line.referenceUnit === "lote");
+    const quantityLabel = lot && packageCount > 0
+      ? `${packageCount} ${packageCount === 1 ? "lote" : "lotes"} (${item.quantity} potes)`
+      : packageCount > 0
       ? `${packageCount} ${packageCount === 1 ? "embalagem fechada" : "embalagens fechadas"} (${cartContentsLabel(item.slug, item.quantity, packagePieces)})`
       : `${item.quantity} unidades`;
 

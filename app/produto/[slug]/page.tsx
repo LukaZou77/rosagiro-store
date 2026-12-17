@@ -140,7 +140,7 @@ export default async function ProductPage({ params }: PageProps) {
   const trustSignals = storeTrustSignals(storeProfile);
   const skuImages = activeSkus.map((sku) => sku.image).filter((image): image is string => Boolean(image));
   const { gallery, description: editorialDescription } = boxes ? {
-    gallery: boxes.available.map(option => option.image),
+    gallery: [...new Set(boxes.available.map(option => option.image))],
     description: boxes.description
   } : reviewedProductDetail(
     product.slug,
@@ -155,7 +155,7 @@ export default async function ProductPage({ params }: PageProps) {
   const wholesaleLines = productWholesaleLines({
     ...product,
     wholesalePackage: boxes?.storeLot
-      ? "Lote de venda da RosaGiro com 12 pacotes da mesma referência. Cada pacote contém 25 lenços."
+      ? boxes.lotText ?? "Lote de venda da RosaGiro com 12 pacotes da mesma referência. Cada pacote contém 25 lenços."
       : family
       ? (boxes?.available.length ? "Caixas fechadas por referência. Confira o total de cada caixa antes de adicionar ao carrinho."
         : "Confirme o preço e a quantidade por caixa pelo WhatsApp.")
@@ -184,13 +184,13 @@ export default async function ProductPage({ params }: PageProps) {
       ...product, name: product.name + " · " + box.sku.code + " (" + box.label + ")",
       image: box.image, gallery: [box.image],
       skus: product.skus.filter(s => s.id === box.sku.id).map(s => ({ ...s, image: box.image })),
-      mpn: box.sku.code, gtin: null,
+      mpn: /^(?:EUSOU-GEL-|MATTO-FPS30-)/.test(box.sku.code) ? null : box.sku.code, gtin: null,
       descriptionPt: boxes.storeLot ? boxes.description : boxes.description + " Caixa com " + boxes.packing + ".",
-      baseBoxPieces: 12, baseBoxPriceCents: box.total
+      baseBoxPieces: boxes.units, baseBoxPriceCents: box.total
     }, canonicalSlug);
     if (!data) return [];
     const url = data.url + "#" + box.id;
-    return [{ ...data, "@id": url, url, offers: { ...data.offers, url } }];
+    return [{ ...data, sku: box.sku.code, "@id": url, url, offers: { ...data.offers, url } }];
   });
 
   return (
@@ -321,7 +321,9 @@ export default async function ProductPage({ params }: PageProps) {
               <div>
                 <span>{siteConfig.productConversion.minimumLabel}</span>
                 <strong>{money(siteConfig.wholesale.minimumOrderCents)}</strong>
-                <small>{siteConfig.productConversion.minimumNote}</small>
+                <small>{boxes?.lotText
+                  ? "Você pode combinar produtos diferentes no pedido. Cada lote contém uma única referência."
+                  : siteConfig.productConversion.minimumNote}</small>
               </div>
               <div>
                 <span>{siteConfig.productConversion.freightLabel}</span>

@@ -106,3 +106,39 @@
 @media (max-width: 365px) {
   .option button, .option .inquiry { flex-basis: 100%; max-width: none; }
 }
+
+/* Keep the action aligned when the source board is landscape or the SKU is long. */
+.picker[data-priced] .option {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 96px;
+}
+
+.picker[data-priced] .preview {
+  width: 48px;
+}
+
+.picker[data-priced] .details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.picker[data-priced] .details:first-child {
+  grid-column: 1 / 3;
+}
+
+.picker[data-priced] .option button,
+.picker[data-priced] .option .inquiry {
+  width: 100%;
+  padding-inline: 5px;
+}
+
+@media (max-width: 365px) {
+  .picker[data-priced] .option {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .picker[data-priced] .option button,
+  .picker[data-priced] .option .inquiry {
+    grid-column: 1 / -1;
+  }
+}

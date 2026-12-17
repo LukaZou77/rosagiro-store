@@ -27,7 +27,7 @@ export function AddToCartButton({
   unavailableLabel?: string;
   wide?: boolean;
   disabled?: boolean;
-  reference?: { slug: string; skuId: string; code: string };
+  reference?: { slug: string; skuId: string | null; code: string };
   analyticsItem?: { name?: string; brand?: string; category?: string; priceCents?: number };
 }) {
   const { requireCustomerSession } = useCustomerSession();

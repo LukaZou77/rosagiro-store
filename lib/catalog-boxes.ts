@@ -7,19 +7,114 @@ type Sku = {
 };
 
 type Source = {
-  id: string; slug: string; name: string; active: boolean; skus: Sku[];
+  id: string; slug: string; name: string; active: boolean; image?: string; skus: Sku[];
+  wholesalePackage?: string | null; descriptionPt?: string;
   priceCents: number; baseBoxPriceCents: number | null; baseBoxPieces: number | null;
   stockStatus: string; promotionEnabled?: boolean; promotionPackagePriceCents?: number | null;
   compareAtPriceCents?: number | null;
 };
 
-type Reference = { id: string; code: string; label: string; image: string; total: number | null; display?: string };
-type Board = { id: string; price: number; pieces: number | null; description: string; packing: string; storeLot?: boolean; options: Reference[] };
+type Reference = { id: string | null; code: string; label: string; image: string; total: number | null; display?: string };
+type Board = {
+  id: string; price: number; pieces: number | null; description: string; packing: string;
+  storeLot?: boolean; lotText?: string; options: Reference[];
+  parentTotal?: number; parentImage?: string; status?: string; printedGroups?: boolean;
+};
 
 // Verified supplier boards, 2026-12-16. Prices are whole-box cents, never rounded unit prices × 12.
 // Owner-confirmed totals supersede conflicting printed terms for K026-4, LA3001-B and LB08-03-3.
 // Keep matching the original SKU image before using the storefront presentation.
 const boards: Record<string, Board> = {
+  // 2026-12-17. Bind existing priced products to their reviewed parent and individual packs.
+  "duo-blush-e-iluminador-melu-rr-1002m": {
+    id: "rgdrive_f4a3ea4d5dc732cc4e940527", price: 735, pieces: 12, parentTotal: 8820,
+    status: "Sob consulta",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JPJfbMh23IJK2CVWVck_avlhhYZdq6eF/2eb95572fa6ab98995783933c50b917bdeda5fa182a69d29108413e4c47bb3cd.jpg",
+    packing: "12 unidades da mesma cor",
+    description: "Escolha a cor do duo de blush e iluminador Melu RR-1002M. As opções vão de 1 a 4. Cada caixa contém 12 unidades de uma única cor.",
+    options: [
+      { code: "RR-1002/1", label: "Cor 1", total: 8820,
+        id: "rgsku_75078e69e0cbdca208d4b7a0", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JPJfbMh23IJK2CVWVck_avlhhYZdq6eF/2eb95572fa6ab98995783933c50b917bdeda5fa182a69d29108413e4c47bb3cd.jpg" },
+      { code: "RR-1002/2", label: "Cor 2", total: 8820,
+        id: "rgsku_94a308d0b1aca3c3fb5f7721", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JPJfbMh23IJK2CVWVck_avlhhYZdq6eF/2eb95572fa6ab98995783933c50b917bdeda5fa182a69d29108413e4c47bb3cd.jpg" },
+      { code: "RR-1002/3", label: "Cor 3", total: 8820,
+        id: "rgsku_77495d385385312e022f9555", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JPJfbMh23IJK2CVWVck_avlhhYZdq6eF/2eb95572fa6ab98995783933c50b917bdeda5fa182a69d29108413e4c47bb3cd.jpg" },
+      { code: "RR-1002/4", label: "Cor 4", total: 8820,
+        id: "rgsku_b8ca8383e95aaa6069c1b474", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JPJfbMh23IJK2CVWVck_avlhhYZdq6eF/2eb95572fa6ab98995783933c50b917bdeda5fa182a69d29108413e4c47bb3cd.jpg" },
+    ]
+  },
+  "sarah-s-beauty-caneta-delineadora-s3239": {
+    id: "rgdrive_49ab6901de229fd292de639b", price: 530, pieces: 48, parentTotal: 25440,
+    status: "Sob consulta",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1beBJdqZBCC4w4wrq8xRthxUgTIUg3qxx/8eaaa73bf29049b8ce2d173d648570ab707751d264c05a6e6ef0c20020eb3664.jpg",
+    packing: "48 canetas da mesma cor",
+    description: "A caneta delineadora da Sarah’s Beauty tem duas referências. S3239P é preta e S3239M é marrom. São 48 canetas da cor escolhida por caixa.",
+    options: [
+      { code: "S3239M", label: "Marrom", total: 25440,
+        id: "rgsku_a26085d0095bdbe3cec9c6b8", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1beBJdqZBCC4w4wrq8xRthxUgTIUg3qxx/8eaaa73bf29049b8ce2d173d648570ab707751d264c05a6e6ef0c20020eb3664.jpg" },
+      { code: "S3239P", label: "Preto", total: 25440,
+        id: "rgsku_92fd5eff464cab714e4198b5", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1cunJqCbsYyKj5uQFIdIs-Nr8H2qOGTow/1a542d83b8ecd59e8132df30900c26037fe1d23140d08bdaa128ac14a8a4c317.jpg" },
+    ]
+  },
+  "yoyo-maquiamor-mascara-de-cilios-yyc-0067": {
+    id: "rgdrive_0d694e9df3fee71eab7a6e72", price: 550, pieces: 24, parentTotal: 13200,
+    status: "Sob consulta",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1XdOHny2SD_nNEeydZXURIgxGd6xhO7z1/c029581985a8e213858ae6abc7446cf4ecfabe11a7e10d43cffe3b06b5a45567.jpg",
+    packing: "24 máscaras",
+    description: "A referência YYC-0067-A vem em embalagem prateada, com 24 máscaras por caixa. Para a versão B com embalagens de cores variadas, consulte a equipe pelo WhatsApp.",
+    options: [
+      { code: "YYC-0067-A", label: "Embalagem prateada", total: 13200,
+        id: "rgsku_ed1924d110d290dd7275650e", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1XdOHny2SD_nNEeydZXURIgxGd6xhO7z1/c029581985a8e213858ae6abc7446cf4ecfabe11a7e10d43cffe3b06b5a45567.jpg" },
+      { code: "YYC-0067-B", label: "Embalagens de cores variadas", total: null,
+        id: "rgsku_8b398d88d01d26183e415b83", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1-V8ubmxjma1NlMbG_8wwPKoWFkIiDHp1/9afcedb7db32169ed3785010ea0ee7161c6d36224dbfba76a302d070a1accada.jpg" },
+    ]
+  },
+  "eusou-gel-fixador-para-cabelos-220g": {
+    id: "rgdrive_7df07a29cde11bb5044530ae", price: 650, pieces: 12, parentTotal: 7800,
+    status: "Sob consulta", storeLot: true,
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1APi9v05L9fXKXiOBkdwgrpvjtgKawUlc/ea202fc686117ff4da110b5304820f742883749e2ec68aaa1baa6a87ab37c4b9.jpg",
+    packing: "12 potes de 220 g",
+    description: "O gel fixador Eusou vem em potes de 220 g. Os números 1 e 2 têm efeito de brilho molhado. O 3 indica fixação forte e o 4, extra forte. A RosaGiro vende em lotes de 12 potes da opção escolhida.",
+    lotText: "Lote de venda da RosaGiro com 12 potes de 220 g da mesma referência.",
+    options: [
+      { code: "EUSOU-GEL-1", label: "Nº 1 · Médio, brilho molhado", total: 7800,
+        id: "rgsku_4d4baa4b0eeaeb24745ae0cd", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1WCybQehlzlAN3PJGb_7GHI54-jJK4BKS/0a0ad1099ca9d677d05d33492fb94a6eef1d0adbe7bf9e21394316fa33e0936c.jpg" },
+      { code: "EUSOU-GEL-2", label: "Nº 2 · Forte, brilho molhado", total: 7800,
+        id: "rgsku_6383d555c480831b1a83cb0c", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1qTXEG4a5AKuf3RiEE3eNSvf8emS_32Xc/06b0112c5c45447ad20582f3d97618a4e3a83954772a846ad850c791dace167c.jpg" },
+      { code: "EUSOU-GEL-3", label: "Nº 3 · Forte", total: 7800,
+        id: "rgsku_c359e13a77c0d8a3921fa6e8", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1NzPG94QiqOzLeXEUuwfF6H6bx_IVjzOc/797bbf3f8bb1c7d802e0c2ee2f8ad9139d3b5950d96ddf41d1e3c8812bac05db.jpg" },
+      { code: "EUSOU-GEL-4", label: "Nº 4 · Extra forte", total: 7800,
+        id: "rgsku_3978f1e896e85f1f94cddbdf", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1APi9v05L9fXKXiOBkdwgrpvjtgKawUlc/ea202fc686117ff4da110b5304820f742883749e2ec68aaa1baa6a87ab37c4b9.jpg" },
+    ]
+  },
+  "protetor-solar-facial-fps-30-vitamina-e-matto-verde": {
+    id: "rgdrive_65c469dc4a14c21e33b7b3b2", price: 550, pieces: 12, parentTotal: 6600,
+    status: "Sob consulta",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1MYJn7-GlXJGWu-AS8YLXaj3BU16cgo7T/a8a13fb771a78f5a486dff26dada453be6c7fa3989b3375312e4a49d4b52acc2.jpg",
+    packing: "12 bisnagas de 50 g",
+    description: "O protetor solar facial Matto Verde FPS 30 com vitamina E vem em bisnagas de 50 g. Escolha a embalagem laranja, a azul (Spell) ou a rosa (Rosa Mosqueta). Cada caixa reúne 12 bisnagas da mesma versão.",
+    options: [
+      { code: "MATTO-FPS30-AZUL", label: "Azul · Spell", total: 6600,
+        id: "rgsku_bd7d3702243a9c12f7fbf475", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1guvyMF0S2jopxU8BVTr7EIapQRrka1zz/51981bd4cbb9061a2c57b2d0c9faf19c15e4576f58cc9e6de37a8540d47c1c2a.jpg" },
+      { code: "MATTO-FPS30-LARANJA", label: "Laranja", total: 6600,
+        id: "rgsku_7b5f444d688b9b9abab48b83", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1MYJn7-GlXJGWu-AS8YLXaj3BU16cgo7T/a8a13fb771a78f5a486dff26dada453be6c7fa3989b3375312e4a49d4b52acc2.jpg" },
+      { code: "MATTO-FPS30-ROSA", label: "Rosa · Rosa Mosqueta", total: 6600,
+        id: "rgsku_75cdd1197288c9200953f055", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1AARbV-fH8kt9VxN4-YsFfp6dg57X_-2R/bcea14f413474228090d7e3692faa3142640e9e5db12c14ba9de6282aa1ea2ca.jpg" },
+    ]
+  },
+  "batom-charm-lips-ruby-rose-hb-l6001": {
+    id: "rgdrive_bdf53b6c11899141865cdcb5", price: 520, pieces: 72, parentTotal: 37440,
+    status: "Em estoque", printedGroups: true,
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1tjR8ODF_iUUaDfsVvtflHaG5w1kNbyEV/23ae0c3b38d74bb317c23fe579cedfcc0240c2b3244ab283047bd829ba10bd3b.jpg",
+    packing: "72 batons",
+    description: "Escolha o grupo de cores do batom Charm Lips Ruby Rose HB-L6001. O G1 vai de CL01 a CL12 e o G2, de CL13 a CL24. A caixa tem 72 batons do grupo selecionado.",
+    options: [
+      { code: "HB-L6001-G1", label: "Grupo 1 · CL01 a CL12", total: 37440,
+        id: null, image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1tjR8ODF_iUUaDfsVvtflHaG5w1kNbyEV/23ae0c3b38d74bb317c23fe579cedfcc0240c2b3244ab283047bd829ba10bd3b.jpg" },
+      { code: "HB-L6001-G2", label: "Grupo 2 · CL13 a CL24", total: 37440,
+        id: null, image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1tjR8ODF_iUUaDfsVvtflHaG5w1kNbyEV/23ae0c3b38d74bb317c23fe579cedfcc0240c2b3244ab283047bd829ba10bd3b.jpg" },
+    ]
+  },
   "lencos-demaquilantes-25-unidades-labranche": {
     id: "rgdrive_e970b4cca0b40de3d15cf536", price: 480, pieces: null, storeLot: true,
     description: "Lenços demaquilantes Labranche. Cada pacote contém 25 lenços. O lote de venda da RosaGiro reúne 12 pacotes de uma única referência. A caixa master contém 48 pacotes.",
@@ -105,6 +200,13 @@ function boardFor(slug: string) {
   return Object.hasOwn(boards, slug) ? boards[slug] : undefined;
 }
 
+// Only the priced, individually reviewed families use the new reselection and lot notices.
+export function choiceUnit(slug: string) {
+  const board = boardFor(slug);
+  if (!board?.parentTotal) return undefined;
+  return board.storeLot ? "lote" : "caixa";
+}
+
 export function hasReferenceBoxes(slug: string) {
   return !!boardFor(slug);
 }
@@ -123,19 +225,29 @@ export function referenceBoxes(p: Source) {
   const board = boardFor(p.slug);
   if (!board || p.id !== board.id || !p.active || p.promotionEnabled ||
       p.promotionPackagePriceCents != null || p.compareAtPriceCents != null ||
-      p.stockStatus !== "Sob consulta" || p.baseBoxPriceCents !== null ||
+      p.stockStatus !== (board.status ?? "Sob consulta") || p.baseBoxPriceCents !== (board.parentTotal ?? null) ||
+      (board.parentImage !== undefined && board.parentImage !== p.image) ||
+      (board.printedGroups && (p.skus.length !== 0 || p.wholesalePackage !== "Caixa com 72 unidades: R$ 374,40." ||
+        p.descriptionPt !== "Batom Charm Lips Ruby Rose HB-L6001. Disponibilidade sob consulta.")) ||
       p.baseBoxPieces !== board.pieces || p.priceCents !== board.price ||
       INVENTORY_MANAGEMENT_ENABLED || requiresCatalogConfirmation(p)) return null;
 
   const options = board.options.flatMap(r => {
-    const sku = p.skus.find(s => s.id === r.id && s.code === r.code && s.active);
+    // HB-L6001 has two groups printed on a single board, with no ProductSku records.
+    // Keep the exact group code/name on the order and leave the optional foreign key null.
+    const sku = board.printedGroups && r.id === null && r.image === p.image
+      ? { id: null, code: r.code, name: r.label, image: r.image, active: true, priceCents: p.priceCents }
+      : p.skus.find(s => s.id === r.id && s.code === r.code && s.active);
     if (!sku) return [];
     const id = "ref-" + r.code.toLowerCase();
     const total = sku.priceCents === board.price && sku.image === r.image ? r.total : null;
     return [{ id, key: p.slug + "#" + id, sku, label: r.label, image: r.display ?? r.image, total }];
   });
   const available = options.filter(r => r.total !== null);
-  return { options, available, description: board.description, packing: board.packing, storeLot: !!board.storeLot };
+  return {
+    options, available, description: board.description, packing: board.packing,
+    units: board.pieces ?? 12, storeLot: !!board.storeLot, lotText: board.lotText
+  };
 }
 
 export type ReferenceBoxes = NonNullable<ReturnType<typeof referenceBoxes>>;
@@ -146,8 +258,9 @@ export function resolveBox<T extends Source>(key: string, parent: T | undefined)
   if (!parent) return null;
   if (key === parent.slug) return { product: parent, sku: null };
   if (parentByKey.get(key) !== parent.slug) return null;
-  const option = referenceBoxes(parent)?.available.find(o => o.key === key);
-  if (!option?.total) return null;
+  const boxes = referenceBoxes(parent);
+  const option = boxes?.available.find(o => o.key === key);
+  if (!boxes || !option?.total) return null;
   const { sku, total, image, label } = option;
   return {
     sku,
@@ -155,7 +268,7 @@ export function resolveBox<T extends Source>(key: string, parent: T | undefined)
       ...parent,
       name: parent.name + " · " + sku.code + " (" + label + ")",
       image,
-      baseBoxPieces: 12,
+      baseBoxPieces: boxes.units,
       baseBoxPriceCents: total
     }
   };

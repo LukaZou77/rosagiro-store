@@ -28,6 +28,7 @@ import {
   storefrontMetadata
 } from "@/lib/seo";
 import { siteConfig, wholesaleMinimumOrderLabel } from "@/lib/site-config";
+import { choiceUnit } from "@/lib/catalog-boxes";
 import { hasStoreSalesLot } from "@/lib/store-sales-lot";
 import { getStoreProfile } from "@/lib/store-profile";
 import { buildCatalogWhatsAppHref } from "@/lib/whatsapp";
@@ -350,7 +351,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           </button>
         </form>
         <div className="catalog-service-bar">
-          <span>{hasStoreSalesLot(productPage.products)
+          <span>{productPage.products.some(item => choiceUnit(item.slug))
+            ? `Pedido mínimo ${wholesaleMinimumOrderLabel} para compras no atacado. Nos itens com opções, escolha a referência na página do produto. Respeite a quantidade indicada por caixa ou lote.`
+            : hasStoreSalesLot(productPage.products)
             ? `Pedido mínimo ${wholesaleMinimumOrderLabel} para compras no atacado. Venda nas quantidades indicadas em cada produto, sem escolha de cores.`
             : siteConfig.wholesale.minimumOrderText}</span>
           <span>{siteConfig.wholesale.nationalDeliveryLabel}</span>

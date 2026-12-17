@@ -2,7 +2,7 @@ import { AddToCartButton } from "./AddToCartButton";
 import { OptimizedProductImage } from "./OptimizedProductImage";
 import { WhatsAppLink } from "./WhatsAppLink";
 import type { CatalogProduct } from "@/lib/catalog";
-import type { ReferenceBoxes } from "@/lib/catalog-boxes";
+import { choiceUnit, type ReferenceBoxes } from "@/lib/catalog-boxes";
 import { money } from "@/lib/money";
 import { siteUrl } from "@/lib/site-config";
 import { buildWhatsAppBaseHref } from "@/lib/whatsapp";
@@ -20,7 +20,7 @@ export function referenceInquiry(product: Pick<CatalogProduct, "slug" | "name">,
   const message = [
       "Olá! Estou vendo " + product.name + " na RosaGiro.",
       storeLot ? (code ? "Podem confirmar a disponibilidade e o preço do lote da referência " + code + "?" :
-        "Podem me ajudar a escolher os lenços por referência?") :
+        choiceUnit(product.slug) ? "Podem me ajudar a escolher o lote por referência?" : "Podem me ajudar a escolher os lenços por referência?") :
       code ? "Podem confirmar o preço e a quantidade por caixa da referência " + code + "?" :
         "Podem me ajudar com as referências e a compra por caixa?",
       siteUrl("/produto/" + product.slug)
@@ -31,7 +31,7 @@ export function referenceInquiry(product: Pick<CatalogProduct, "slug" | "name">,
 export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
   const query = (code?: string) => referenceInquiry(product, phone, code, boxes.storeLot);
   return (
-    <section id="referencias" className={styles.picker} aria-label={boxes.storeLot ? "Lotes por referência" : "Caixas por referência"}>
+    <section id="referencias" className={styles.picker} data-priced={choiceUnit(product.slug) || undefined} aria-label={boxes.storeLot ? "Lotes por referência" : "Caixas por referência"}>
       {boxes.storeLot
         ? <p>Escolha a referência. Cada lote da RosaGiro contém {boxes.packing}.</p>
         : <p>Escolha a referência. As opções disponíveis para compra vêm em caixas com {boxes.packing}.</p>}
@@ -52,9 +52,9 @@ export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
             </div>
             {total ? (
               <AddToCartButton slug={key} reference={{ slug: product.slug, skuId: sku.id, code: sku.code }}
-                quantity={12} quantityLimit={limit} label={boxes.storeLot ? "Adicionar lote" : "Adicionar caixa"}
+                quantity={boxes.units} quantityLimit={limit} label={boxes.storeLot ? "Adicionar lote" : "Adicionar caixa"}
                 analyticsItem={{ name: product.name + " · " + sku.code, brand: product.brand.name,
-                  category: product.category.label, priceCents: wholesaleReferenceUnitPriceCents(total, 12) }} />
+                  category: product.category.label, priceCents: wholesaleReferenceUnitPriceCents(total, boxes.units) }} />
             ) : (
               <WhatsAppLink className={styles.inquiry} href={query(sku.code)} ariaLabel={"Consultar " + sku.code + " no WhatsApp"}>
                 Consultar no WhatsApp

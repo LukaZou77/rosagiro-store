@@ -1,6 +1,6 @@
 import "server-only";
 
-import { boxParent, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
+import { boxParent, choiceUnit, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
 import { randomInt } from "node:crypto";
 import { invalidBrazilianDocumentMessage, parseBrazilianDocument } from "@/lib/brazilian-document";
 import type { CheckoutAttempt } from "@/lib/checkout-attempt";
@@ -225,6 +225,9 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
       throw new OrderError(`${product.name}: confirme a embalagem fechada pelo WhatsApp antes de finalizar.`);
     }
     if (!Number.isInteger(item.quantity) || item.quantity <= 0 || item.quantity % packagePieces !== 0) {
+      if (choiceUnit(product.slug) === "lote") {
+        throw new OrderError(`${product.name} é vendido em lotes de ${packagePieces} unidades da mesma referência.`);
+      }
       throw new OrderError(`${product.name} é vendido em embalagem fechada com ${packagePieces} unidades.`);
     }
     if (productWholesaleOrderQuantityLimit(product) < item.quantity) {

@@ -1187,13 +1187,19 @@ export function CheckoutClient({
   }
 
   if (!packageReady && summary?.lines.length) {
+    const needsChoice = summary.lines.some((line) => line.referencePath);
+    const hasChoice = summary.lines.some((line) => line.chosenReference);
     const needsConfirmation = summary.lines.some((line) => line.catalogConfirmationRequired);
     return (
       <section className="checkout-shell empty-checkout-shell">
         <div className="cart-panel empty-checkout-card">
           <p className="eyebrow">Pedido de atacado</p>
-          <h1>{summary.orderLimitNotice ? "Revise o valor do pedido." : needsConfirmation ? "Há produtos sob consulta." : "Ajuste as embalagens do pedido."}</h1>
-          <p>{summary.orderLimitNotice || (needsConfirmation
+          <h1>{summary.orderLimitNotice ? "Revise o valor do pedido." : needsChoice ? "Escolha a referência do produto." : needsConfirmation ? "Há produtos sob consulta." : "Ajuste as embalagens do pedido."}</h1>
+          <p>{summary.orderLimitNotice || (needsChoice
+            ? "Retire do carrinho os itens sem referência e adicione as opções desejadas na página de cada produto."
+            : hasChoice && !needsConfirmation
+            ? "Ajuste a quantidade de cada referência para completar a caixa ou o lote."
+            : needsConfirmation
             ? "Consulte o estoque pelo WhatsApp. Para continuar com os demais produtos, retire os itens sob consulta do carrinho."
             : summary.lines.some(isStoreSalesLot)
               ? "Confira a quantidade de cada item. A venda é por lote ou embalagem completa, sem escolha de cores ou versões."
@@ -1257,7 +1263,9 @@ export function CheckoutClient({
           <h1>Complete o pedido mínimo.</h1>
           <p>
             O checkout é liberado quando a seleção atinge {money(siteConfig.wholesale.minimumOrderCents)}. Você pode combinar
-            produtos, marcas e categorias, sempre em embalagem fechada.
+            produtos, marcas e categorias, {items.some(item => item.referenceUnit === "lote")
+              ? "respeitando a quantidade de cada lote ou embalagem."
+              : "sempre em embalagem fechada."}
           </p>
           <MinimumOrderNotice subtotalCents={subtotal} />
           <div className="empty-actions">
@@ -1565,9 +1573,9 @@ export function CheckoutClient({
           {items.map((item) => (
             <div key={cartLineKey({ slug: item.slug })}>
               <span>
-                {item.packageCount} {item.packageCount === 1 ? "embalagem" : "embalagens"} · {item.quantity} un. · {item.name}
+                {item.packageCount} {item.referenceUnit === "lote" ? (item.packageCount === 1 ? "lote" : "lotes") : item.packageCount === 1 ? "embalagem" : "embalagens"} · {item.quantity} un. · {item.name}
                 {item.packagePriceCents !== null ? (
-                  <><br /><small>{money(item.packagePriceCents)} por embalagem</small></>
+                  <><br /><small>{money(item.packagePriceCents)} por {item.referenceUnit ?? "embalagem"}</small></>
                 ) : null}
               </span>
               <strong>{money(item.lineTotalCents)}</strong>

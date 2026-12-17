@@ -1,6 +1,6 @@
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "@/lib/inventory-policy";
-import { boxParent, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
+import { boxParent, choiceUnit, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
 import { NextResponse } from "next/server";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import type { CartSummary } from "@/lib/cart-summary";
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
       : Promise.resolve([]);
     const [products, recommendationProducts] = await Promise.all([productsPromise, recommendationProductsPromise]);
     const productMap = new Map(products.map((product) => [product.slug, product]));
-    const lines = requestedItems.map((item) => {
+    const lines = requestedItems.map<CartSummary["lines"][number]>((item) => {
       const resolved = resolveBox(item.slug, productMap.get(boxParent(item.slug)));
       const product = resolved?.product;
       const stockQuantity = product ? productWholesaleStockQuantity(product) : 0;
@@ -119,10 +119,14 @@ export async function POST(request: Request) {
         ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
         : held ? 0 : product?.priceCents || 0;
       const lineTotalCents = available && packagePriceCents ? packageCount * packagePriceCents : 0;
+      const unit = product && choiceUnit(product.slug);
+      const reselect = held && unit && product && !requiresCatalogConfirmation(product);
       const warning = !product
         ? "Produto não encontrado."
         : !active
           ? "Produto indisponível."
+          : reselect
+            ? "Este item está sem referência. Retire esta linha do carrinho e adicione a opção desejada na página do produto."
           : held && hasReferenceBoxes(product.slug)
             ? "Escolha uma referência disponível na página do produto."
           : isProductStockConsultationRequired(product)
@@ -134,11 +138,15 @@ export async function POST(request: Request) {
                 : item.quantity > quantityLimit
                   ? "Não há embalagens completas suficientes para esta quantidade."
                   : !packageValid
-                    ? `Este produto é vendido somente em embalagem fechada com ${packagePieces} unidades.`
+                    ? unit === "lote"
+                      ? `Escolha lotes completos de ${packagePieces} unidades da mesma referência.`
+                      : `Este produto é vendido somente em embalagem fechada com ${packagePieces} unidades.`
                     : "";
 
       return {
         slug: item.slug,
+        ...(resolved?.sku && unit ? { chosenReference: resolved.sku.code, referenceUnit: unit } : {}),
+        ...(reselect && product ? { referencePath: "/produto/" + product.slug + "#referencias" } : {}),
         name: product?.name || item.slug,
         brandName: product?.brand.name || "",
         image: product?.image || "",

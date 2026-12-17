@@ -34,9 +34,10 @@ function removeLine(slug: string) {
   writeCart(readCart().filter((item) => !sameCartLine(item, slug)));
 }
 
-function lineSummaryLabel(line: Pick<CartSummaryLine, "available" | "packagePriceCents" | "priceCents" | "catalogConfirmationRequired">) {
+function lineSummaryLabel(line: Pick<CartSummaryLine, "available" | "packagePriceCents" | "priceCents" | "catalogConfirmationRequired" | "referenceUnit" | "referencePath">) {
+  if (line.referencePath) return "Escolha a referência";
   if (line.catalogConfirmationRequired) return "Sob consulta";
-  if (line.packagePriceCents !== null) return `${money(line.packagePriceCents)} por embalagem`;
+  if (line.packagePriceCents !== null) return `${money(line.packagePriceCents)} por ${line.referenceUnit ?? "embalagem"}`;
   return line.available ? money(line.priceCents) : "Indisponível";
 }
 
@@ -268,7 +269,11 @@ export function QuickPurchaseDrawer() {
                           <small>{lineSummaryLabel(line)}</small>
                           {line.packagePieces ? (
                             <small>
-                              {line.packageValid
+                              {line.referenceUnit === "lote"
+                                ? line.packageValid
+                                  ? `${line.packageCount} ${line.packageCount === 1 ? "lote" : "lotes"} · ${line.requestedQuantity} potes`
+                                  : `Lote com ${line.packagePieces} potes`
+                                : line.packageValid
                                 ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} · ${cartContentsLabel(line.slug, line.requestedQuantity, packagePieces)}`
                                 : `Embalagem fechada: ${line.packagePieces} unidades`}
                             </small>
@@ -285,16 +290,16 @@ export function QuickPurchaseDrawer() {
                               <button
                                 type="button"
                                 onClick={() => syncQuantity(line.slug, line.requestedQuantity - packagePieces)}
-                                aria-label={`Diminuir uma embalagem de ${line.name}`}
+                                aria-label={`Diminuir ${line.referenceUnit === "lote" ? "um lote" : "uma embalagem"} de ${line.name}`}
                               >
                                 −
                               </button>
-                              <span>{line.packageCount} emb.</span>
+                              <span>{line.packageCount} {line.referenceUnit === "lote" ? (line.packageCount === 1 ? "lote" : "lotes") : "emb."}</span>
                               <button
                                 type="button"
                                 onClick={() => syncQuantity(line.slug, nextQuantity)}
                                 disabled={nextQuantity <= line.requestedQuantity}
-                                aria-label={`Aumentar uma embalagem de ${line.name}`}
+                                aria-label={`Aumentar ${line.referenceUnit === "lote" ? "um lote" : "uma embalagem"} de ${line.name}`}
                               >
                                 +
                               </button>
