@@ -146,45 +146,41 @@ async function collectWindowMetrics(start: Date, end: Date): Promise<WindowMetri
   if (end <= start) return emptyMetrics();
   const startEventDate = analyticsEventDate(saoPauloDateKey(start));
   const endEventDate = analyticsEventDate(endDateKey(end, start));
-  const [visitorDays, orders, paidPayments, clickEvents, sessionDays, qualifiedLeads, wonLeads] = await Promise.all([
-    prisma.analyticsVisitorDay.findMany({
-      where: { eventDate: { gte: startEventDate, lte: endEventDate } },
-      select: { visitorHash: true, pageViews: true, whatsappClicks: true }
-    }),
-    prisma.order.findMany({
-      where: { createdAt: { gte: start, lt: end } },
-      select: { status: true }
-    }),
-    prisma.payment.findMany({
+  // Return one summary instead of loading every visitor/order/session again
+  // for each day, week, month and year. Keep the shared paid-order predicate.
+  const [[summary], payments] = await Promise.all([
+    prisma.$queryRaw<Array<Omit<WindowMetrics, "paidOrders" | "paidRevenueCents">>>`
+      SELECT v.visitors, v."pageViews", o."createdOrders", o."canceledOrders",
+        greatest(v.clicks, (SELECT count(*)::int FROM "WhatsAppClickEvent"
+          WHERE "occurredAt" >= ${start} AND "occurredAt" < ${end})) AS "whatsappClicks",
+        (SELECT count(DISTINCT "sessionHash")::int FROM "WhatsAppSessionDay"
+          WHERE "firstSeenAt" >= ${start} AND "firstSeenAt" < ${end}) AS "whatsappSessions",
+        (SELECT count(*)::int FROM "WhatsAppLead"
+          WHERE "qualifiedAt" >= ${start} AND "qualifiedAt" < ${end}) AS "qualifiedLeads",
+        (SELECT count(*)::int FROM "WhatsAppLead"
+          WHERE "wonAt" >= ${start} AND "wonAt" < ${end}) AS "wonLeads"
+      FROM (
+        SELECT count(DISTINCT "visitorHash")::int AS visitors,
+          coalesce(sum("pageViews"), 0)::int AS "pageViews",
+          coalesce(sum("whatsappClicks"), 0)::int AS clicks
+        FROM "AnalyticsVisitorDay"
+        WHERE "eventDate" BETWEEN ${startEventDate}::date AND ${endEventDate}::date
+      ) v CROSS JOIN (
+        SELECT count(*)::int AS "createdOrders",
+          count(*) FILTER (WHERE status = 'CANCELED')::int AS "canceledOrders"
+        FROM "Order" WHERE "createdAt" >= ${start} AND "createdAt" < ${end}
+      ) o
+    `,
+    prisma.payment.aggregate({
       where: { ...confirmedPaymentWhere, paidAt: { gte: start, lt: end } },
-      select: { amountCents: true }
-    }),
-    prisma.whatsAppClickEvent.findMany({
-      where: { occurredAt: { gte: start, lt: end } },
-      select: { sessionHash: true }
-    }),
-    prisma.whatsAppSessionDay.findMany({
-      where: { firstSeenAt: { gte: start, lt: end } },
-      select: { sessionHash: true }
-    }),
-    prisma.whatsAppLead.count({ where: { qualifiedAt: { gte: start, lt: end } } }),
-    prisma.whatsAppLead.count({ where: { wonAt: { gte: start, lt: end } } })
+      _count: true,
+      _sum: { amountCents: true }
+    })
   ]);
-
-  const visitorHashes = new Set(visitorDays.map((row) => row.visitorHash));
-  const rawClickTotal = clickEvents.length;
-  const accumulatedClicks = visitorDays.reduce((sum, row) => sum + row.whatsappClicks, 0);
   return {
-    visitors: visitorHashes.size,
-    pageViews: visitorDays.reduce((sum, row) => sum + row.pageViews, 0),
-    createdOrders: orders.length,
-    canceledOrders: orders.filter((order) => order.status === "CANCELED").length,
-    paidOrders: paidPayments.length,
-    paidRevenueCents: paidPayments.reduce((sum, payment) => sum + payment.amountCents, 0),
-    whatsappClicks: Math.max(rawClickTotal, accumulatedClicks),
-    whatsappSessions: new Set(sessionDays.map((session) => session.sessionHash)).size,
-    qualifiedLeads,
-    wonLeads
+    ...summary,
+    paidOrders: payments._count,
+    paidRevenueCents: payments._sum.amountCents || 0
   };
 }
 
@@ -345,46 +341,33 @@ const PRODUCT_LEADERBOARD_KEYS: ProductLeaderboardKey[] = [
 async function productPeriodRows(start: Date, end: Date) {
   const startEventDate = analyticsEventDate(saoPauloDateKey(start));
   const endEventDate = analyticsEventDate(endDateKey(end, start));
-  const [groups, snapshots] = await Promise.all([
-    prisma.productDailyMetric.groupBy({
-      by: ["productKey"],
-      where: { eventDate: { gte: startEventDate, lte: endEventDate } },
-      _sum: {
-        views: true,
-        addToCartQuantity: true,
-        orderedUnits: true,
-        orderCount: true,
-        paidUnits: true,
-        paidRevenueCents: true
-      }
-    }),
-    prisma.productDailyMetric.findMany({
-      where: { eventDate: { gte: startEventDate, lte: endEventDate } },
-      orderBy: { eventDate: "desc" },
-      select: {
-        productKey: true,
-        productId: true,
-        productSlug: true,
-        productName: true,
-        brandName: true,
-        categoryName: true,
-        image: true
-      }
-    })
-  ]);
-  const snapshotByKey = new Map<string, (typeof snapshots)[number]>();
-  for (const snapshot of snapshots) if (!snapshotByKey.has(snapshot.productKey)) snapshotByKey.set(snapshot.productKey, snapshot);
-
-  return groups.map((group) => ({
-    ...snapshotByKey.get(group.productKey)!,
-    productKey: group.productKey,
-    views: group._sum.views || 0,
-    addToCartQuantity: group._sum.addToCartQuantity || 0,
-    orderedUnits: group._sum.orderedUnits || 0,
-    orderCount: group._sum.orderCount || 0,
-    paidUnits: group._sum.paidUnits || 0,
-    paidRevenueCents: group._sum.paidRevenueCents || 0
-  })).filter((row) => row.productSlug);
+  // One row per product, with the latest snapshot and sums from the same
+  // database snapshot. A product has at most one record per event date.
+  return prisma.$queryRaw<Array<{
+    productKey: string;
+    productId: string | null;
+    productSlug: string;
+    productName: string;
+    brandName: string;
+    categoryName: string;
+    image: string;
+  } & Record<ProductLeaderboardKey, number>>>`
+    SELECT * FROM (
+      SELECT DISTINCT ON ("productKey")
+        "productKey", "productId", "productSlug", "productName", "brandName", "categoryName", image,
+        (sum(views) OVER product)::float8 AS views,
+        (sum("addToCartQuantity") OVER product)::float8 AS "addToCartQuantity",
+        (sum("orderedUnits") OVER product)::float8 AS "orderedUnits",
+        (sum("orderCount") OVER product)::float8 AS "orderCount",
+        (sum("paidUnits") OVER product)::float8 AS "paidUnits",
+        (sum("paidRevenueCents") OVER product)::float8 AS "paidRevenueCents"
+      FROM "ProductDailyMetric"
+      WHERE "eventDate" BETWEEN ${startEventDate}::date AND ${endEventDate}::date
+      WINDOW product AS (PARTITION BY "productKey")
+      ORDER BY "productKey", "eventDate" DESC
+    ) ranked
+    WHERE "productSlug" <> ''
+  `;
 }
 
 async function productLeaderboards(currentStart: Date, currentEnd: Date, previousStart: Date, previousEnd: Date) {
@@ -394,8 +377,8 @@ async function productLeaderboards(currentStart: Date, currentEnd: Date, previou
   ]);
 
   const result = {} as Record<ProductLeaderboardKey, Array<(typeof currentRows)[number] & { rank: number; previousRank: number | null; rankChange: number | null }>>;
+  const currentByKey = new Map(currentRows.map((row) => [row.productKey, row]));
   for (const metric of PRODUCT_LEADERBOARD_KEYS) {
-    const currentByKey = new Map(currentRows.map((row) => [row.productKey, row]));
     const current = rankProductMetricRows(
       currentRows.map((row) => ({ productKey: row.productKey, value: row[metric], tieBreaker: row.paidRevenueCents }))
     );

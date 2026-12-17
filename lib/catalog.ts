@@ -420,9 +420,24 @@ export async function getHomeProducts() {
   return products.map(withProductCardDisplayText);
 }
 
+// Only share identical, unfiltered totals within a single server render.
+// Metadata and the listing build separate options objects, so key by the slug.
+const categoryProductCount = cache(async (categorySlug: string) =>
+  prisma.product.count({ where: productWhere({ categorySlug }) })
+);
+
+function countProducts(options: ProductQueryOptions, where: Prisma.ProductWhereInput) {
+  if (options.activeOnly !== false && !options.query?.trim() && options.subcategory === undefined &&
+      (!options.brandName || options.brandName === "all") &&
+      (!options.stockFilter || options.stockFilter === "all")) {
+    return categoryProductCount(options.categorySlug || "all");
+  }
+  return prisma.product.count({ where });
+}
+
 export async function getProductCount(options: ProductQueryOptions = {}) {
   const codeMatches = await getCatalogCodeMatches(options.query?.trim() || "");
-  return prisma.product.count({ where: productWhere(options, codeMatches) });
+  return countProducts(options, productWhere(options, codeMatches));
 }
 
 export async function getProductPage(options: ProductQueryOptions & {
@@ -471,7 +486,7 @@ export async function getProductPage(options: ProductQueryOptions & {
     }, { isolationLevel: "RepeatableRead" });
   }
   const [total, products] = await Promise.all([
-    prisma.product.count({ where }),
+    countProducts(options, where),
     prisma.product.findMany({
       where,
       select: productCardSelect,

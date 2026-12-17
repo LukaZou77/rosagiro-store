@@ -33,94 +33,72 @@ function chunks<T>(rows: T[], size = 400) {
   return result;
 }
 
+type VisitorDay = {
+  eventDate: Date;
+  visitorHash: string;
+  pageViews: number;
+  whatsappClicks: number;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
+};
+
 export async function backfillAnalyticsVisitorDays() {
-  const [viewGroups, clickGroups, sessionGroups] = await Promise.all([
-    prisma.sitePageView.groupBy({
-      by: ["eventDate", "visitorHash"],
-      _count: { id: true },
-      _min: { occurredAt: true },
-      _max: { occurredAt: true }
-    }),
-    prisma.whatsAppClickEvent.groupBy({
-      by: ["eventDate", "visitorHash"],
-      _count: { id: true },
-      _min: { occurredAt: true },
-      _max: { occurredAt: true }
-    }),
-    prisma.whatsAppClickEvent.groupBy({
-      by: ["eventDate", "visitorHash", "sessionHash"],
-      _min: { occurredAt: true }
-    })
-  ]);
-  const rows = new Map<string, {
-    eventDate: Date;
-    visitorHash: string;
-    pageViews: number;
-    whatsappClicks: number;
-    firstSeenAt: Date;
-    lastSeenAt: Date;
-  }>();
-
-  for (const group of viewGroups) {
-    const key = `${group.eventDate.toISOString().slice(0, 10)}:${group.visitorHash}`;
-    rows.set(key, {
-      eventDate: group.eventDate,
-      visitorHash: group.visitorHash,
-      pageViews: group._count.id,
-      whatsappClicks: 0,
-      firstSeenAt: group._min.occurredAt || group.eventDate,
-      lastSeenAt: group._max.occurredAt || group.eventDate
-    });
-  }
-  for (const group of clickGroups) {
-    const key = `${group.eventDate.toISOString().slice(0, 10)}:${group.visitorHash}`;
-    const current = rows.get(key);
-    const firstSeenAt = group._min.occurredAt || group.eventDate;
-    const lastSeenAt = group._max.occurredAt || group.eventDate;
-    if (current) {
-      current.whatsappClicks = group._count.id;
-      if (firstSeenAt < current.firstSeenAt) current.firstSeenAt = firstSeenAt;
-      if (lastSeenAt > current.lastSeenAt) current.lastSeenAt = lastSeenAt;
-    } else {
-      rows.set(key, {
-        eventDate: group.eventDate,
-        visitorHash: group.visitorHash,
-        pageViews: 0,
-        whatsappClicks: group._count.id,
-        firstSeenAt,
-        lastSeenAt
-      });
-    }
-  }
-
-  for (const batch of chunks(Array.from(rows.values()))) {
-    await prisma.$transaction(
-      batch.map((row) =>
-        prisma.analyticsVisitorDay.upsert({
-          where: { eventDate_visitorHash: { eventDate: row.eventDate, visitorHash: row.visitorHash } },
-          create: row,
-          update: {
-            pageViews: row.pageViews,
-            whatsappClicks: row.whatsappClicks,
-            firstSeenAt: row.firstSeenAt,
-            lastSeenAt: row.lastSeenAt
-          }
-        })
+  // The event handlers already maintain both daily tables. Repair differences
+  // set-wise, not with one transaction operation per visitor on every run.
+  // Only missing rows leave PostgreSQL. Prisma supplies their usual IDs.
+  const [days, sessions] = await Promise.all([
+    prisma.$queryRaw<Array<{ total: number } & (VisitorDay | { eventDate: null })>>`
+      WITH totals AS (
+        SELECT "eventDate", "visitorHash", count(*) FILTER (WHERE view)::int AS "pageViews",
+               count(*) FILTER (WHERE NOT view)::int AS "whatsappClicks",
+               min("occurredAt") AS "firstSeenAt", max("occurredAt") AS "lastSeenAt"
+        FROM (
+          SELECT "eventDate", "visitorHash", "occurredAt", true AS view FROM "SitePageView"
+          UNION ALL
+          SELECT "eventDate", "visitorHash", "occurredAt", false AS view FROM "WhatsAppClickEvent"
+        ) events
+        GROUP BY "eventDate", "visitorHash"
+      ), repairs AS (
+        UPDATE "AnalyticsVisitorDay" d
+        SET "pageViews" = t."pageViews", "whatsappClicks" = t."whatsappClicks",
+            "firstSeenAt" = t."firstSeenAt", "lastSeenAt" = t."lastSeenAt",
+            "updatedAt" = timezone('UTC', statement_timestamp())
+        FROM totals t JOIN "AnalyticsVisitorDay" previous USING ("eventDate", "visitorHash")
+        WHERE d.id = previous.id
+          -- Do not overwrite an increment committed after the aggregation snapshot.
+          AND d.xmin = previous.xmin
+          AND (d."pageViews", d."whatsappClicks", d."firstSeenAt", d."lastSeenAt")
+             IS DISTINCT FROM (t."pageViews", t."whatsappClicks", t."firstSeenAt", t."lastSeenAt")
+      ), missing AS (
+        SELECT t.* FROM totals t
+        WHERE NOT EXISTS (SELECT 1 FROM "AnalyticsVisitorDay" d
+          WHERE d."eventDate" = t."eventDate" AND d."visitorHash" = t."visitorHash")
       )
-    );
+      SELECT count.total, m.* FROM (SELECT count(*)::int AS total FROM totals) count
+      LEFT JOIN missing m ON true
+    `,
+    prisma.$queryRaw<Array<Pick<VisitorDay, "eventDate" | "visitorHash" | "firstSeenAt"> & { sessionHash: string }>>`
+      SELECT DISTINCT ON (c."eventDate", c."sessionHash")
+        c."eventDate", c."visitorHash", c."sessionHash", c."occurredAt" AS "firstSeenAt"
+      FROM "WhatsAppClickEvent" c
+      WHERE NOT EXISTS (SELECT 1 FROM "WhatsAppSessionDay" s
+        WHERE s."eventDate" = c."eventDate" AND s."sessionHash" = c."sessionHash")
+      ORDER BY c."eventDate", c."sessionHash", c."occurredAt", c."visitorHash"
+    `
+  ]);
+  const missing: VisitorDay[] = [];
+  for (const row of days) {
+    if (!row.eventDate) continue;
+    const { eventDate, visitorHash, pageViews, whatsappClicks, firstSeenAt, lastSeenAt } = row;
+    missing.push({ eventDate, visitorHash, pageViews, whatsappClicks, firstSeenAt, lastSeenAt });
   }
-  for (const batch of chunks(sessionGroups)) {
-    await prisma.whatsAppSessionDay.createMany({
-      data: batch.map((group) => ({
-        eventDate: group.eventDate,
-        visitorHash: group.visitorHash,
-        sessionHash: group.sessionHash,
-        firstSeenAt: group._min.occurredAt || group.eventDate
-      })),
-      skipDuplicates: true
-    });
+  for (const data of chunks(missing)) {
+    await prisma.analyticsVisitorDay.createMany({ data, skipDuplicates: true });
   }
-  return rows.size;
+  for (const data of chunks(sessions)) {
+    await prisma.whatsAppSessionDay.createMany({ data, skipDuplicates: true });
+  }
+  return days[0].total;
 }
 
 function productRollupRow(seed: {
