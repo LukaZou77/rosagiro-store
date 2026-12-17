@@ -50,7 +50,11 @@ function productCardTags(product: CatalogCardProduct) {
   }).slice(0, 2);
 }
 
-export function ProductCard({ product, whatsappPhone }: { product: CatalogCardProduct; whatsappPhone?: string | null }) {
+export function ProductCard({ product, whatsappPhone, cardLayout }: {
+  product: CatalogCardProduct;
+  whatsappPhone?: string | null;
+  cardLayout?: "home" | "catalog";
+}) {
   const boxes = referenceBoxes(product);
   const family = hasReferenceBoxes(product.slug);
   const code = product.matchedCodes?.length === 1 ? product.matchedCodes[0] : undefined;
@@ -98,6 +102,7 @@ export function ProductCard({ product, whatsappPhone }: { product: CatalogCardPr
           <OptimizedProductImage
             src={cardImage}
             alt={product.name}
+            cardLayout={cardLayout}
             fill
             sizes="(min-width: 1180px) 23vw, (min-width: 760px) 31vw, 50vw"
           />

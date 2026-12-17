@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import robots from "@/app/robots";
 import {
+  isBlockedCrawler,
   ROBOTS_ALLOWED_CRAWLER_USER_AGENTS,
   ROBOTS_BLOCKED_CRAWLER_USER_AGENTS,
   ROBOTS_PRIVATE_PATHS
@@ -11,6 +12,29 @@ function userAgents(value: string | string[] | undefined) {
   assert.ok(value);
   return Array.isArray(value) ? value : [value];
 }
+
+test("only bulk Meta crawlers are asked to skip redundant image variants", () => {
+  const result = robots();
+  const rules = Array.isArray(result.rules) ? result.rules : [result.rules];
+  const scoped = rules.filter((rule) => JSON.stringify(rule.disallow).includes("/_next/image"));
+  assert.equal(scoped.length, 1);
+  assert.deepEqual(scoped[0].userAgent, ["meta-webindexer", "meta-externalagent"]);
+  assert.equal(scoped[0].allow, "/");
+  assert.ok(Array.isArray(scoped[0].disallow));
+  assert.deepEqual(scoped[0].disallow, [
+    ...ROBOTS_PRIVATE_PATHS,
+    ...[32, 48, 64, 96, 128, 384, 750, 828, 1200, 1920, 2048].map(w => `/_next/image?url=*&w=${w}&q=`)
+  ]);
+  for (const ua of ["Googlebot", "Googlebot-Image", "Bingbot", "AdsBot-Google", "meta-externalads", "facebookexternalhit", "Facebot", "WhatsApp", "meta-externalfetcher", "meta-webindexer", "meta-externalagent"]) {
+    assert.equal(isBlockedCrawler(ua + "/1.1"), false, ua);
+    if (!["meta-webindexer", "meta-externalagent"].includes(ua)) {
+      const match = rules.find((rule) => userAgents(rule.userAgent).includes(ua)) ?? rules.find((rule) => rule.userAgent === "*");
+      assert.equal(match?.allow, "/");
+      assert.deepEqual(match?.disallow, [...ROBOTS_PRIVATE_PATHS], ua);
+    }
+  }
+  assert.match(String(result.sitemap), /\/sitemap\.xml$/);
+});
 
 test("publishes disjoint allow and block crawler groups", () => {
   const result = robots();

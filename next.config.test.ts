@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import nextConfig from "@/next.config";
@@ -45,4 +48,24 @@ test("allows ViaCEP address lookup only through the global connect CSP directive
 
   assert.deepEqual(directives.get("connect-src")?.filter((source) => source.includes("viacep")), ["https://viacep.com.br"]);
   assert.equal(directives.get("script-src")?.some((source) => source.includes("viacep")), false);
+});
+
+test("immutable caching is restricted to the five verified catalog image revisions", async () => {
+  const rules = await nextConfig.headers!();
+  const immutable = rules.filter((rule) => rule.headers.some((header) =>
+    header.key.toLowerCase() === "cache-control" && header.value.includes("immutable")));
+  assert.deepEqual(immutable.map((rule) => rule.source).sort(), [
+    "/catalog/rg-20261216/fz50005-b661065118.jpg",
+    "/catalog/rg-20261216/is104-9b18c93b49.png",
+    "/catalog/rg-20261216/ln5502038-e8b51d114a.jpg",
+    "/catalog/rg-20261216/ln5502039-10520c9847.jpg",
+    "/catalog/rg-20261216/ln5502040-7286032824.jpg"
+  ]);
+  for (const rule of immutable) {
+    assert.deepEqual(rule.headers, [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]);
+    const bytes = await readFile(path.join(import.meta.dirname, "public", rule.source.slice(1)));
+    const fingerprint = createHash("sha256").update(bytes).digest("hex").slice(0, 10);
+    assert.match(rule.source, new RegExp(`-${fingerprint}\\.(jpg|png)$`));
+  }
+  assert.equal(nextConfig.images?.minimumCacheTTL, undefined);
 });

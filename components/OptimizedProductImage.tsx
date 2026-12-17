@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { isProductPackageImage } from "@/lib/product-package-images";
 
 type OptimizedProductImageProps = {
@@ -6,6 +6,7 @@ type OptimizedProductImageProps = {
   alt: string;
   className?: string;
   sizes?: string;
+  cardLayout?: "home" | "catalog";
   priority?: boolean;
   fill?: boolean;
   width?: number;
@@ -15,6 +16,34 @@ type OptimizedProductImageProps = {
 };
 
 const SOURCE_BOARD_PATH = /^\/products\/boards\/[^/]+\/[a-f0-9]{64}\.(?:jpe?g|png|webp)$/i;
+
+// Reuse Next's existing URLs and codecs. Changing the global size allowlist
+// would invalidate cached links, including links in older indexed HTML.
+const thumbnailWidths = new Set([64, 96, 128, 256, 384]);
+
+// Leave headroom for fine print. The home shelf is capped at 1400px; the
+// catalog's four columns share the screen with a 280px filter from 960px.
+// Other grids and text-heavy artwork retain their original sampling.
+const photoCardSizes = {
+  home: "(min-width: 1660px) 380px, (min-width: 1180px) 23vw, (min-width: 760px) 31vw, (min-width: 680px) 40vw, 50vw",
+  catalog: "(min-width: 1180px) 23vw, (min-width: 960px) calc(25vw - 50px), (min-width: 760px) 31vw, (min-width: 680px) 40vw, 50vw"
+};
+
+function thumbnailProps(props: ReturnType<typeof getImageProps>["props"], minWidth: number) {
+  const candidates = props.srcSet?.split(", ") ?? [];
+  const selected: string[] = [];
+  let src = "";
+  for (const candidate of candidates) {
+    const match = /^(\S+) (\d+)w$/.exec(candidate);
+    if (!match) return props;
+    const width = Number(match[2]);
+    if (width === 256) src = match[1];
+    if (width >= minWidth && thumbnailWidths.has(width)) selected.push(candidate);
+  }
+  // Preserve Next's normal behavior for unoptimized or unfamiliar formats.
+  if (!src || !selected.length) return props;
+  return { ...props, srcSet: selected.join(", "), src };
+}
 
 /**
  * Production board images use an immutable source-ID and SHA-256 key. Keeping
@@ -56,6 +85,7 @@ export function OptimizedProductImage({
   alt,
   className,
   sizes,
+  cardLayout,
   priority = false,
   fill = false,
   width = 800,
@@ -65,10 +95,12 @@ export function OptimizedProductImage({
 }: OptimizedProductImageProps) {
   if (!src) return null;
 
+  const sourceBoard = isSourceBoardImage(src);
+  const packageBoard = isProductPackageImage(src);
   const imageClassName = [
     className,
-    isSourceBoardImage(src) ? "source-board-image" : "",
-    isProductPackageImage(src) ? "package-board-image" : ""
+    sourceBoard ? "source-board-image" : "",
+    packageBoard ? "package-board-image" : ""
   ].filter(Boolean).join(" ") || undefined;
 
   if (!canOptimizeImage(src)) {
@@ -83,6 +115,20 @@ export function OptimizedProductImage({
     );
   }
 
+  const thumbnail = /^(64|72|80|96)px$/.exec(sizes ?? "");
+  if (!priority && loading === "lazy" && thumbnail) {
+    const { props } = getImageProps({
+      alt,
+      className: imageClassName,
+      draggable,
+      ...(fill ? { fill: true } : { width, height }),
+      loading,
+      sizes,
+      src
+    });
+    return <img {...thumbnailProps(props, Number(thumbnail[1]))} alt={alt} />;
+  }
+
   if (fill) {
     return (
       <Image
@@ -91,7 +137,7 @@ export function OptimizedProductImage({
         draggable={draggable}
         fill
         priority={priority}
-        sizes={sizes}
+        sizes={cardLayout && !sourceBoard && !packageBoard ? photoCardSizes[cardLayout] : sizes}
         src={src}
       />
     );

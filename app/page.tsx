@@ -175,7 +175,7 @@ export default async function HomePage() {
         </div>
         <div className="product-grid">
           {products.map((product) => (
-            <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} />
+            <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} cardLayout="home" />
           ))}
         </div>
       </section>

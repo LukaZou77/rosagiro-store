@@ -479,7 +479,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           </div>
           <div className="product-grid">
             {products.length ? (
-              products.map((product) => <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} />)
+              products.map((product) => <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} cardLayout="catalog" />)
             ) : (
               <div className="empty-state">
                 <strong>Nenhum produto encontrado</strong>

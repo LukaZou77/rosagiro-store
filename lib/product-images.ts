@@ -130,7 +130,9 @@ export async function saveProductImageUploads(productSlug: string, files: File[]
       const fileName = `${Date.now()}-${randomBytes(6).toString("hex")}.${extension}`;
       const blob = await put(blobPath(slug, fileName), file, {
         access: "public",
-        contentType: file.type
+        contentType: file.type,
+        allowOverwrite: false,
+        cacheControlMaxAge: 31536000
       });
       uploadedPaths.push(blob.url);
     }

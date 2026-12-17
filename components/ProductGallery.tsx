@@ -316,7 +316,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
             draggable={false}
             fill
             priority
-            sizes="(min-width: 960px) 48vw, 100vw"
+            sizes="(min-width: 1280px) 48vw, (min-width: 960px) 698px, 100vw"
             src={activeImage}
           />
           {!activeIsBoardImage ? <span className="product-gallery-zoom-hint">Ver maior</span> : null}

@@ -134,6 +134,17 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // Only these verified content-addressed assets may keep an immutable URL.
+      ...[
+        "/catalog/rg-20261216/fz50005-b661065118.jpg",
+        "/catalog/rg-20261216/is104-9b18c93b49.png",
+        "/catalog/rg-20261216/ln5502038-e8b51d114a.jpg",
+        "/catalog/rg-20261216/ln5502039-10520c9847.jpg",
+        "/catalog/rg-20261216/ln5502040-7286032824.jpg"
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+      })),
       {
         source: "/:path*",
         headers: securityHeaders
