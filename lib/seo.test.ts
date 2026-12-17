@@ -41,6 +41,37 @@ const sampleProduct = {
   skus: []
 } as unknown as Parameters<typeof productMetaDescription>[0];
 
+test("long wholesale names keep the item identity alongside the full terms", () => {
+  const product = { ...sampleProduct, name: "Batom hidratante de longa duração para revenda em lojas de cosméticos Ruby Rose HB-L6203" };
+  const meta = productMetaDescription(product);
+  assert.match(meta, /HB-L6203/);
+  assert.match(meta, /9,75 por embalagem/);
+  assert.match(meta, /Pedido mínimo R\$ 500,00\.$/);
+  assert.ok(meta.length <= META_DESCRIPTION_MAX_LENGTH);
+});
+
+test("a single verified SKU may fill sku but never mpn or a different variant", () => {
+  const row = { ...sampleProduct, mpn: null };
+  const single = { code: "HB-L6203", active: true } as typeof row.skus[number];
+  const result = productJsonLd({ ...row, skus: [single] });
+  assert.equal(result?.sku, single.code);
+  assert.equal(result?.mpn, undefined);
+  for (const skus of [[single, single], [{ ...single, active: false }], [{ ...single, code: "6203" }], [{ ...single, code: "HB-L620" }]]) {
+    assert.equal(productJsonLd({ ...row, skus })?.sku, undefined);
+  }
+});
+
+test("long items without a reference retain a complete identity and the minimum", () => {
+  const product = { ...sampleProduct, mpn: null, brand: { ...sampleProduct.brand, name: "MaisYou Beauty" },
+    name: "MaisYou Beauty Gel aromatizante Blow Candy Cream com aroma de chiclete para virilha e corpo",
+    baseBoxPriceCents: 13200 };
+  const description = productMetaDescription(product);
+  assert.match(description, /Blow Candy Cream com aroma de chiclete para virilha e corpo/);
+  assert.match(description, /132,00/);
+  assert.match(description, /Pedido mínimo R\$ 500,00\.$/);
+  assert.ok(description.length <= META_DESCRIPTION_MAX_LENGTH);
+});
+
 test("builds useful brand landing copy from real catalog facts", () => {
   assert.equal(brandMetadataTitle("Ruby Rose"), "Ruby Rose no atacado para revenda");
   assert.equal(brandMetadataTitle("Ruby Rose", 2), "Ruby Rose no atacado - página 2");

@@ -1,26 +1,48 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { IntentLink } from "@/components/IntentLink";
 import { CatalogPagePicker } from "@/components/CatalogPagePicker";
 import { ProductCard } from "@/components/ProductCard";
 import { StoreShell } from "@/components/StoreShell";
 import { getCategories, getPromotionPage } from "@/lib/catalog";
-import { storefrontMetadata } from "@/lib/seo";
+import { catalogIndexing, storefrontMetadata } from "@/lib/seo";
 import { getStoreProfile } from "@/lib/store-profile";
 
-export const metadata: Metadata = storefrontMetadata({
-  title: "Ofertas",
-  description: "Ofertas em embalagens de produtos de beleza no atacado.",
-  path: "/promocoes"
-});
-
-export default async function PromotionsPage({ searchParams }: {
+type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+};
+const loadOffers = cache(getPromotionPage);
+
+async function promotionParams(searchParams: Props["searchParams"]) {
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
+  const invalid = Array.isArray(params.q) || Array.isArray(params.page)
+    || !Number.isSafeInteger(requestedPage) || requestedPage < 1;
+  return { query, page: Number.isFinite(requestedPage) ? requestedPage : 1, invalid };
+}
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { query, page, invalid } = await promotionParams(searchParams);
+  const { totalPages } = await loadOffers(page, query);
+  const index = catalogIndexing({
+    path: "/promocoes", query, page, totalPages, brand: "all", stockFilter: "all", sort: "featured"
+  });
+  const noIndex = invalid || index.shouldNoIndex;
+  return {
+    ...storefrontMetadata({
+      title: !noIndex && page > 1 ? `Ofertas - página ${page}` : "Ofertas",
+      description: "Ofertas em embalagens de produtos de beleza no atacado.",
+      path: noIndex ? "/promocoes" : index.canonicalPath
+    }),
+    ...(noIndex ? { robots: { index: false, follow: true } } : {})
+  };
+}
+
+export default async function PromotionsPage({ searchParams }: Props) {
+  const { query, page } = await promotionParams(searchParams);
   const [categories, result, storeProfile] = await Promise.all([
-    getCategories(), getPromotionPage(Number.isFinite(requestedPage) ? requestedPage : 1, query), getStoreProfile()
+    getCategories(), loadOffers(page, query), getStoreProfile()
   ]);
   const hrefForPage = (page: number) => {
     const search = new URLSearchParams();

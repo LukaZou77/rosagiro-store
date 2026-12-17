@@ -6,6 +6,8 @@ import { MIN_INDEXABLE_BRAND_PRODUCTS } from "@/lib/seo";
 import { getAllSiteInfoPages } from "@/lib/site-info-pages";
 import { siteUrl } from "@/lib/site-config";
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
+import { retiredProductRoutes } from "@/lib/catalog-redirects";
+import { reviewedCopy, reviewedCopySlugs } from "@/lib/product-copy-reviewed";
 
 export type SitemapEntry = {
   url: string;
@@ -37,11 +39,11 @@ export function sitemapIndexXml(paths: string[]) {
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</sitemapindex>`;
 }
 
-export function xmlResponse(xml: string) {
+export function xmlResponse(xml: string, cachePolicy = "public, s-maxage=3600, stale-while-revalidate=86400") {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400"
+      "Cache-Control": cachePolicy
     }
   });
 }
@@ -83,24 +85,36 @@ export async function brandSitemapEntries(): Promise<SitemapEntry[]> {
 }
 
 export async function productSitemapEntries(): Promise<SitemapEntry[]> {
+  const targets = new Set(Object.values(productCanonicalAliases));
+  const redirects = new Set<string>(retiredProductRoutes.map(({ from }) => from));
   const products = await prisma.product.findMany({
     where: {
       active: true,
       deletedAt: null,
-      image: { not: "" },
       OR: [
-        { descriptionPt: { not: "" } },
-        { slug: { in: Object.values(productCanonicalAliases) } }
-      ],
-      priceCents: { gt: 0 }
+        { descriptionPt: { not: "" }, image: { not: "" }, priceCents: { gt: 0 } },
+        // Resolve aliases against the same active targets as product pages,
+        // including targets that may not qualify for the sitemap themselves.
+        { slug: { in: [...targets, ...reviewedCopySlugs] } }
+      ]
     },
-    select: { slug: true, updatedAt: true, active: true, priceCents: true, baseBoxPieces: true, baseBoxPriceCents: true, brand: { select: { name: true } } },
+    select: {
+      slug: true, updatedAt: true, active: true, priceCents: true, baseBoxPieces: true,
+      baseBoxPriceCents: true, brand: { select: { name: true } }, image: true,
+      descriptionPt: true, mpn: true, name: true
+    },
     orderBy: [{ featuredRank: "desc" }, { updatedAt: "desc" }]
   });
   const bySlug = new Map(products.map((product) => [product.slug, product]));
   return products
+    .filter(p => !redirects.has(p.slug) && p.image.trim() && p.priceCents > 0)
     .filter((product) => verifiedProductCanonicalSlug(product, bySlug.get(productCanonicalAliases[product.slug])) === product.slug)
-    .map((product) => ({ url: siteUrl(`/produto/${product.slug}`), lastModified: product.updatedAt }));
+    .filter(p => targets.has(p.slug) || p.descriptionPt.trim() || reviewedCopy(p))
+    .map(p => ({
+      url: siteUrl(`/produto/${p.slug}`),
+      // The database timestamp does not represent a reviewed copy release.
+      lastModified: reviewedCopy(p) ? undefined : p.updatedAt
+    }));
 }
 
 export async function contentSitemapEntries(): Promise<SitemapEntry[]> {

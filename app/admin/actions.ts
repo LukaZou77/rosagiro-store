@@ -162,6 +162,7 @@ function revalidateGuides(articleSlug?: string, previousSlug?: string) {
   revalidatePath("/");
   revalidatePath("/guias");
   revalidatePath("/sitemap.xml");
+  revalidatePath("/sitemaps/content.xml");
   revalidatePath("/llms.txt");
   revalidatePath("/admin/guias");
   if (articleSlug) revalidatePath(`/guias/${articleSlug}`);

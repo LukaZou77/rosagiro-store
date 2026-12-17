@@ -25,6 +25,7 @@ import { money } from "@/lib/money";
 import { isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
 import { productOrderQuantityLimit, productStockLabel, productStockTone } from "@/lib/product-conversion";
+import { reviewedCopy } from "@/lib/product-copy-reviewed";
 import { orderProductDetailImages } from "@/lib/product-package-images";
 import {
   productCommercialSummary,
@@ -138,7 +139,7 @@ export default async function ProductPage({ params }: PageProps) {
   } : reviewedProductDetail(
     product.slug,
     orderProductDetailImages(product.image, product.gallery, skuImages),
-    productEditorialDescription(product.descriptionPt)
+    productEditorialDescription(product.descriptionPt) || reviewedCopy(product)
   );
   const galleryState = productDetailGalleryState(gallery);
   const serviceCards = productDetailServiceCards();
@@ -203,7 +204,7 @@ export default async function ProductPage({ params }: PageProps) {
           breadcrumbJsonLd([
             { name: "Início", path: "/" },
             { name: product.category.label, path: `/categoria/${product.category.slug}` },
-            { name: product.name, path: `/produto/${product.slug}` }
+            { name: product.name, path: `/produto/${canonicalSlug}` }
           ])
         ]}
       />

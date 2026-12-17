@@ -1,4 +1,5 @@
 import { requiresCatalogConfirmation, reviewedOrderDescription } from "@/lib/catalog-review";
+import { reviewedCopy } from "@/lib/product-copy-reviewed";
 import type { Metadata } from "next";
 import type { CatalogProduct } from "@/lib/catalog";
 import type { CatalogPriceRange } from "@/lib/catalog-price-range";
@@ -330,6 +331,15 @@ export function guideArticleJsonLd(article: GuideArticleJsonLdInput) {
   };
 }
 
+// A merchant SKU is not a manufacturer part number. Do not guess a code from
+// the title, a barcode, an internal id or one shade of a multi-option product.
+function singleListedSku(product: CatalogProduct) {
+  if (product.skus.length !== 1 || !product.skus[0].active) return undefined;
+  const code = product.skus[0].code?.trim();
+  return code && /^[A-Za-z][A-Za-z0-9./-]*\d[A-Za-z0-9./-]*$/.test(code)
+    && product.name.endsWith(` ${code}`) ? code : undefined;
+}
+
 export function productJsonLd(product: CatalogProduct, canonicalSlug = product.slug) {
   const url = siteUrl(`/produto/${canonicalSlug}`);
   const consultationOnly = isProductStockConsultationRequired(product);
@@ -351,14 +361,15 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     "@id": siteUrl(`/produto/${canonicalSlug}#product`),
     url,
     name: productDisplayName(product.name, product.brand.name),
-    description: normalizeDescription(reviewedOrderDescription(product.slug, productEditorialDescription(product.descriptionPt))) || productMetaDescription(product),
+    description: normalizeDescription(reviewedOrderDescription(product.slug, productEditorialDescription(product.descriptionPt)))
+      || reviewedCopy(product) || productMetaDescription(product),
     ...(images.length ? { image: images } : {}),
     brand: shouldDisplayProductBrand(product.brand.name) ? {
       "@type": "Brand",
       name: product.brand.name
     } : undefined,
     category: product.category.label,
-    sku: product.mpn || undefined,
+    sku: product.mpn || singleListedSku(product),
     mpn: product.mpn || undefined,
     gtin: product.gtin || undefined,
     offers: {
@@ -422,12 +433,28 @@ export function productMetaDescription(product: CatalogProduct) {
     ? [`${opening} ${price} (${reference}), ${stock}. ${minimum}`]
     : [];
   const compactConditions = `${price}. ${available ? "Disponível para pedido" : "Indisponível para pedido"}. ${minimum}`;
+  const referenceCode = product.mpn || singleListedSku(product);
+  const brandPrefix = product.brand.name.trim() + " ";
+  const shortName = displayName.toLowerCase().startsWith(brandPrefix.toLowerCase())
+    ? displayName.slice(brandPrefix.length).trim() : "";
+  const identified = referenceCode && displayName.includes(referenceCode)
+    ? [`${shouldDisplayProductBrand(product.brand.name) ? product.brand.name + " " : ""}Ref. ${referenceCode}. ${compactConditions}`,
+       `Ref. ${referenceCode}. ${compactConditions}`]
+    : [];
   return catalogMetaDescription([
     ...withReference,
     `${opening} ${price}, ${stock}. ${minimum}`,
     `${displayOpening} ${price}, ${stock}. ${minimum}`,
     `${displayOpening} ${compactConditions}`,
-    `${displayName}. ${compactConditions}`
+    `${displayName}. ${compactConditions}`,
+    ...(product.promotionEnabled ? [] : [
+      ...(available ? [`${displayName}. ${price}. ${minimum}`] : []),
+      ...identified,
+      ...(available ? [
+        `${displayName}. ${money(packagePrice)}/emb. ${minimum}`,
+        ...(shortName ? [`${shortName}. ${money(packagePrice)}/emb. ${minimum}`] : [])
+      ] : [])
+    ])
   ], compactConditions);
 }
 
