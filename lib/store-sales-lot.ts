@@ -6,6 +6,14 @@ const verifiedLots = new Map(Object.entries(saleUnits));
 // A store sales lot does not establish the manufacturer's pack size.
 // Match only the reviewed listings at their approved quantity and total (in cents).
 const salesLots = new Map<string, readonly [number, number]>([
+  ["cleansing-oil-make-melt-by-natalia-beauty-ruby-rose-hb-s3000", [6, 22980]],
+  ["macrilan-dupla-de-esponjas-para-maquiagem-ep21", [36, 20880]],
+  ["macrilan-esponja-gota-chanfrada-para-maquiagem-ep10", [36, 19080]],
+  ["macrilan-esponja-gota-chanfrada-para-maquiagem-ep23", [36, 19080]],
+  ["macrilan-esponja-gota-para-maquiagem-ep08", [36, 19080]],
+  ["macrilan-esponja-gota-para-maquiagem-ep09", [36, 19080]],
+  ["macrilan-esponja-individual-redonda-para-maquiagem-ej1-14", [36, 13680]],
+  ["macrilan-kit-com-5-mini-esponjas-de-maquiagem-ep22", [36, 30960]],
   ...Object.entries(fiveLots).map(([slug, total]) => [slug, [5, total]] as const),
   ["alleva-body-splash-coconut-candy-al5006", [5, 4250]],
   ["alleva-body-splash-love-mist-al5007", [5, 4250]],

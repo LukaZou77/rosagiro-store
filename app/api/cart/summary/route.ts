@@ -101,8 +101,13 @@ export async function POST(request: Request) {
     const [products, recommendationProducts] = await Promise.all([productsPromise, recommendationProductsPromise]);
     const productMap = new Map(products.map((product) => [product.slug, product]));
     const lines = requestedItems.map<CartSummary["lines"][number]>((item) => {
-      const resolved = resolveBox(item.slug, productMap.get(boxParent(item.slug)));
-      const product = resolved?.product;
+      const parent = productMap.get(boxParent(item.slug));
+      const resolved = resolveBox(item.slug, parent);
+      // A known reference on a held family can still be identified for an inquiry.
+      // Never recover a price, a purchasable SKU, or an unknown fragment this way.
+      const inquiry = !resolved && parent && item.slug !== parent.slug && requiresCatalogConfirmation(parent)
+        ? parent : undefined;
+      const product = resolved?.product ?? inquiry;
       const stockQuantity = product ? productWholesaleStockQuantity(product) : 0;
       const quantityLimit = product ? productWholesaleOrderQuantityLimit(product) : 0;
       const held = product && (requiresCatalogConfirmation(product) ||
@@ -127,6 +132,8 @@ export async function POST(request: Request) {
           ? "Produto indisponível."
           : reselect
             ? "Este item está sem referência. Retire esta linha do carrinho e adicione a opção desejada na página do produto."
+          : held && hasReferenceBoxes(product.slug) && requiresCatalogConfirmation(product)
+            ? "Confirme a referência, a quantidade e o preço pelo WhatsApp."
           : held && hasReferenceBoxes(product.slug)
             ? "Escolha uma referência disponível na página do produto."
           : isProductStockConsultationRequired(product)
@@ -147,7 +154,7 @@ export async function POST(request: Request) {
         slug: item.slug,
         ...(resolved?.sku && unit ? { chosenReference: resolved.sku.code, referenceUnit: unit } : {}),
         ...(reselect && product ? { referencePath: "/produto/" + product.slug + "#referencias" } : {}),
-        name: product?.name || item.slug,
+        name: inquiry ? inquiry.name + " · " + item.slug.slice(inquiry.slug.length + 5).toUpperCase() : product?.name || item.slug,
         brandName: product?.brand.name || "",
         image: product?.image || "",
         priceCents,

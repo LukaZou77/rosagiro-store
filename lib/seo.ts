@@ -1,5 +1,5 @@
 import { verifiedOrderCopy } from "./verified-order-copy";
-import { requiresCatalogConfirmation, reviewedOrderDescription } from "@/lib/catalog-review";
+import { requiresCatalogConfirmation, reviewedFragranceGallery, reviewedOrderDescription } from "@/lib/catalog-review";
 import { reviewedCopy } from "@/lib/product-copy-reviewed";
 import type { Metadata } from "next";
 import type { CatalogProduct } from "@/lib/catalog";
@@ -352,7 +352,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
   const inStock = productOrderQuantityLimit(product) >= packagePieces;
   const images = Array.from(
     new Set(
-      [product.image, ...product.gallery, ...product.skus.filter((sku) => sku.active).map((sku) => sku.image)]
+      [product.image, ...reviewedFragranceGallery(product.slug, product.gallery), ...product.skus.filter((sku) => sku.active).map((sku) => sku.image)]
         .filter((image): image is string => Boolean(image))
         .map(absoluteImageUrl)
     )

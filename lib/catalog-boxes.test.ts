@@ -38,7 +38,7 @@ test("the confirmed brown variant has its own SKU and 12-piece display without a
   assert.equal(resolveBox(key, drift)?.sku?.code, "LA3001-A");
 });
 
-test("Labranche lots use 12 packets of one verified reference and never price the two historical options", () => {
+test("Labranche pack confirmation blocks both historical and formerly priced options", () => {
   const wipes = {
     ...product, slug: "lencos-demaquilantes-25-unidades-labranche", id: "rgdrive_e970b4cca0b40de3d15cf536",
     priceCents: 480, baseBoxPieces: null, name: "Labranche", skus: [
@@ -51,14 +51,10 @@ test("Labranche lots use 12 packets of one verified reference and never price th
     ]
   };
   const references = referenceBoxes(wipes);
-  assert.equal(references?.storeLot, true);
-  assert.deepEqual(references?.available.map(row => row.sku.code), ["LA3120"]);
+  assert.equal(references, null);
   const grape = wipes.slug + "#ref-la3120";
-  const selected = resolveBox(grape, wipes);
-  assert.equal(selected?.product.baseBoxPriceCents, 5760);
-  assert.equal(selected?.product.baseBoxPieces, 12);
-  assert.equal(selected?.sku?.code, "LA3120");
-  for (const key of ["la3117", "la3119", "la3122", "other"]) {
+  assert.equal(resolveBox(grape, wipes), null);
+  for (const key of ["la3117", "la3119", "la3121", "la3122", "other"]) {
     assert.equal(resolveBox(wipes.slug + "#ref-" + key, wipes), null);
   }
   assert.equal(resolveBox(grape, { ...wipes, promotionEnabled: true }), null);

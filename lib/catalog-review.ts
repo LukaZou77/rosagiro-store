@@ -1,3 +1,4 @@
+import pending from "./pending-wholesale-references.json";
 import { retiredProductRoutes } from "./catalog-redirects";
 
 const historicalPhotoSlugs = [
@@ -103,12 +104,16 @@ export const catalogReviewSlugs = [
   "super-poderes-condicionador-clsp01",
   "super-poderes-shampoo-detox-sdsp01",
   "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e",
+  ...pending.unconfirmedPacks,
+  ...pending.missingReferences,
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];
 
+const heldSlugs = new Set(catalogReviewSlugs);
+
 export function requiresCatalogConfirmation(product: { slug?: string }) {
-  return Boolean(product.slug && catalogReviewSlugs.includes(product.slug));
+  return Boolean(product.slug && heldSlugs.has(product.slug));
 }
 
 // Another shade assortment, not a replacement SKU or a canonical alias.
@@ -161,7 +166,15 @@ const detailCorrections = new Map([
 ]);
 
 // Apply after assembling the gallery, since the same photo can also come from a SKU.
+// The Cherry offer should not show the unrelated watermelon, passion fruit and strawberry sheet.
+export function reviewedFragranceGallery(slug: string, gallery: string[]) {
+  if (slug !== "body-splash-melancia-morango-maracuja-7908346904040") return gallery;
+  const otherScents = "/products/body-splash-melancia-morango-maracuja-7908346904040/package-clean-7908346904040.jpg";
+  return gallery.filter(src => !src.split(/[?#]/, 1)[0].endsWith(otherScents));
+}
+
 export function reviewedProductDetail(slug: string, gallery: string[], description: string) {
+  gallery = reviewedFragranceGallery(slug, gallery);
   // The supplier has stopped offering this variant. The old case quote must not appear in the description.
   if (slug === "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e" && requiresCatalogConfirmation({ slug }) &&
       description === "Espuma de limpeza para rosto e corpo; embalagem com válvula pump. Caixa master com 48 peças; valor R$ 282,72 preservado literalmente, sem correção aritmética.") {
@@ -170,6 +183,12 @@ export function reviewedProductDetail(slug: string, gallery: string[], descripti
   if (slug === "agua-micelar-dermachem-acido-salicilico-7908346903548") {
     const mismatch = "/products/agua-micelar-dermachem-acido-salicilico-7908346903548/package-clean-7908346903548.jpg";
     return { gallery: gallery.filter((src) => !src.split(/[?#]/, 1)[0].endsWith(mismatch)), description };
+  }
+  // Suppress superseded supplier quotes embedded in a held listing's editorial text.
+  if (heldSlugs.has(slug) && (pending.unconfirmedPacks.includes(slug) || pending.missingReferences.includes(slug))) {
+    return { gallery, description: description
+      .replace(/\s*Caixa master: \d+ pe[cç]as; valor da caixa master: R\$ [\d.,]+\.?$/iu, "")
+      .replace(/^Preço unitário: [\d.,]+;\s*/u, "").trim() };
   }
   const correction = detailCorrections.get(slug);
   if (!correction) return { gallery, description: reviewedOrderDescription(slug, description) };

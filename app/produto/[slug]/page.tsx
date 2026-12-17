@@ -59,7 +59,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const boxes = referenceBoxes(product);
   const title = shouldDisplayProductBrand(product.brand.name) && !product.name.toLowerCase().includes(product.brand.name.toLowerCase())
     ? `${product.name} | ${product.brand.name}` : product.name;
-  const description = boxes?.description ?? (hasReferenceBoxes(product.slug)
+  const description = boxes?.description ?? (hasReferenceBoxes(product.slug) && !requiresCatalogConfirmation(product)
     ? "Consulte nossa equipe para confirmar a referência, o preço e a quantidade por caixa."
     : productMetaDescription(product));
   const metadata = storefrontMetadata({
@@ -137,7 +137,7 @@ export default async function ProductPage({ params }: PageProps) {
   const stockLabel = productStockLabel(product);
   const stockTone = productStockTone(product);
   const activeSkus = product.skus.filter((sku) => sku.active).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-  const whatsappHref = family ? referenceInquiry(product, storeProfile.whatsapp, undefined, boxes?.storeLot) : buildProductWhatsAppHref(product, storeProfile.whatsapp);
+  const whatsappHref = family && !held ? referenceInquiry(product, storeProfile.whatsapp, undefined, boxes?.storeLot) : buildProductWhatsAppHref(product, storeProfile.whatsapp);
   const trustSignals = storeTrustSignals(storeProfile);
   const skuImages = activeSkus.map((sku) => sku.image).filter((image): image is string => Boolean(image));
   const { gallery, description: editorialDescription } = boxes ? {
@@ -158,7 +158,7 @@ export default async function ProductPage({ params }: PageProps) {
     ...product,
     wholesalePackage: boxes?.storeLot
       ? boxes.lotText ?? "Lote de venda da RosaGiro com 12 pacotes da mesma referência. Cada pacote contém 25 lenços."
-      : family
+      : family && !held
       ? (boxes?.available.length ? "Caixas fechadas por referência. Confira o total de cada caixa antes de adicionar ao carrinho."
         : "Confirme o preço e a quantidade por caixa pelo WhatsApp.")
       : (available && !product.promotionEnabled && reviewedPackageLabel(product, packagePieces, packagePriceCents)) ||

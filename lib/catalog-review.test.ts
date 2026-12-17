@@ -1,3 +1,4 @@
+import pending from "./pending-wholesale-references.json";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { amoraShadeLink, catalogReviewSlugs, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
@@ -65,6 +66,8 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "super-poderes-shampoo-detox-sdsp01",
     "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e",
     // No matching item in the current wholesale catalog. Leave other variants available.
+    ...pending.unconfirmedPacks,
+    ...pending.missingReferences,
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
@@ -165,7 +168,7 @@ test("only the verified salicylic barcode resolves to the individual 250 ml offe
   }
 });
 
-test("Ardell and green cleanser sell in lots of 12, with no hold on the existing blue offers", () => {
+test("Ardell and green cleanser remain orderable, while both unverified blue offers require WhatsApp", () => {
   for (const [slug, unit] of [
     ["ardell-cola-escura-para-cilios-individuais-lashtite-234716", 850],
     ["agua-micelar-acido-salicilico-dermachem-250ml", 700]
@@ -179,9 +182,10 @@ test("Ardell and green cleanser sell in lots of 12, with no hold on the existing
     assert.equal(productCardPricing(product).unitPriceCents, unit);
     assert.equal(productJsonLd(product as unknown as Parameters<typeof productJsonLd>[0])?.offers.price, (12 * unit / 100).toFixed(2));
   }
-  for (const slug of ["ativador-facial-de-limpeza-hidratante-dermachem-120ml", "dermachem-ativador-facial-de-limpeza-hidratante-com-efeito-matte-4673e11f", "dermachem-agua-micelar-10-em-1-b6d7342b"]) {
-    assert.equal(requiresCatalogConfirmation({ slug }), false);
+  for (const slug of ["ativador-facial-de-limpeza-hidratante-dermachem-120ml", "dermachem-ativador-facial-de-limpeza-hidratante-com-efeito-matte-4673e11f"]) {
+    assert.equal(requiresCatalogConfirmation({ slug }), true);
   }
+  assert.equal(requiresCatalogConfirmation({ slug: "dermachem-agua-micelar-10-em-1-b6d7342b" }), false);
 });
 
 test("confirmed packs keep their original full package totals without obsolete consultation copy", () => {
@@ -278,4 +282,45 @@ test("hide the old supplier case price only on the held Cookie reference", () =>
   assert.equal(reviewedProductDetail(slug, [], original).description, "Espuma de limpeza para rosto e corpo; embalagem com válvula pump.");
   assert.equal(reviewedProductDetail(slug + "-other", [], original).description, original);
   assert.equal(reviewedProductDetail(slug, [], "Updated").description, "Updated");
+});
+
+test("only the unrelated fragrance sheet is excluded from the cherry offer", () => {
+  const slug = "body-splash-melancia-morango-maracuja-7908346904040";
+  const gallery = ["/cherry.jpg", "/products/" + slug + "/package-clean-7908346904040.jpg"];
+  assert.deepEqual(reviewedProductDetail(slug, gallery, "Cereja").gallery, [gallery[0]]);
+  assert.deepEqual(reviewedProductDetail("other", gallery, "Cereja").gallery, gallery);
+  const product = { ...fixture, slug, gallery, mpn: null, skus: [], category: { label: "Corpo" }, stockStatus: "Em estoque", image: gallery[0], name: "Cereja", descriptionPt: "Cereja" };
+  const data = productJsonLd(product as unknown as Parameters<typeof productJsonLd>[0]);
+  assert.ok(data?.image?.some(src => src.endsWith("/cherry.jpg")));
+  assert.ok(!data?.image?.some(src => src.includes("package-clean-7908346904040.jpg")));
+});
+
+test("scoped pack and missing-source holds keep confirmed matches out of the consultation list", () => {
+  assert.equal(pending.unconfirmedPacks.length, 47);
+  assert.equal(pending.missingReferences.length, 438);
+  assert.equal(new Set(catalogReviewSlugs).size, catalogReviewSlugs.length);
+  const original = "Esfoliante corporal em pote. Caixa master: 36 pecas; valor da caixa master: R$ 215,64.";
+  const held = "wike-make-skin-douce-cream-esfoliante-corporal-cheesecake-de-framboesa-wm0055-a-ca1bcbd3";
+  assert.equal(reviewedProductDetail(held, [], original).description, "Esfoliante corporal em pote.");
+  assert.equal(reviewedProductDetail("other", [], original).description, original);
+  for (const slug of [
+    "lip-gloss-lapis-boca-3-em-1-bobbi-rara-brb-048192",
+    "body-splash-melancia-morango-maracuja-7908346904040",
+    "cleansing-oil-make-melt-by-natalia-beauty-ruby-rose-hb-s3000",
+    "macrilan-dupla-de-esponjas-para-maquiagem-ep21",
+    "macrilan-esponja-gota-chanfrada-para-maquiagem-ep10",
+    "macrilan-esponja-gota-chanfrada-para-maquiagem-ep23",
+    "macrilan-esponja-gota-para-maquiagem-ep08",
+    "macrilan-esponja-gota-para-maquiagem-ep09",
+    "macrilan-esponja-individual-redonda-para-maquiagem-ej1-14",
+    "macrilan-kit-com-5-mini-esponjas-de-maquiagem-ep22",
+    "sabonete-espuma-facial-e-corporal-cotton-candy-poran-pr421",
+    "sabonete-espuma-facial-e-corporal-strawberry-love-poran-pr451",
+    "serum-peonia-7908346903685",
+    "serum-peonia-dermachem-7908346903685",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06",
+    "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16",
+  ]) assert.equal(requiresCatalogConfirmation({ slug }), false);
 });
