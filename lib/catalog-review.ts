@@ -94,6 +94,15 @@ export const catalogReviewSlugs = [
   "base-de-maquiagem-em-po-dalla-vegano-dl0206",
   "batom-liquido-matte-hidra-vivai-3399-1-1",
   "batom-liquido-long-last-safira-7898679310468-01",
+  // Supplier marks these individual references unavailable. Keep sibling variants orderable.
+  "alleva-deo-colonia-coconut-candy-al5105",
+  "alleva-hidratante-corpo-e-rosto-fresh-vanilla-al7301",
+  "alleva-manteiga-hidratante-corporal-bloom-fantasy-al7604",
+  "face-beautifull-locao-adstringente-com-acido-salicilico-fb387-u",
+  "face-beautifull-tonico-facial-fb390-u",
+  "super-poderes-condicionador-clsp01",
+  "super-poderes-shampoo-detox-sdsp01",
+  "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e",
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];
@@ -153,6 +162,11 @@ const detailCorrections = new Map([
 
 // Apply after assembling the gallery, since the same photo can also come from a SKU.
 export function reviewedProductDetail(slug: string, gallery: string[], description: string) {
+  // The supplier has stopped offering this variant. The old case quote must not appear in the description.
+  if (slug === "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e" && requiresCatalogConfirmation({ slug }) &&
+      description === "Espuma de limpeza para rosto e corpo; embalagem com válvula pump. Caixa master com 48 peças; valor R$ 282,72 preservado literalmente, sem correção aritmética.") {
+    return { gallery, description: "Espuma de limpeza para rosto e corpo; embalagem com válvula pump." };
+  }
   if (slug === "agua-micelar-dermachem-acido-salicilico-7908346903548") {
     const mismatch = "/products/agua-micelar-dermachem-acido-salicilico-7908346903548/package-clean-7908346903548.jpg";
     return { gallery: gallery.filter((src) => !src.split(/[?#]/, 1)[0].endsWith(mismatch)), description };

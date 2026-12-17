@@ -55,6 +55,15 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "base-de-maquiagem-em-po-dalla-vegano-dl0206",
     "batom-liquido-matte-hidra-vivai-3399-1-1",
     "batom-liquido-long-last-safira-7898679310468-01",
+    // Supplier marks these individual references unavailable. Keep sibling variants orderable.
+    "alleva-deo-colonia-coconut-candy-al5105",
+    "alleva-hidratante-corpo-e-rosto-fresh-vanilla-al7301",
+    "alleva-manteiga-hidratante-corporal-bloom-fantasy-al7604",
+    "face-beautifull-locao-adstringente-com-acido-salicilico-fb387-u",
+    "face-beautifull-tonico-facial-fb390-u",
+    "super-poderes-condicionador-clsp01",
+    "super-poderes-shampoo-detox-sdsp01",
+    "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e",
     // No matching item in the current wholesale catalog. Leave other variants available.
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
@@ -261,4 +270,12 @@ test("only the mismatched Dermachem tube image is excluded from the micellar wat
   const gallery = ["front.jpg", bad, bad + "?v=2", "new.jpg"];
   assert.deepEqual(reviewedProductDetail(slug, gallery, "Atual"), { gallery: ["front.jpg", "new.jpg"], description: "Atual" });
   assert.deepEqual(reviewedProductDetail("outro", gallery, "Atual").gallery, gallery);
+});
+
+test("hide the old supplier case price only on the held Cookie reference", () => {
+  const slug = "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e";
+  const original = "Espuma de limpeza para rosto e corpo; embalagem com válvula pump. Caixa master com 48 peças; valor R$ 282,72 preservado literalmente, sem correção aritmética.";
+  assert.equal(reviewedProductDetail(slug, [], original).description, "Espuma de limpeza para rosto e corpo; embalagem com válvula pump.");
+  assert.equal(reviewedProductDetail(slug + "-other", [], original).description, original);
+  assert.equal(reviewedProductDetail(slug, [], "Updated").description, "Updated");
 });
