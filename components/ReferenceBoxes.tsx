@@ -41,13 +41,13 @@ export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
           <div id={id} key={id} data-reference={sku.code} className={styles.option}>
             {total && (
               <a href={option.image} className={styles.preview} target="_blank" rel="noopener noreferrer"
-                aria-label={"Ampliar foto de " + sku.code}>
-                <OptimizedProductImage src={option.image} alt={sku.code} width={64} height={76} sizes="64px" />
+                aria-label={"Ampliar foto de " + (boxes.sameOption ? label : sku.code)}>
+                <OptimizedProductImage src={option.image} alt={boxes.sameOption ? label : sku.code} width={64} height={76} sizes="64px" />
               </a>
             )}
             <div className={styles.details}>
-              <b>{sku.code}</b>
-              <small>{label}</small>
+              <b>{boxes.sameOption ? label : sku.code}</b>
+              <small>{boxes.sameOption ? sku.code : label}</small>
               {total ? <strong>{money(total)} <small>/ {boxes.storeLot ? "lote" : "caixa"}</small></strong> : <small>Sob consulta</small>}
             </div>
             {total ? (

@@ -1,7 +1,7 @@
 import { productDisplayName, shouldDisplayProductBrand } from "@/lib/display-text";
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
-import { cartContentsLabel } from "./store-sales-lot";
+import { isSingleFiveLot, referenceQuantityUnit, cartContentsLabel } from "./store-sales-lot";
 import { money } from "@/lib/money";
 import {
   productWholesalePackagePieces,
@@ -127,7 +127,7 @@ export function buildProductWhatsAppHref(product: ProductContact, phone?: string
     : product.priceCents;
   const wholesaleLines = productWholesaleWhatsAppLines(packagePieces && packagePriceCents ? {
     ...product,
-    wholesalePackage: `Embalagem fechada com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} por ${money(packagePriceCents)}.`
+    wholesalePackage: `${isSingleFiveLot(product.slug, packagePieces, packagePriceCents) ? "Lote da RosaGiro" : "Embalagem fechada"} com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} por ${money(packagePriceCents)}.`
   } : product);
   return buildHref(
     [
@@ -174,7 +174,7 @@ export function buildCartWhatsAppHref(
     const packageCount = packagePieces > 0 ? Math.floor(item.quantity / packagePieces) : 0;
     const lot = summaryLines.some(line => line.slug === item.slug && line.referenceUnit === "lote");
     const quantityLabel = lot && packageCount > 0
-      ? `${packageCount} ${packageCount === 1 ? "lote" : "lotes"} (${item.quantity} potes)`
+      ? `${packageCount} ${packageCount === 1 ? "lote" : "lotes"} (${item.quantity} ${referenceQuantityUnit(item.slug ?? "")})`
       : packageCount > 0
       ? `${packageCount} ${packageCount === 1 ? "embalagem fechada" : "embalagens fechadas"} (${cartContentsLabel(item.slug, item.quantity, packagePieces)})`
       : `${item.quantity} unidades`;

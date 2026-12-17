@@ -1,0 +1,536 @@
+{
+ "cap-life-body-splash-3ed54a67": {
+  "id": "rgdrive_3ed54a6762ce7b831a36a784",
+  "price": 600,
+  "pieces": 5,
+  "parentTotal": 3000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1Pyaei5TIybAoZBScVsu7V-YvsvZ0uZ5E/64e2544981768362a47fba55efca90869bde4b659c3cf0f77c94cd471d68f318.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Body splash em frasco de 130 ml. Escolha a fragrância antes de adicionar ao carrinho. Cada pacote vem com 5 frascos da fragrância escolhida.",
+  "choices": [
+   {
+    "label": "412 VIP Rosé",
+    "code": "RG5-17263EAC"
+   },
+   {
+    "label": "Angels",
+    "code": "RG5-94C7BBE0"
+   },
+   {
+    "label": "Durrat",
+    "code": "RG5-09AA348A"
+   },
+   {
+    "label": "Tropical",
+    "code": "RG5-0DDB6AF1"
+   },
+   {
+    "label": "Glow Morango com Creme",
+    "code": "RG5-BC4964B9"
+   },
+   {
+    "label": "Fahad",
+    "code": "RG5-DA7A6F1F"
+   },
+   {
+    "label": "Aisha",
+    "code": "RG5-42D9B089"
+   }
+  ]
+ },
+ "dermachem-agua-micelar-10-em-1-b6d7342b": {
+  "id": "rgdrive_b6d7342b18220e0c24339fa8",
+  "price": 700,
+  "pieces": 5,
+  "parentTotal": 3500,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1oXh-71BxJgFbXZb4junAhWoErmEtWoyd/a937cfa4485c9fea79cedd7f4999ef36cfe6f8c877fccd943e650e054850bf62.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Água micelar para limpeza facial, em frasco de 250 ml. Escolha a versão e leve 5 frascos iguais. A versão Make Out traz ácido hialurônico e a indicação 10 em 1 no rótulo.",
+  "choices": [
+   {
+    "label": "Vitamina C",
+    "code": "RG5-E018D679"
+   },
+   {
+    "label": "Rosa Mosqueta",
+    "code": "RG5-08571EFA"
+   },
+   {
+    "label": "Ácido Salicílico",
+    "code": "RG5-9A46C93E"
+   },
+   {
+    "label": "Make Out 10 em 1",
+    "code": "RG5-96DE17B5"
+   }
+  ]
+ },
+ "dermachem-body-splash-glow-100-ml-6-fragrancias": {
+  "id": "rgdrive_131f5168a6b3efaae6f5077c",
+  "price": 600,
+  "pieces": 5,
+  "parentTotal": 3000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/12-VmHMzr6IbG-TGRYR2266IJKHS5GuLq/717605d3b86a6afd52cea0348a0d6d274ce86222e21f54958c17565e19517db6.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Body splash Glow em frasco de 100 ml. Selecione uma das seis fragrâncias para comprar 5 frascos da opção escolhida.",
+  "choices": [
+   {
+    "label": "Aura Livre",
+    "code": "RG5-8244B1A9"
+   },
+   {
+    "label": "Blue Velvet",
+    "code": "RG5-C2408B1D"
+   },
+   {
+    "label": "Rosé Elegance",
+    "code": "RG5-053C5E58"
+   },
+   {
+    "label": "Famme Dulce",
+    "code": "RG5-76825388"
+   },
+   {
+    "label": "Gold Tropical",
+    "code": "RG5-5752979A"
+   },
+   {
+    "label": "Belle Essence",
+    "code": "RG5-5472FB72"
+   }
+  ]
+ },
+ "egipcia-makeup-20-henna-profissional-para-design-de-sobrancelhas-e0bc5184": {
+  "id": "rgdrive_e0bc51847c1029be08d9da2c",
+  "price": 600,
+  "pieces": 5,
+  "parentTotal": 3000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1akIjCbF_Yr5bCJXVSEoQ7HYnQkuTllEU/9a2233e33727e7295f25053382ce138dcea2eee40aece497e8f081c5d4ddb2a7.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Henna profissional para design de sobrancelhas. Cada caixa contém 1,5 g de henna e 10 ml de fixador. Escolha a cor para comprar um pacote com 5 caixas iguais.",
+  "choices": [
+   {
+    "label": "Marrom",
+    "code": "RG5-D9577700"
+   },
+   {
+    "label": "Preto",
+    "code": "RG5-BD80EC18"
+   },
+   {
+    "label": "Castanho escuro",
+    "code": "RG5-B47530AC"
+   },
+   {
+    "label": "Castanho claro",
+    "code": "RG5-0576D869"
+   },
+   {
+    "label": "Castanho médio",
+    "code": "RG5-49F0DD61"
+   }
+  ]
+ },
+ "makiaj-henna-para-design-de-sobrancelhas-c064f53c": {
+  "id": "rgdrive_c064f53c6b74e77d4b85bc59",
+  "price": 600,
+  "pieces": 5,
+  "parentTotal": 3000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1CAfiDy3ALGHz_Ea3-H913nbUFApEuJsi/760d022fee7af92ede9507840f8814a2fe994e338ba07874dd0ee1f7388544d1.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Henna para design de sobrancelhas. Cada caixa vem com 1,5 g de henna, 10 ml de fixador, um dappen e uma pazinha medidora. Escolha a cor. Cada pacote vem com 5 caixas da mesma cor.",
+  "choices": [
+   {
+    "label": "Castanho claro",
+    "code": "RG5-F22C0604"
+   },
+   {
+    "label": "Castanho médio",
+    "code": "RG5-A46A87F2"
+   },
+   {
+    "label": "Castanho escuro",
+    "code": "RG5-8E61092F"
+   },
+   {
+    "label": "Preto",
+    "code": "RG5-B058A411"
+   },
+   {
+    "label": "Marrom",
+    "code": "RG5-AE1D3118"
+   }
+  ]
+ },
+ "soul-bella-suplemento-alimentar-em-capsulas-0e9a7dc2": {
+  "id": "rgdrive_0e9a7dc217cde2ab9dfd8269",
+  "price": 900,
+  "pieces": 5,
+  "parentTotal": 4500,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1AG27vOfklZ6V97HQMXw5gZIIT2_nf1zV/2c36b2ba853265cbe7090a8bf9d879deffc1b3698c15ed5844d8d85835cb828d.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Suplemento alimentar em cápsulas. Escolha entre biotina, resveratrol e ácido hialurônico. Cada pacote vem com 5 potes da mesma versão, com 30 cápsulas por pote.",
+  "choices": [
+   {
+    "label": "Biotina",
+    "code": "RG5-CCCDD2FB"
+   },
+   {
+    "label": "Resveratrol",
+    "code": "RG5-8945A423"
+   },
+   {
+    "label": "Ácido hialurônico",
+    "code": "RG5-303A3576"
+   }
+  ]
+ },
+ "soul-cosmeticos-agua-micelar-3cfb2437": {
+  "id": "rgdrive_3cfb2437a83cde087a9688a0",
+  "price": 450,
+  "pieces": 5,
+  "parentTotal": 2250,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1_FVupQkSVDiKOf0chJrpHx7nvQVTxgeN/f7b658f7ef5bc14eeb7757be769bdde184a8d096e543cf7929eb25067e5bcfa7.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Água micelar para limpeza facial, em frasco de 250 ml. Escolha a versão antes de adicionar ao carrinho. Cada pacote vem com 5 frascos iguais.",
+  "choices": [
+   {
+    "label": "Rosa Mosqueta",
+    "code": "RG5-2911C14F"
+   },
+   {
+    "label": "Carvão Ativado",
+    "code": "RG5-69820339"
+   },
+   {
+    "label": "Baba Soul (cheirinho de chiclete)",
+    "code": "RG5-B7F2F6DE"
+   },
+   {
+    "label": "Toque das Nuvens (ácido hialurônico)",
+    "code": "RG5-F1CA3AE8"
+   },
+   {
+    "label": "Tradicional (rótulo rosa e prata)",
+    "code": "RG5-A7B4B5B0"
+   }
+  ]
+ },
+ "soul-cosmeticos-body-splash-linha-arabe-e796a2ef": {
+  "id": "rgdrive_e796a2ef788ce98b00436689",
+  "price": 1000,
+  "pieces": 5,
+  "parentTotal": 5000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1j4y7ViF0O0BZmtSbPKmM4VzkH2ScOXX_/021388d1a934ddc52b5133dd11bae17c713c1c3590f4d81be06322288caac3bf.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Body splash da linha árabe em frasco de 200 ml. Selecione a fragrância para comprar um pacote com 5 frascos iguais.",
+  "choices": [
+   {
+    "label": "Attaff Rosé",
+    "code": "RG5-122BEF8C"
+   },
+   {
+    "label": "Allibah Rouge",
+    "code": "RG5-58F52BD7"
+   },
+   {
+    "label": "Royal Blanc",
+    "code": "RG5-9D4651AA"
+   },
+   {
+    "label": "Luxury Black",
+    "code": "RG5-C83DD847"
+   }
+  ]
+ },
+ "soul-cosmeticos-body-splash-masculino-linha-arabe-ead14e27": {
+  "id": "rgdrive_ead14e27051705e829bce51b",
+  "price": 1000,
+  "pieces": 5,
+  "parentTotal": 5000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/13zdosvYK6wzGT2tws4cuOVtb4ViFmMal/1b285b2607a33e9e00408fa59ea60b8482050d0e5bd3bd2008ae93f3971d4471.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Body splash masculino da linha árabe, em frasco de 200 ml. Escolha uma das seis fragrâncias. Cada pacote vem com 5 frascos da fragrância escolhida.",
+  "choices": [
+   {
+    "label": "Ambar",
+    "code": "RG5-2D9205E3"
+   },
+   {
+    "label": "Tariq Royale",
+    "code": "RG5-96698D27"
+   },
+   {
+    "label": "Sheik",
+    "code": "RG5-8F79E81B"
+   },
+   {
+    "label": "Arabian",
+    "code": "RG5-4A792FB8"
+   },
+   {
+    "label": "Dubai",
+    "code": "RG5-19CE6898"
+   },
+   {
+    "label": "Zafran Black",
+    "code": "RG5-9D00E29D"
+   }
+  ]
+ },
+ "soul-cosmeticos-body-splash-soul-red-secret-destinee-e-soul-c4ad7cc6": {
+  "id": "rgdrive_c4ad7cc67b1c4a6feb391f68",
+  "price": 1000,
+  "pieces": 5,
+  "parentTotal": 5000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1cqPC3DZpfcwRmzce9OCjZZf87oYdYUhu/088db619a1ac8b37a13b3f2ed23aabc5eb1e9d259f45f6a37bb0b9d59b40cd67.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Body splash Carinho e Cuidado Todo Dia em frasco de 200 ml. Escolha a fragrância. Cada pacote vem com 5 frascos iguais.",
+  "choices": [
+   {
+    "label": "Soul Red",
+    "code": "RG5-FBD252DD"
+   },
+   {
+    "label": "Secret",
+    "code": "RG5-D2135E10"
+   },
+   {
+    "label": "Destinée",
+    "code": "RG5-8C8972FA"
+   },
+   {
+    "label": "Tradicional (rótulo rosa e amarelo)",
+    "code": "RG5-34E86ACB"
+   }
+  ]
+ },
+ "soul-cosmeticos-desodorante-intimo-aerossol-baba-soul-ad4d4a3d": {
+  "id": "rgdrive_ad4d4a3df2b0922a7b3cb82c",
+  "price": 1280,
+  "pieces": 5,
+  "parentTotal": 6400,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1IbOs06cAoKpVeV9CT6O-kJFDTGJU8oYn/44f819dc73bfb50ed6bb35b4193f3a71c55c1cf732995bf551b4c49f766f486b.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Escolha entre Frutas Vermelhas e Tutti-Frutti. Cada lote contém 5 frascos de 150 ml da mesma fragrância.",
+  "choices": [
+   {
+    "label": "Frutas Vermelhas",
+    "code": "RG5-094D1DA5"
+   },
+   {
+    "label": "Tutti-Frutti",
+    "code": "RG5-65766DF2"
+   }
+  ]
+ },
+ "soul-cosmeticos-gel-hidratante-baba-soul-sexy-beijavel-9b7f313b": {
+  "id": "rgdrive_9b7f313b2ce5067c4b2e192f",
+  "price": 850,
+  "pieces": 5,
+  "parentTotal": 4250,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1l--ZwGh_BdhYgckR-ijCK0jqMllIIRXb/06287765c8c735236a7db411d08aab5f997379709b7e1a111c983b3207501314.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "O gel vem em frasco de 280 ml com válvula dosadora. Escolha a versão para receber 5 frascos iguais por lote.",
+  "choices": [
+   {
+    "label": "Amarena com Creme",
+    "code": "RG5-4C6529E5"
+   },
+   {
+    "label": "Menta com Creme",
+    "code": "RG5-4A2B63B1"
+   },
+   {
+    "label": "Frutas Vermelhas",
+    "code": "RG5-40E468D1"
+   }
+  ]
+ },
+ "soul-cosmeticos-gelatina-capilar-baba-soul-a1b96cb6": {
+  "id": "rgdrive_a1b96cb6da87127f5500cf30",
+  "price": 800,
+  "pieces": 5,
+  "parentTotal": 4000,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1xJYTGHUwof7L66T7IrJrgTcMjsFH1R2_/423f1e952e2486db5f70fe4a61082f7d1354db561f6d1224494cbee29d4ac460.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Escolha a fragrância da gelatina capilar Baba Soul. Cada lote reúne 5 potes de 500 g da fragrância escolhida.",
+  "choices": [
+   {
+    "label": "Melancia",
+    "code": "RG5-E70CA9C3"
+   },
+   {
+    "label": "Tutti-Frutti (tampa rosa)",
+    "code": "RG5-333F0092"
+   },
+   {
+    "label": "Moranguinho",
+    "code": "RG5-02C80885"
+   },
+   {
+    "label": "Uva",
+    "code": "RG5-AE403862"
+   }
+  ]
+ },
+ "soul-cosmeticos-hidratante-corporal-glow-100-ml": {
+  "id": "rgdrive_e001aeabf1f92086d1a9b006",
+  "price": 690,
+  "pieces": 5,
+  "parentTotal": 3450,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1GxY95b3XwpPvEG36AjXecXOO7G7hqXly/9a07ca18583ce47f7ab72a7d6154c29254df0ed2db8f25f8e8741a232934aab1.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "São três tons de iluminador corporal em frascos de 100 ml com válvula dosadora. Cada lote vem com 5 frascos do tom escolhido.",
+  "choices": [
+   {
+    "label": "Golden",
+    "code": "RG5-26C09B64"
+   },
+   {
+    "label": "Silver",
+    "code": "RG5-1A420159"
+   },
+   {
+    "label": "Bronzer",
+    "code": "RG5-6BA32D81"
+   }
+  ]
+ },
+ "soul-cosmeticos-hidratante-labial-baba-soul-fdc68857": {
+  "id": "rgdrive_fdc6885743e9d4a1e723fdb0",
+  "price": 500,
+  "pieces": 5,
+  "parentTotal": 2500,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/14a4keh3zOjI_VQXe_7JbJqRXMvtcmEIP/0d9d3e4eeae4f12ff56ca9fe166cec859235f597b72c57d15fdf0cd7c0912f64.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Escolha uma das seis versões do hidratante labial Baba Soul. Cada lote contém 5 bisnagas de 10 g da mesma versão.",
+  "choices": [
+   {
+    "label": "Tutti-Frutti",
+    "code": "RG5-CB01D931"
+   },
+   {
+    "label": "Moranguinho",
+    "code": "RG5-69415DDF"
+   },
+   {
+    "label": "Banana Caramelizada",
+    "code": "RG5-7B6D6BB6"
+   },
+   {
+    "label": "Melancia",
+    "code": "RG5-B62044D8"
+   },
+   {
+    "label": "Menta Fresh",
+    "code": "RG5-0516735C"
+   },
+   {
+    "label": "Uva",
+    "code": "RG5-A60D93A5"
+   }
+  ]
+ },
+ "soul-cosmeticos-mousse-micelar-facial-com-escova-2120a452": {
+  "id": "rgdrive_2120a452f364c525ca8aef88",
+  "price": 850,
+  "pieces": 5,
+  "parentTotal": 4250,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1uFf_76YFPZkGQxpHbmoOVxz6r3fjtcsj/71ed20fe77dd8aa7591274332b5a05737dcf13248328809e34e8c360ae1b52e9.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "A mousse de limpeza facial vem em frasco de 150 ml com escova aplicadora. Escolha a versão da linha Baba Soul ou Soul Skin. Cada lote contém 5 frascos iguais.",
+  "choices": [
+   {
+    "label": "Baba Soul Melancia",
+    "code": "RG5-9A3D4912"
+   },
+   {
+    "label": "Soul Skin Anti Oleosidade",
+    "code": "RG5-3789DD21"
+   },
+   {
+    "label": "Baba Soul Frutas Vermelhas",
+    "code": "RG5-8A38FFBC"
+   },
+   {
+    "label": "Baba Soul Uva",
+    "code": "RG5-185F5227"
+   },
+   {
+    "label": "Soul Skin Rosa Mosqueta",
+    "code": "RG5-B02A0746"
+   }
+  ]
+ },
+ "soul-cosmeticos-sabonete-intimo-baba-soul-05b63595": {
+  "id": "rgdrive_05b63595a90d6bee4d2005ef",
+  "price": 350,
+  "pieces": 5,
+  "parentTotal": 1750,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1exk6p0fD66wIxpqilXrY3mIOA4_xaSpg/8d4a8c7953e6687e15bac9274a50b2c0488a5d3db9e7e7a4af790f6cc995a730.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Escolha a versão do sabonete íntimo Baba Soul pelo nome ou pela cor da embalagem. Cada lote contém 5 frascos de 200 ml da mesma versão.",
+  "choices": [
+   {
+    "label": "Menta Fresh",
+    "code": "RG5-175CD815"
+   },
+   {
+    "label": "Uva",
+    "code": "RG5-CC8E8D59"
+   },
+   {
+    "label": "Melancia",
+    "code": "RG5-AC0D2F8C"
+   },
+   {
+    "label": "Frasco amarelo e rosa",
+    "code": "RG5-DB9EB1FE"
+   },
+   {
+    "label": "Moranguinho",
+    "code": "RG5-21F9D26B"
+   }
+  ]
+ },
+ "soul-cosmeticos-sabonete-liquido-facial-131c6559": {
+  "id": "rgdrive_131c6559b3f5626624056f1a",
+  "price": 330,
+  "pieces": 5,
+  "parentTotal": 1650,
+  "parentImage": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/19cuqDu9pvUrRrxKSoG7BgkU1SHWz79pc/f77d58ffc51b0dbe805cd03d3c008ead7a34304b6e70787cbd2d4316d3c7e16a.jpg",
+  "wholesale": "Lote com 5 unidades da mesma opção.",
+  "description": "Escolha a versão do sabonete facial pelo rótulo ou pela cor da bisnaga. Cada lote reúne 5 bisnagas de 100 ml da mesma versão.",
+  "choices": [
+   {
+    "label": "Ácido Hialurônico e Extrato de Pepino",
+    "code": "RG5-EDCE9FAE"
+   },
+   {
+    "label": "Rosa Mosqueta",
+    "code": "RG5-F218B8D6"
+   },
+   {
+    "label": "Carvão Ativado",
+    "code": "RG5-7BDA1257"
+   },
+   {
+    "label": "Vitamina C",
+    "code": "RG5-1AAC5078"
+   },
+   {
+    "label": "Baba Soul Melancia",
+    "code": "RG5-FB2CBFC6"
+   },
+   {
+    "label": "Baba Soul (bisnaga amarela e rosa)",
+    "code": "RG5-FB93B0F4"
+   },
+   {
+    "label": "Baba Soul Moranguinho",
+    "code": "RG5-CDFF7C4A"
+   }
+  ]
+ }
+}

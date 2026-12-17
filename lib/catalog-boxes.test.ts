@@ -1,3 +1,4 @@
+import sameOptionLots from "./same-option-lots.json";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { boxParent, referenceBoxes, resolveBox } from "./catalog-boxes";
@@ -150,4 +151,37 @@ test("eyeliner colors remain separate 48-piece boxes, including when one source 
   assert.equal(resolveBox(key, changed), null);
   assert.equal(resolveBox(pen.slug + "#ref-s3239p", changed)?.sku?.name, "Preto");
   assert.equal(resolveBox(key, { ...pen, baseBoxPieces: 12 }), null);
+});
+
+test("same-option lots preserve each choice, reject changed terms and never assign a fake database id", () => {
+  const codes = new Set<string>();
+  assert.equal(Object.keys(sameOptionLots).length, 18);
+  for (const [slug, lot] of Object.entries(sameOptionLots)) {
+    const parent = {
+      ...product, id: lot.id, slug, priceCents: lot.price, stockStatus: "Em estoque",
+      image: lot.parentImage, baseBoxPriceCents: lot.parentTotal, baseBoxPieces: 5,
+      wholesalePackage: lot.wholesale, descriptionPt: lot.description, skus: []
+    };
+    const boxes = referenceBoxes(parent);
+    assert.ok(boxes?.sameOption && boxes.storeLot);
+    assert.equal(boxes.available.length, lot.choices.length);
+    assert.equal(new Set(lot.choices.map(c => c.label)).size, lot.choices.length);
+    for (const { code, label } of lot.choices) {
+      const key = slug + "#ref-" + code.toLowerCase();
+      assert.equal(boxParent(key), slug);
+      const line = resolveBox(key, parent);
+      assert.ok(line?.sku);
+      assert.equal(line.sku.id, null);
+      assert.equal(line.sku.name, label);
+      assert.equal(line.product.baseBoxPriceCents, 5 * lot.price);
+      assert.ok(line.product.name.includes(label));
+      codes.add(code);
+    }
+    assert.equal(resolveBox(slug + "#ref-fake", parent), null);
+    for (const change of [{ image: "" }, { promotionEnabled: true }, { baseBoxPieces: 12 },
+      { baseBoxPriceCents: lot.price }, { wholesalePackage: "" }, { descriptionPt: "" }, { skus: product.skus }]) {
+      assert.equal(referenceBoxes({ ...parent, ...change }), null);
+    }
+  }
+  assert.equal(codes.size, 84);
 });

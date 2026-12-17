@@ -22,11 +22,11 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationProducts, getRelatedProducts } from "@/lib/catalog";
-import { amoraShadeLink, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
+import { needsMinimumReview, amoraShadeLink, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { reviewedPackageLabel } from "@/lib/reviewed-package-label";
-import { isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
+import { isSingleFiveLot, isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
 import { productOrderQuantityLimit, productStockLabel, productStockTone } from "@/lib/product-conversion";
 import { reviewedCopy } from "@/lib/product-copy-reviewed";
@@ -170,6 +170,8 @@ export default async function ProductPage({ params }: PageProps) {
       ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
       : line
   );
+  const singleFive = !family && !held && isSingleFiveLot(product.slug, packagePieces, packagePriceCents);
+  const pendingMinimum = held && needsMinimumReview(product.slug);
   const storeLot = !family && !consultationOnly && isStoreSalesLot({ slug: product.slug, packagePieces, packagePriceCents });
   const purchaseNotice = productDetailPurchaseNotice({ consultationOnly, packagePieces, packagePriceCents });
   const packageOrderable = available;
@@ -186,7 +188,7 @@ export default async function ProductPage({ params }: PageProps) {
       ...product, name: product.name + " · " + box.sku.code + " (" + box.label + ")",
       image: box.image, gallery: [box.image],
       skus: product.skus.filter(s => s.id === box.sku.id).map(s => ({ ...s, image: box.image })),
-      mpn: /^(?:EUSOU-GEL-|MATTO-FPS30-)/.test(box.sku.code) ? null : box.sku.code, gtin: null,
+      mpn: boxes.sameOption || /^(?:EUSOU-GEL-|MATTO-FPS30-)/.test(box.sku.code) ? null : box.sku.code, gtin: null,
       descriptionPt: boxes.storeLot ? boxes.description : boxes.description + " Caixa com " + boxes.packing + ".",
       baseBoxPieces: boxes.units, baseBoxPriceCents: box.total
     }, canonicalSlug);
@@ -323,7 +325,7 @@ export default async function ProductPage({ params }: PageProps) {
               <div>
                 <span>{siteConfig.productConversion.minimumLabel}</span>
                 <strong>{money(siteConfig.wholesale.minimumOrderCents)}</strong>
-                <small>{boxes?.lotText
+                <small>{pendingMinimum ? "Confirme a condição de compra deste produto pelo WhatsApp." : boxes?.lotText || singleFive
                   ? "Você pode combinar produtos diferentes no pedido. Cada lote contém uma única referência."
                   : siteConfig.productConversion.minimumNote}</small>
               </div>
@@ -340,6 +342,11 @@ export default async function ProductPage({ params }: PageProps) {
               <div className="fixed-package-note">
                 <strong>Lote de venda da RosaGiro</strong>
                 <span>{salesLotNote} O valor por unidade é apenas uma referência.</span>
+              </div>
+            ) : pendingMinimum ? (
+              <div className="fixed-package-note">
+                <strong>Venda sob consulta</strong>
+                <span>Confirme a disponibilidade e a quantidade mínima antes de comprar.</span>
               </div>
             ) : held ? (
               <div className="fixed-package-note">

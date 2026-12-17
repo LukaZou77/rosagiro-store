@@ -68,6 +68,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     // No matching item in the current wholesale catalog. Leave other variants available.
     ...pending.unconfirmedPacks,
     ...pending.missingReferences,
+    ...pending.minimumReview,
     ...pending.identityReview,
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
@@ -336,6 +337,41 @@ test("identityReview protects only the newly reviewed references, keeping the co
     "clean-girl-esponja-esfoliante-facial-e-corporal-ruby-rose-hb-a7000",
     "honey-scrub-esfoliante-labial-vivai-342211",
     "sombra-para-sobrancelhas-perfect-colors-vivai-201941",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06",
+    "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16",
+  ]) assert.equal(requiresCatalogConfirmation({ slug }), false);
+});
+
+test("minimumReview protects only the newly reviewed references, keeping the confirmed packs and promotions available", () => {
+  assert.equal(pending.minimumReview.length, 42);
+  for (const slug of pending.minimumReview) {
+    assert.equal(requiresCatalogConfirmation({ slug }), true);
+    assert.equal(reviewedWholesaleText({ slug, wholesalePackage: "Caixa com preço antigo" }), "Confirme o preço e a quantidade por embalagem pelo WhatsApp.");
+  }
+  for (const slug of [
+    "cap-life-body-splash-3ed54a67",
+    "dermachem-agua-micelar-10-em-1-b6d7342b",
+    "dermachem-body-splash-glow-100-ml-6-fragrancias",
+    "egipcia-makeup-20-henna-profissional-para-design-de-sobrancelhas-e0bc5184",
+    "gel-argila-rosa-mosqueta-7908346900028",
+    "gel-argila-rosa-mosqueta-7908346900660",
+    "gel-argila-rosa-mosqueta-7908346900721-rev002",
+    "makiaj-henna-para-design-de-sobrancelhas-c064f53c",
+    "soul-bella-suplemento-alimentar-em-capsulas-0e9a7dc2",
+    "soul-cosmeticos-agua-micelar-3cfb2437",
+    "soul-cosmeticos-body-splash-linha-arabe-e796a2ef",
+    "soul-cosmeticos-body-splash-masculino-linha-arabe-ead14e27",
+    "soul-cosmeticos-body-splash-soul-red-secret-destinee-e-soul-c4ad7cc6",
+    "soul-cosmeticos-desodorante-intimo-aerossol-baba-soul-ad4d4a3d",
+    "soul-cosmeticos-gel-hidratante-baba-soul-sexy-beijavel-9b7f313b",
+    "soul-cosmeticos-gelatina-capilar-baba-soul-a1b96cb6",
+    "soul-cosmeticos-hidratante-corporal-glow-100-ml",
+    "soul-cosmeticos-hidratante-labial-baba-soul-fdc68857",
+    "soul-cosmeticos-mousse-micelar-facial-com-escova-2120a452",
+    "soul-cosmeticos-sabonete-intimo-baba-soul-05b63595",
+    "soul-cosmeticos-sabonete-liquido-facial-131c6559",
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02",
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06",

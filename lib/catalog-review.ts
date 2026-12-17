@@ -1,6 +1,8 @@
 import pending from "./pending-wholesale-references.json";
 import { retiredProductRoutes } from "./catalog-redirects";
 
+export const needsMinimumReview = (slug: string) => pending.minimumReview.includes(slug);
+
 const historicalPhotoSlugs = [
   // No matching item in the current wholesale catalog. Leave other variants available.
   "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
@@ -106,6 +108,7 @@ export const catalogReviewSlugs = [
   "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e",
   ...pending.unconfirmedPacks,
   ...pending.missingReferences,
+  ...pending.minimumReview,
   ...pending.identityReview,
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)

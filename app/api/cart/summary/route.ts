@@ -1,3 +1,4 @@
+import { isSingleFiveLot } from "@/lib/store-sales-lot";
 import { storefrontPhoto } from "@/lib/consultation-photos";
 import { productDisplayName, publicBrandName } from "@/lib/display-text";
 import { requiresCatalogConfirmation } from "@/lib/catalog-review";
@@ -155,7 +156,8 @@ export async function POST(request: Request) {
 
       return {
         slug: item.slug,
-        ...(resolved?.sku && unit ? { chosenReference: resolved.sku.code, referenceUnit: unit } : {}),
+        ...(resolved?.sku && unit ? { chosenReference: resolved.sku.code, referenceUnit: unit }
+          : available && isSingleFiveLot(item.slug, packagePieces, packagePriceCents) ? { referenceUnit: "lote" as const } : {}),
         ...(reselect && product ? { referencePath: "/produto/" + product.slug + "#referencias" } : {}),
         name: inquiry ? name + " · " + item.slug.slice(inquiry.slug.length + 5).toUpperCase() : name,
         brandName: publicBrandName(product?.brand.name || ""),

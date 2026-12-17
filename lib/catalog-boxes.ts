@@ -1,3 +1,4 @@
+import sameOptionLots from "./same-option-lots.json";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import { requiresCatalogConfirmation } from "./catalog-review";
 
@@ -18,7 +19,7 @@ type Reference = { id: string | null; code: string; label: string; image: string
 type Board = {
   id: string; price: number; pieces: number | null; description: string; packing: string;
   storeLot?: boolean; lotText?: string; options: Reference[];
-  parentTotal?: number; parentImage?: string; status?: string; printedGroups?: boolean;
+  parentTotal?: number; parentImage?: string; status?: string; printedGroups?: boolean; sameOptionTerms?: string;
 };
 
 // Verified supplier boards, 2026-12-16. Prices are whole-box cents, never rounded unit prices × 12.
@@ -196,6 +197,20 @@ const boards: Record<string, Board> = {
   }
 };
 
+// Only reviewed options on the exact supplier board can generate an order line.
+// RG5 identifiers are internal storefront keys. They are never manufacturer part numbers.
+for (const [slug, lot] of Object.entries(sameOptionLots)) {
+  boards[slug] = {
+    id: lot.id, price: lot.price, pieces: lot.pieces, parentTotal: lot.parentTotal,
+    parentImage: lot.parentImage, status: "Em estoque", storeLot: true,
+    sameOptionTerms: lot.wholesale, packing: "5 unidades da mesma opção",
+    lotText: lot.wholesale, description: lot.description,
+    options: lot.choices.map(({ label, code }) => ({
+      id: null, code, label, total: lot.parentTotal, image: lot.parentImage
+    }))
+  };
+}
+
 function boardFor(slug: string) {
   return Object.hasOwn(boards, slug) ? boards[slug] : undefined;
 }
@@ -227,15 +242,17 @@ export function referenceBoxes(p: Source) {
       p.promotionPackagePriceCents != null || p.compareAtPriceCents != null ||
       p.stockStatus !== (board.status ?? "Sob consulta") || p.baseBoxPriceCents !== (board.parentTotal ?? null) ||
       (board.parentImage !== undefined && board.parentImage !== p.image) ||
+      (board.sameOptionTerms && (p.skus.length !== 0 || p.wholesalePackage !== board.sameOptionTerms ||
+        p.descriptionPt !== board.description || board.pieces !== 5 || board.parentTotal !== 5 * board.price)) ||
       (board.printedGroups && (p.skus.length !== 0 || p.wholesalePackage !== "Caixa com 72 unidades: R$ 374,40." ||
         p.descriptionPt !== "Batom Charm Lips Ruby Rose HB-L6001. Disponibilidade sob consulta.")) ||
       p.baseBoxPieces !== board.pieces || p.priceCents !== board.price ||
       INVENTORY_MANAGEMENT_ENABLED || requiresCatalogConfirmation(p)) return null;
 
   const options = board.options.flatMap(r => {
-    // HB-L6001 has two groups printed on a single board, with no ProductSku records.
+    // These verified group boards have no individual ProductSku records.
     // Keep the exact group code/name on the order and leave the optional foreign key null.
-    const sku = board.printedGroups && r.id === null && r.image === p.image
+    const sku = (board.printedGroups || board.sameOptionTerms) && r.id === null && r.image === p.image
       ? { id: null, code: r.code, name: r.label, image: r.image, active: true, priceCents: p.priceCents }
       : p.skus.find(s => s.id === r.id && s.code === r.code && s.active);
     if (!sku) return [];
@@ -245,7 +262,7 @@ export function referenceBoxes(p: Source) {
   });
   const available = options.filter(r => r.total !== null);
   return {
-    options, available, description: board.description, packing: board.packing,
+    options, available, sameOption: !!board.sameOptionTerms, description: board.description, packing: board.packing,
     units: board.pieces ?? 12, storeLot: !!board.storeLot, lotText: board.lotText
   };
 }

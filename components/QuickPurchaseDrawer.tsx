@@ -17,7 +17,7 @@ import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import type { CartSummary, CartSummaryLine } from "@/lib/cart-summary";
-import { cartContentsLabel } from "@/lib/store-sales-lot";
+import { referenceQuantityUnit, cartContentsLabel } from "@/lib/store-sales-lot";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
 import { addWholesalePackageQuantity, roundUpToWholesalePackage } from "@/lib/wholesale-order";
@@ -271,8 +271,8 @@ export function QuickPurchaseDrawer() {
                             <small>
                               {line.referenceUnit === "lote"
                                 ? line.packageValid
-                                  ? `${line.packageCount} ${line.packageCount === 1 ? "lote" : "lotes"} · ${line.requestedQuantity} potes`
-                                  : `Lote com ${line.packagePieces} potes`
+                                  ? `${line.packageCount} ${line.packageCount === 1 ? "lote" : "lotes"} · ${line.requestedQuantity} ${referenceQuantityUnit(line.slug)}`
+                                  : `Lote com ${line.packagePieces} ${referenceQuantityUnit(line.slug)}`
                                 : line.packageValid
                                 ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} · ${cartContentsLabel(line.slug, line.requestedQuantity, packagePieces)}`
                                 : `Embalagem fechada: ${line.packagePieces} unidades`}

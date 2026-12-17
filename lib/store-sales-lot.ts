@@ -5,7 +5,20 @@ const verifiedLots = new Map(Object.entries(saleUnits));
 
 // A store sales lot does not establish the manufacturer's pack size.
 // Match only the reviewed listings at their approved quantity and total (in cents).
+const singleFiveLots = new Map<string, number>([
+  ["body-splash-melancia-morango-maracuja-7908346900608", 3500],
+  ["body-splash-melancia-morango-maracuja-7908346904019", 4750],
+  ["gel-argila-rosa-mosqueta-7908346900028", 3250],
+  ["gel-argila-rosa-mosqueta-7908346900660", 3250],
+  ["gel-argila-rosa-mosqueta-7908346900721-rev002", 3250]
+]);
+
+export function isSingleFiveLot(slug: string, pieces: number | null, total: number | null) {
+  return pieces === 5 && total !== null && singleFiveLots.get(slug) === total;
+}
+
 const salesLots = new Map<string, readonly [number, number]>([
+  ...Array.from(singleFiveLots, ([slug, price]) => [slug, [5, price]] as const),
   ["cleansing-oil-make-melt-by-natalia-beauty-ruby-rose-hb-s3000", [6, 22980]],
   ["macrilan-dupla-de-esponjas-para-maquiagem-ep21", [36, 20880]],
   ["macrilan-esponja-gota-chanfrada-para-maquiagem-ep10", [36, 19080]],
@@ -120,6 +133,11 @@ export function hasStoreSalesLot(products: ReadonlyArray<{
     packagePieces: product.baseBoxPieces ?? null,
     packagePriceCents: product.baseBoxPriceCents ?? null
   }));
+}
+
+// Only the reviewed five-piece selectors use this namespace. Eusou is sold in pots.
+export function referenceQuantityUnit(key: string) {
+  return singleFiveLots.has(key) || /#ref-rg5-[0-9a-f]{8}$/.test(key) ? "unidades" : "potes";
 }
 
 export const salesLotNote = "Venda por lote completo, sem escolha de cores ou versões.";

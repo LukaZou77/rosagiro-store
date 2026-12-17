@@ -7,8 +7,8 @@ import { requiresCatalogConfirmation } from "./catalog-review";
 import { GET } from "../app/catalog/consulta/[asset]/route";
 
 test("reviewed artwork is bound to the exact held listing and immutable image revision", () => {
-  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 465);
-  assert.equal(new Set(photos.map(r => r.src)).size, 353);
+  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 504);
+  assert.equal(new Set(photos.map(r => r.src)).size, 390);
   assert.equal(photos.filter(r => !r.key).length, 0);
   for (const row of photos) {
     assert.ok(row.slugs.length);
