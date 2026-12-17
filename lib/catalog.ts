@@ -1,3 +1,4 @@
+import { reviewedPackageDescription } from "./reviewed-package-label";
 import { catalogReviewSlugs } from "@/lib/catalog-review";
 import { replacementForBarcode } from "@/lib/catalog-redirects";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
@@ -203,6 +204,7 @@ const catalogPriceCandidateSelect = {
 function withProductDisplayText(product: CatalogProduct): CatalogProduct {
   return {
     ...product,
+    descriptionPt: reviewedPackageDescription(product),
     name: productDisplayName(product.name, product.brand.name),
     subcategory: customerDisplayText(product.subcategory),
     badges: product.badges.map(customerDisplayText),

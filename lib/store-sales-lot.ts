@@ -5,6 +5,9 @@ const verifiedLots = new Map(Object.entries(saleUnits));
 // A store sales lot does not establish the manufacturer's pack size.
 // Match only the reviewed listings at their approved quantity and total (in cents).
 const salesLots = new Map<string, readonly [number, number]>([
+  ["alleva-body-splash-coconut-candy-al5006", [5, 4250]],
+  ["alleva-body-splash-love-mist-al5007", [5, 4250]],
+  ["body-splash-face-beautiful-bella-100ml-7908353616363", [5, 3100]],
   ["isis-mousse-de-limpeza-facial-acido-hialuronico-is104", [12, 10680]],
   ["amor-anjo-kit-de-lip-gloss-popfruit-am-kt011", [6, 12000]],
   ["batom-soft-matte-barbie-com-chaveiro-porta-batom-fenzza-bar014", [12, 33120]],

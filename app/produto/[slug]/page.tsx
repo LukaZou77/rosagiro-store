@@ -24,6 +24,7 @@ import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationPr
 import { amoraShadeLink, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
+import { reviewedPackageLabel } from "@/lib/reviewed-package-label";
 import { isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
 import { productOrderQuantityLimit, productStockLabel, productStockTone } from "@/lib/product-conversion";
@@ -152,6 +153,7 @@ export default async function ProductPage({ params }: PageProps) {
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
   const promotion = held ? null : productPromotionPricing(product);
+  const available = Boolean(!family && !consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
   const wholesaleLines = productWholesaleLines({
     ...product,
     wholesalePackage: boxes?.storeLot
@@ -159,15 +161,13 @@ export default async function ProductPage({ params }: PageProps) {
       : family
       ? (boxes?.available.length ? "Caixas fechadas por referência. Confira o total de cada caixa antes de adicionar ao carrinho."
         : "Confirme o preço e a quantidade por caixa pelo WhatsApp.")
-      : salesTermsForDisplay(
-      product.slug, reviewedWholesaleText(product, packagePieces, packagePriceCents), packagePieces, packagePriceCents
-    )
+      : (available && !product.promotionEnabled && reviewedPackageLabel(product, packagePieces, packagePriceCents)) ||
+        salesTermsForDisplay(product.slug, reviewedWholesaleText(product, packagePieces, packagePriceCents), packagePieces, packagePriceCents)
   }).map((line) =>
     promotion && line.key === "wholesalePackage" && packagePieces
       ? { ...line, value: `Embalagem com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"} · ${money(promotion.promotionPackagePriceCents)} por embalagem`, fallback: false }
       : line
   );
-  const available = Boolean(!family && !consultationOnly && packagePieces && packagePriceCents && quantity >= packagePieces);
   const storeLot = !family && !consultationOnly && isStoreSalesLot({ slug: product.slug, packagePieces, packagePriceCents });
   const purchaseNotice = productDetailPurchaseNotice({ consultationOnly, packagePieces, packagePriceCents });
   const packageOrderable = available;
