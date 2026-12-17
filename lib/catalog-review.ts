@@ -120,6 +120,9 @@ export const catalogReviewSlugs = [
   ...pending.identityReview,
   ...pending.quoteReview,
   ...pending.traceReview,
+  // Sales pack and manufacturer display differ. Confirm both Balm Creamy Mel listings.
+  "balm-creamy-mel-vivai-3359-1-1",
+  "balm-creamy-mel-vivai-335911",
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];

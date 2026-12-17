@@ -76,6 +76,9 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     ...pending.identityReview,
     ...pending.quoteReview,
     ...pending.traceReview,
+    // Sales pack and manufacturer display differ. Confirm both Balm Creamy Mel listings.
+    "balm-creamy-mel-vivai-3359-1-1",
+    "balm-creamy-mel-vivai-335911",
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
@@ -459,4 +462,14 @@ test("traced packaging and price conflicts stay isolated from matching sibling r
     "mascara-de-cilios-mask-bordo-vivai-2231-1-1",
     "mascara-de-cilios-viv-2223-1-1"
   ]) assert.equal(requiresCatalogConfirmation({ slug }), false);
+});
+
+test("Balm Creamy Mel needs a confirmed sales pack without holding Gloss Bani", () => {
+  for (const slug of ["balm-creamy-mel-vivai-3359-1-1", "balm-creamy-mel-vivai-335911"]) {
+    assert.equal(requiresCatalogConfirmation({ slug }), true);
+    assert.doesNotMatch(reviewedWholesaleText({ slug, wholesalePackage: "Caixa com 12 unidades: R$ 58,80." }) ?? "", /58,80|12 unidades/);
+  }
+  for (const slug of ["gloss-magico-bani-vivai-3320-1-1", "gloss-magico-bani-vivai-332011"]) {
+    assert.equal(requiresCatalogConfirmation({ slug }), false);
+  }
 });
