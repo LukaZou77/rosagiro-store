@@ -1,3 +1,4 @@
+import { verifiedOrderCopy } from "@/lib/verified-order-copy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -139,7 +140,7 @@ export default async function ProductPage({ params }: PageProps) {
   } : reviewedProductDetail(
     product.slug,
     orderProductDetailImages(product.image, product.gallery, skuImages),
-    productEditorialDescription(product.descriptionPt) || reviewedCopy(product)
+    verifiedOrderCopy(product, productEditorialDescription(product.descriptionPt), !consultationOnly && quantity >= (productWholesalePackagePieces(product) ?? Infinity)) || reviewedCopy(product)
   );
   const galleryState = productDetailGalleryState(gallery);
   const serviceCards = productDetailServiceCards();

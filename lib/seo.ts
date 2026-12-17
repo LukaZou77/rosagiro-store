@@ -1,3 +1,4 @@
+import { verifiedOrderCopy } from "./verified-order-copy";
 import { requiresCatalogConfirmation, reviewedOrderDescription } from "@/lib/catalog-review";
 import { reviewedCopy } from "@/lib/product-copy-reviewed";
 import type { Metadata } from "next";
@@ -361,7 +362,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     "@id": siteUrl(`/produto/${canonicalSlug}#product`),
     url,
     name: productDisplayName(product.name, product.brand.name),
-    description: normalizeDescription(reviewedOrderDescription(product.slug, productEditorialDescription(product.descriptionPt)))
+    description: normalizeDescription(reviewedOrderDescription(product.slug, verifiedOrderCopy(product, productEditorialDescription(product.descriptionPt), inStock)))
       || reviewedCopy(product) || productMetaDescription(product),
     ...(images.length ? { image: images } : {}),
     brand: shouldDisplayProductBrand(product.brand.name) ? {
