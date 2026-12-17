@@ -10,6 +10,7 @@ import { cache } from "react";
 import type { Prisma } from "@/src/generated/prisma/client";
 import { SOURCE_CATALOG_CONSULTATION_STATUS } from "@/lib/source-catalog-product";
 import { STOREFRONT_CATALOG_CACHE_TAG } from "@/lib/cache-tags";
+import { cachedCatalogRead } from "@/lib/catalog-cache-read";
 import { prisma } from "@/lib/db";
 import { BODY_AREA_CATEGORY_ORDER } from "@/lib/category-taxonomy";
 import { customerDisplayText, isMissingBrand, isStorefrontBrand, productDisplayName } from "@/lib/display-text";
@@ -316,7 +317,7 @@ export async function getActiveBrandSummaries() {
     });
 }
 
-const getActiveBrandSummaryCached = unstable_cache(async function getActiveBrandSummary(slug: string) {
+const getActiveBrandSummaryCached = cachedCatalogRead(async function getActiveBrandSummary(slug: string) {
   const brand = await prisma.brand.findFirst({
     where: {
       slug,
@@ -351,10 +352,7 @@ const getActiveBrandSummaryCached = unstable_cache(async function getActiveBrand
     featured: brand.featured,
     productCount: brand._count.products
   };
-}, ["active-brand-summary-v2"], {
-  revalidate: 300,
-  tags: [STOREFRONT_CATALOG_CACHE_TAG]
-});
+}, "active-brand-summary-v2");
 
 export const getActiveBrandSummary = cache(async (slug: string) => {
   if (isMissingBrand(slug)) return null;
@@ -537,7 +535,7 @@ export async function getBrandOptionsForCategory(categorySlug?: string) {
   return brands.filter(isStorefrontBrand).map((brand) => brand.name);
 }
 
-const getRecommendationPoolCached = unstable_cache(async function getRecommendationPool(categorySlug?: string) {
+const getRecommendationPoolCached = cachedCatalogRead(async function getRecommendationPool(categorySlug?: string) {
   const products = await prisma.product.findMany({
     where: {
       ...productWhere({ categorySlug }),
@@ -553,10 +551,7 @@ const getRecommendationPoolCached = unstable_cache(async function getRecommendat
   });
 
   return products.map(withProductCardDisplayText);
-}, ["recommendation-product-pool-v2"], {
-  revalidate: 300,
-  tags: [STOREFRONT_CATALOG_CACHE_TAG]
-});
+}, "recommendation-product-pool-v2");
 
 export async function getRecommendationProducts(options: {
   categorySlug?: string;
@@ -619,17 +614,14 @@ export async function getPromotionCollections() {
   };
 }
 
-const getProductCached = unstable_cache(async function getProduct(slug: string) {
+const getProductCached = cachedCatalogRead(async function getProduct(slug: string) {
   const product = await prisma.product.findFirst({
     where: { slug, active: true, deletedAt: null },
     include: productInclude
   });
 
   return product ? withProductDisplayText(product) : null;
-}, ["storefront-product-v2"], {
-  revalidate: 300,
-  tags: [STOREFRONT_CATALOG_CACHE_TAG]
-});
+}, "storefront-product-v2");
 
 export const getProduct = cache(getProductCached);
 
