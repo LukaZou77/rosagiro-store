@@ -1,4 +1,5 @@
 import { verifiedOrderCopy } from "@/lib/verified-order-copy";
+import { reviewedSearchMetadata } from "@/lib/reviewed-search-metadata";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -55,14 +56,18 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const boxes = referenceBoxes(product);
-  return storefrontMetadata({
-    title: shouldDisplayProductBrand(product.brand.name) && !product.name.toLowerCase().includes(product.brand.name.toLowerCase()) ? `${product.name} | ${product.brand.name}` : product.name,
-    description: boxes?.description ?? (hasReferenceBoxes(product.slug)
-      ? "Consulte nossa equipe para confirmar a referência, o preço e a quantidade por caixa."
-      : productMetaDescription(product)),
+  const title = shouldDisplayProductBrand(product.brand.name) && !product.name.toLowerCase().includes(product.brand.name.toLowerCase())
+    ? `${product.name} | ${product.brand.name}` : product.name;
+  const description = boxes?.description ?? (hasReferenceBoxes(product.slug)
+    ? "Consulte nossa equipe para confirmar a referência, o preço e a quantidade por caixa."
+    : productMetaDescription(product));
+  const metadata = storefrontMetadata({
+    title,
+    description,
     path: `/produto/${await getProductCanonicalSlug(product)}`,
     image: boxes?.available[0]?.image ?? product.image
   });
+  return { ...metadata, ...reviewedSearchMetadata(product, title, metadata.description ?? description) };
 }
 
 async function ProductRecommendations({

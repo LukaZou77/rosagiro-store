@@ -1,0 +1,821 @@
+{
+ "titles": {
+  "jummyju-body-splash-acqua-horse-jmjbs046-451fcc98": {
+   "name": "Jummyju Body Splash Acqua Horse JMJBS046",
+   "mpn": "JMJBS046",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1FjkeVSTT4UaSfL7OI6-RAd_6iWdDkylr/57b6f84e459d17fd4b68cafb3f3c63a08d1f6b741a52d7d487a1fedbe4c366d0.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Acqua Horse 100 ml JMJBS046"
+  },
+  "jummyju-body-splash-acqua-horse-jmjbs046-273fd535": {
+   "name": "Jummyju Body Splash Acqua Horse JMJBS046",
+   "mpn": "JMJBS046",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JEMnCvDN8mWnwP1cpFtU9RJO3yXU17pU/f5d057e6061f675ddaab65bdab9cfc05d744b29fef0b57609ee6d94ebb7fdca4.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Acqua Horse 250 ml JMJBS046"
+  },
+  "jummyju-body-splash-celestial-flower-jmjbs035-90634580": {
+   "name": "Jummyju Body Splash Celestial Flower JMJBS035",
+   "mpn": "JMJBS035",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1SWbKNpSA8UOu2je_pWJ_4xqRKTqNy2GJ/f9d2900c165d475dac88d1004b5baa039aa6ee5c0cc516826e830b74fe3a7e91.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Celestial Flower 100 ml JMJBS035"
+  },
+  "jummyju-body-splash-celestial-flower-jmjbs035-f43bdf17": {
+   "name": "Jummyju Body Splash Celestial Flower JMJBS035",
+   "mpn": "JMJBS035",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1ExKYQQzFWCPphuy9L9xeOrIuwLA59aSH/69335148572781405c94102251c1810b1d641ab8106bea3eae37c92a6ea589a1.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Celestial Flower 250 ml JMJBS035"
+  },
+  "jummyju-body-splash-classy-blush-jmjbs010-f6c0e24d": {
+   "name": "Jummyju Body Splash Classy Blush JMJBS010",
+   "mpn": "JMJBS010",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1ZW6ytZuJRO-QkFkwUDPVYofbU_yKC5Wz/7a6fa122d1472b554ea50a680bb291ff2df4fcc244515674ea3dbc7d7c470f39.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Classy Blush 100 ml JMJBS010"
+  },
+  "jummyju-body-splash-classy-blush-jmjbs010-af451a8d": {
+   "name": "Jummyju Body Splash Classy Blush JMJBS010",
+   "mpn": "JMJBS010",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1t2mkkxq5wAJrJ-tulQYyNAyPRLJBTh56/a2f92cb29aee0fb328e422c5c86d2d8bc307bd4245cf78834eec1d977d8435af.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Classy Blush 250 ml JMJBS010"
+  },
+  "jummyju-body-splash-elegance-woman-jmjbs007-25e5792b": {
+   "name": "Jummyju Body Splash Elegance Woman JMJBS007",
+   "mpn": "JMJBS007",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1Bc5RmlANiro4hsJn5kbJ7qACGUlyYFuc/ca0c65be9048bfcfdbda653398fb305ac760a8af07534b239366067805802556.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Elegance Woman 100 ml JMJBS007"
+  },
+  "jummyju-body-splash-elegance-woman-jmjbs007-16140d9e": {
+   "name": "Jummyju Body Splash Elegance Woman JMJBS007",
+   "mpn": "JMJBS007",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1O-PD3KcsOoXp3Y8VvBPYth3R7iChehpN/896ecbe396258bb2f934411b3dd7e7c79e1f7d03b2038260a22b78bac9648d11.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Elegance Woman 250 ml JMJBS007"
+  },
+  "jummyju-body-splash-glory-extrait-jmjbs012-d9a637ca": {
+   "name": "Jummyju Body Splash Glory Extrait JMJBS012",
+   "mpn": "JMJBS012",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1UnXRol0eiYLmrW7qkk7K6U3ovpAzBk3m/37016fce793396efe620f7659113b4963e77c2e27d6223d480a93090ad48b654.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Glory Extrait 100 ml JMJBS012"
+  },
+  "jummyju-body-splash-glory-extrait-jmjbs012-166688dd": {
+   "name": "Jummyju Body Splash Glory Extrait JMJBS012",
+   "mpn": "JMJBS012",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1YNCWnDQydKSkmGD-q1vt3WOe_9KVSZ09/b849684a2e5de81960763426beae88d30be70ec09303a7c893e2fa739c5164a1.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Glory Extrait 250 ml JMJBS012"
+  },
+  "jummyju-body-splash-intense-luxury-jmjbs018-b6b6da79": {
+   "name": "Jummyju Body Splash Intense Luxury JMJBS018",
+   "mpn": "JMJBS018",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1yzMimUMkcFUUCMOzWTTkTXySra0JhUso/b3c438b9ea2bbef8a289ca03887f2f0080df03540217a565d658365eae99036e.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Intense Luxury 100 ml JMJBS018"
+  },
+  "jummyju-body-splash-intense-luxury-jmjbs018-862adb17": {
+   "name": "Jummyju Body Splash Intense Luxury JMJBS018",
+   "mpn": "JMJBS018",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1iMo65JZQfSeXa9RBydjlqXHASa7ojMkY/5756fd7420b2ec3ab3c4182125ea7f22fdef8d1a00d3d7708350e1073aac6613.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Intense Luxury 250 ml JMJBS018"
+  },
+  "jummyju-body-splash-magic-jmjbs040-fbe707ff": {
+   "name": "Jummyju Body Splash Magic JMJBS040",
+   "mpn": "JMJBS040",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1XQxv7fH7E_-haHZJZ5GDTsPxYk7hewNh/fb60ab0570462d7569a2a8912d39641b38b2fea7238642c06457ccdedb2616dd.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Magic 100 ml JMJBS040"
+  },
+  "jummyju-body-splash-magic-jmjbs040-03b17e5c": {
+   "name": "Jummyju Body Splash Magic JMJBS040",
+   "mpn": "JMJBS040",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1SqDBSB-Hv-RYJ5kAvqbaHb30ERX6yTVH/8421d342bd8589ae943902617196b2f7c0a3a1a36ef9e6f5fb1c5fbdec4e5da0.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Magic 250 ml JMJBS040"
+  },
+  "jummyju-body-splash-real-princess-jmjbs013-8c5c4850": {
+   "name": "Jummyju Body Splash Real Princess JMJBS013",
+   "mpn": "JMJBS013",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1eDP3OCsgAx3BqZFj-csaY8sadFrulr7b/073fd97f74db74bcc7ffd2fe4f6fbbb0e19d638b72b8db5eeb2444c7aff3c856.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Real Princess 100 ml JMJBS013"
+  },
+  "jummyju-body-splash-real-princess-jmjbs013-cd6b4118": {
+   "name": "Jummyju Body Splash Real Princess JMJBS013",
+   "mpn": "JMJBS013",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/13z-OMZsFcwLB2qlaabEXBaIygT_13Wxf/2923093ff02f0d0c0918b92d476b46c317b9c039dc83e5a900c849ca2c6b0743.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Real Princess 250 ml JMJBS013"
+  },
+  "jummyju-body-splash-serenity-woman-jmjbs009-0f994a26": {
+   "name": "Jummyju Body Splash Serenity Woman JMJBS009",
+   "mpn": "JMJBS009",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1la4T8gf62CHmHSccsic18a_du5TWgCio/fd749dc11a57073e9c77eef9526472ff51bf6d029973ea5740aa75a7d1b68a39.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Serenity Woman 100 ml JMJBS009"
+  },
+  "jummyju-body-splash-serenity-woman-jmjbs009-863e5f79": {
+   "name": "Jummyju Body Splash Serenity Woman JMJBS009",
+   "mpn": "JMJBS009",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1Nk-ikPFikIBensD5MWtSPSxoZWyHW-qy/afa9400c4bcbc9e4500b3ddcf32a5f5d2f92d65f04151de8d50a51ca515e00e4.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Serenity Woman 250 ml JMJBS009"
+  },
+  "jummyju-body-splash-sexy-lady-jmjbs043-5d72aa21": {
+   "name": "Jummyju Body Splash Sexy Lady JMJBS043",
+   "mpn": "JMJBS043",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/13l6jtIX0lMnRGDzdWRpf8DvO63c25-vx/abff2b2408caf00553873f13da04d6f0112c07ddb71a25adee6b5cf2aa3d2f6f.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Sexy Lady 100 ml JMJBS043"
+  },
+  "jummyju-body-splash-sexy-lady-jmjbs043-dfc5fe42": {
+   "name": "Jummyju Body Splash Sexy Lady JMJBS043",
+   "mpn": "JMJBS043",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1YJuL2M7LvQxyebroX17bn4TpiaUhPHFb/b25e1a2a39cf0f82115844d71515e0fe6ba55d9325fd4c3441eee57030ff6e3b.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Sexy Lady 250 ml JMJBS043"
+  },
+  "jummyju-body-splash-unique-essence-jmjbs006-3f986ddb": {
+   "name": "Jummyju Body Splash Unique Essence JMJBS006",
+   "mpn": "JMJBS006",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1K-M_6RJcKg42syCF69Aep5ZFVwlOVRly/d601c35f45e7d4b2af53f99909a72997e9c9140fe55d0b57ba7c5dfa08acc0f1.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Unique Essence 100 ml JMJBS006"
+  },
+  "jummyju-body-splash-unique-essence-jmjbs006-b00d5552": {
+   "name": "Jummyju Body Splash Unique Essence JMJBS006",
+   "mpn": "JMJBS006",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1NfPQqSOh8XABQ3lbwRY5TypPEyl6VMo4/1463f99d9129cd7e90634f57c511f01a86615a301c761e83b5fd6cea92fa441a.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Unique Essence 250 ml JMJBS006"
+  },
+  "jummyju-body-splash-young-spirit-jmjbs042-4b059e21": {
+   "name": "Jummyju Body Splash Young Spirit JMJBS042",
+   "mpn": "JMJBS042",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1qqRYSUKOQrz33LgrbMP0Z7cFlwO4oI6x/b364a4e9da971853aa28a201a328dea702930332906debcc4b7b486490460139.jpg",
+   "volumeMl": 100,
+   "title": "Jummyju Body Splash Young Spirit 100 ml JMJBS042"
+  },
+  "jummyju-body-splash-young-spirit-jmjbs042-8ab56b9f": {
+   "name": "Jummyju Body Splash Young Spirit JMJBS042",
+   "mpn": "JMJBS042",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1PDpqNvy0K-VYBlGx9YsGtOSxN4wgLVre/972d904972640ce4c06aeab464378db3b87bfe08b791d6a234c26f9207edc03f.jpg",
+   "volumeMl": 250,
+   "title": "Jummyju Body Splash Young Spirit 250 ml JMJBS042"
+  },
+  "salon-pro-cola-capilar-30-sec-super-hair-bond-glue-51fd74fa": {
+   "name": "Salon Pro Cola capilar 30 Sec Super Hair Bond Glue",
+   "mpn": null,
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1DnCq_lAc5QY4z0uF6AsvR0usz755v1kK/8a62e1e76c1d936dc1e920dc53f0c8d91c777d610381d1640b2191c68581f72f.jpg",
+   "volumeMl": 30,
+   "title": "Salon Pro Cola capilar 30 Sec Super Hair Bond Glue 30 ml"
+  },
+  "salon-pro-cola-capilar-30-sec-super-hair-bond-glue-1d400773": {
+   "name": "Salon Pro Cola capilar 30 Sec Super Hair Bond Glue",
+   "mpn": null,
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/109ws7z9ZbR2A3PyLTSG0F3ZdX7NQTjo1/2d7c53f5060a3775450a9a28c22cda78249186772070f2981e2cf3c1227d5667.jpg",
+   "volumeMl": 60,
+   "title": "Salon Pro Cola capilar 30 Sec Super Hair Bond Glue 60 ml"
+  },
+  "salon-pro-cola-capilar-hair-bonding-glue-super-bond-e23d80a7": {
+   "name": "Salon Pro Cola capilar Hair Bonding Glue Super Bond",
+   "mpn": null,
+   "image": "",
+   "volumeMl": 30,
+   "title": "Salon Pro Cola capilar Hair Bonding Glue Super Bond 30 ml"
+  },
+  "salon-pro-cola-capilar-hair-bonding-glue-super-bond-d5f5b59f": {
+   "name": "Salon Pro Cola capilar Hair Bonding Glue Super Bond",
+   "mpn": null,
+   "image": "",
+   "volumeMl": 60,
+   "title": "Salon Pro Cola capilar Hair Bonding Glue Super Bond 60 ml"
+  }
+ },
+ "summaries": {
+  "amor-anjo-estojo-de-maquiagem-7-em-1-am-kt004-azul": {
+   "name": "Amor Anjo Estojo de maquiagem 7 em 1 AM-KT004; azul",
+   "mpn": "AM-KT004; azul",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/10sUvmsGvxv6g6npBRenO-Y7kin_92mzd/f00135c5e86ccd0b24b135ddbbccbfc0477b8441ba26f8984ef8e034342f6302.jpg",
+   "label": "Estojo de maquiagem azul Amor Anjo AM-KT004."
+  },
+  "amor-anjo-estojo-de-maquiagem-7-em-1-am-kt004-rosa": {
+   "name": "Amor Anjo Estojo de maquiagem 7 em 1 AM-KT004; rosa",
+   "mpn": "AM-KT004; rosa",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1w1AxhrH3i5aJ4KQ0BpVJzHJHShe-TXjH/b341516e5e5e1cc4cf24277d0fc41b9dfbee6ea53b7f8a81e6c8d56a7d5a5d76.jpg",
+   "label": "Estojo de maquiagem rosa Amor Anjo AM-KT004."
+  },
+  "body-splash-ambar-dubai-toque-special-200-ml-ts5510057": {
+   "name": "Body Splash Âmbar Dubai Toque Special 200 ml TS5510057",
+   "mpn": "TS5510057",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1DIxqyajaKeIb_u9ffJCjbpq8P4uaWjbL/c2f34844b071ec1fecfcebb11a825b7c751a6213798cd02d9495cd4f645dc852.jpg",
+   "label": "Body splash Âmbar Dubai Toque Special, 200 ml."
+  },
+  "body-splash-amira-dubai-toque-special-200-ml-ts5510056": {
+   "name": "Body Splash Amira Dubai Toque Special 200 ml TS5510056",
+   "mpn": "TS5510056",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1qhQkt8swc4QhBxI1BIDQ4W6b4DE-B5dO/66f100472a3f37c4503b0ce3cf081f137312f809d5491c17b2b7974828e4d85d.jpg",
+   "label": "Body splash Amira Dubai Toque Special, 200 ml."
+  },
+  "body-splash-perola-dubai-toque-special-200-ml-ts5510053": {
+   "name": "Body Splash Pérola Dubai Toque Special 200 ml TS5510053",
+   "mpn": "TS5510053",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1MCFMAls9I6B5Ip06i9s_AH1J5Wg1xJ6t/25d399b42d4e1f1558c109a9b6a09be92e7a1754019d127c80473c576d991573.jpg",
+   "label": "Body splash Pérola Dubai Toque Special, 200 ml."
+  },
+  "body-splash-velvet-dubai-toque-special-200-ml-ts5510054": {
+   "name": "Body Splash Velvet Dubai Toque Special 200 ml TS5510054",
+   "mpn": "TS5510054",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1QshKh1swzgk9lFu1A2EMRA4R4sfkxGKd/ce90ddaa0d6c0af04e3ffa4bb664ab1e9db800eb70b04d770f66b0b3cbafd99f.jpg",
+   "label": "Body splash Velvet Dubai Toque Special, 200 ml."
+  },
+  "creme-demaquilante-phalle-magic-phallebeauty-30-g-ph0864": {
+   "name": "Creme Demaquilante Phálle Magic Phállebeauty 30 g PH0864",
+   "mpn": "PH0864",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1EXHs8e8cCjgeRSfMNge7epDKVGnDnMBp/07de32a8128c89183de517cff09cc16291de21446832a5add72dec837e36b7d5.jpg",
+   "label": "Creme demaquilante Phálle Magic, 30 g, da Phállebeauty."
+  },
+  "esfoliante-corporal-e-facial-coconut-misscare-by-miss-rose-230-g-mr083-c": {
+   "name": "Esfoliante Corporal e Facial Coconut Misscare by Miss Rôse 230 g MR083/C",
+   "mpn": "MR083/C",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1KDriIqOIZREbppCxBZKtzNtMlHSaSE1k/e6741bcdf620fe11092bbb6423ae80a2a859b0afe1d210247294a45beb792e0d.jpg",
+   "label": "Esfoliante de rosto e corpo Coconut Misscare, 230 g."
+  },
+  "isis-mousse-de-limpeza-facial-antioleosidade-is105": {
+   "name": "Isis Mousse de limpeza facial Antioleosidade IS105",
+   "mpn": "IS105",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JdsqzC-Yj5kqdL3ZjTZvd7cGcIBgLYiB/abe01244c75d4c598009a8ba48793190b71454631d3ecffa0824adaf8a1042fe.jpg",
+   "label": "Mousse de limpeza facial Antioleosidade ISIS IS105."
+  },
+  "isis-mousse-de-limpeza-facial-rosa-mosqueta-is102": {
+   "name": "Isis Mousse de limpeza facial Rosa Mosqueta IS102",
+   "mpn": "IS102",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1JdsqzC-Yj5kqdL3ZjTZvd7cGcIBgLYiB/abe01244c75d4c598009a8ba48793190b71454631d3ecffa0824adaf8a1042fe.jpg",
+   "label": "Mousse de limpeza facial Rosa Mosqueta ISIS IS102."
+  },
+  "lua-neve-esfoliante-corporal-morango-ln5501030": {
+   "name": "Lua & Neve Esfoliante corporal Morango LN5501030",
+   "mpn": "LN5501030",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/156ELNd8P2pK7DWgqeobWZnDxGV68nb5-/d67751584259a7cb7f423a438f85b6bc1aa503d6f50cc5655d104b357706d0a3.jpg",
+   "label": "Esfoliante corporal Lua & Neve de morango, 200 ml."
+  },
+  "lua-neve-esfoliante-corporal-rosa-mosqueta-ln5501026": {
+   "name": "Lua & Neve Esfoliante corporal Rosa Mosqueta LN5501026",
+   "mpn": "LN5501026",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1utZACmHd1VRRwxO4e9-3D0gsoNxwG6PY/50bbab8305712bd4a7683eb9b90e5cb5a580d6d1c50140bcd17f99efc6e8e718.jpg",
+   "label": "Esfoliante corporal Rosa Mosqueta Lua & Neve, 200 ml."
+  },
+  "lua-neve-esfoliante-corporal-tutti-frutti-ln5501027": {
+   "name": "Lua & Neve Esfoliante corporal Tutti-Frutti LN5501027",
+   "mpn": "LN5501027",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1U0pafI4uCvpXaRJZy2jworLGEDn9snTM/85f50bcc6e96a5833e0dde121033193d216364c055db648006e647cbb71bb5b7.jpg",
+   "label": "Esfoliante corporal Tutti-Frutti Lua & Neve, 200 ml."
+  },
+  "lua-neve-esfoliante-corporal-vitamina-c-ln5501028": {
+   "name": "Lua & Neve Esfoliante corporal Vitamina C LN5501028",
+   "mpn": "LN5501028",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1FiIq_Ug8ZXVaI_ZWOUVQ5Yyd7i_zMXCQ/ee7e1cce03986f7d406d2170ea5084dda9c02376be6fc7539a464c5a539ca5c3.jpg",
+   "label": "Esfoliante corporal Vitamina C Lua & Neve, 200 ml."
+  },
+  "phallebeauty-sabonete-facial-antioleosidade-ph0567": {
+   "name": "Phállebeauty Sabonete facial Antioleosidade PH0567",
+   "mpn": "PH0567",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1OurjW4-RY2k_XuO_3IswAFD4dOEj6qLp/2447e8be77f26197b6c687b15667045ec0afd7ccbc71d12e56b4b6795783ebf4.jpg",
+   "label": "Sabonete facial Antioleosidade Phállebeauty PH0567."
+  },
+  "phallebeauty-sabonete-facial-oleo-de-rosa-mosqueta-ph0175": {
+   "name": "Phállebeauty Sabonete facial Óleo de Rosa Mosqueta PH0175",
+   "mpn": "PH0175",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1OurjW4-RY2k_XuO_3IswAFD4dOEj6qLp/2447e8be77f26197b6c687b15667045ec0afd7ccbc71d12e56b4b6795783ebf4.jpg",
+   "label": "Sabonete facial de rosa mosqueta Phállebeauty PH0175."
+  },
+  "phallebeauty-sabonete-facial-skin-comfort-ph0174": {
+   "name": "Phállebeauty Sabonete facial Skin Comfort PH0174",
+   "mpn": "PH0174",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1OurjW4-RY2k_XuO_3IswAFD4dOEj6qLp/2447e8be77f26197b6c687b15667045ec0afd7ccbc71d12e56b4b6795783ebf4.jpg",
+   "label": "Sabonete facial Skin Comfort Phállebeauty PH0174."
+  },
+  "phallebeauty-sabonete-micelar-make-on-off-ph020": {
+   "name": "Phállebeauty Sabonete Micelar Make On Off PH020",
+   "mpn": "PH020",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1OurjW4-RY2k_XuO_3IswAFD4dOEj6qLp/2447e8be77f26197b6c687b15667045ec0afd7ccbc71d12e56b4b6795783ebf4.jpg",
+   "label": "Sabonete micelar Make On Off Phállebeauty PH020."
+  },
+  "sarah-s-beauty-maleta-de-maquiagem-a-s6381a": {
+   "name": "Sarah's Beauty Maleta de maquiagem A S6381A",
+   "mpn": "S6381A",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1fsdQRzn_jgdA6p9HnO8Di9H0KOZi8DdB/5d043d14c2be65cbffcb64bbbc6f78f36cf6eb3e6b42562092daf8c960641039.jpg",
+   "label": "Maleta de maquiagem Sarah's Beauty, modelo A S6381A."
+  },
+  "sarah-s-beauty-maleta-de-maquiagem-b-s6381b": {
+   "name": "Sarah's Beauty Maleta de maquiagem B S6381B",
+   "mpn": "S6381B",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1z4ZwZJRmMAISwZKJwDyVAxLFa6t_wwi0/2a0be0b357a7985589535a45a67263bfa1f4a5783508e6faa408f89ef340b630.jpg",
+   "label": "Maleta de maquiagem Sarah's Beauty, modelo B S6381B."
+  }
+ },
+ "skus": {
+  "base-liquida-matte-safira-7898679310307-01": {
+   "name": "Base Líquida Matte Safira 7898679310307-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/base-liquida-matte-safira-7898679310307-01/sku-01-7898679310307_01.jpg",
+   "code": "7898679310307-01",
+   "qty": 16,
+   "total": 11200
+  },
+  "base-liquida-matte-safira-7898679310321-05": {
+   "name": "Base Líquida Matte Safira 7898679310321-05",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/base-liquida-matte-safira-7898679310321-05/sku-01-7898679310321_05.jpg",
+   "code": "7898679310321-05",
+   "qty": 16,
+   "total": 11200
+  },
+  "base-liquida-matte-safira-7898679310543-02": {
+   "name": "Base Líquida Matte Safira 7898679310543-02",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/base-liquida-matte-safira-7898679310543-02/sku-01-7898679310543_02.jpg",
+   "code": "7898679310543-02",
+   "qty": 16,
+   "total": 11200
+  },
+  "base-liquida-matte-safira-7898679310574-04": {
+   "name": "Base Líquida Matte Safira 7898679310574-04",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/base-liquida-matte-safira-7898679310574-04/sku-01-7898679310574_04.jpg",
+   "code": "7898679310574-04",
+   "qty": 16,
+   "total": 11200
+  },
+  "batom-cremoso-stick-teen-unicornio-safira-7898451961437-01": {
+   "name": "Batom Cremoso Stick Teen Unicórnio Safira 7898451961437-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/batom-cremoso-stick-teen-unicornio-safira-7898451961437-01/sku-01-7898451961437_01.jpg",
+   "code": "7898451961437-01",
+   "qty": 24,
+   "total": 7680
+  },
+  "batom-cremoso-stick-teen-unicornio-safira-7898451961437-05": {
+   "name": "Batom Cremoso Stick Teen Unicórnio Safira 7898451961437-05",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/batom-cremoso-stick-teen-unicornio-safira-7898451961437-05/sku-01-7898451961437_05.jpg",
+   "code": "7898451961437-05",
+   "qty": 35,
+   "total": 10150
+  },
+  "body-splash-melancia-morango-maracuja-7908346900608": {
+   "name": "Body splash Melancia Morango Maracujá 7908346900608",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/body-splash-melancia-morango-maracuja-7908346900608/sku-01-7908346900608.jpg",
+   "code": "7908346900608",
+   "qty": 12,
+   "total": 11400
+  },
+  "body-splash-melancia-morango-maracuja-7908346904019": {
+   "name": "Body splash Melancia Morango Maracujá 7908346904019",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/body-splash-melancia-morango-maracuja-7908346904019/sku-01-7908346904019.jpg",
+   "code": "7908346904019",
+   "qty": 12,
+   "total": 11400
+  },
+  "brilho-labial-cheirinho-de-morango-vivai-3061-1-5": {
+   "name": "Brilho Labial Cheirinho de Morango Vivai 3061.1.5",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/brilho-labial-cheirinho-de-morango-vivai-3061-1-5/sku-01-3061_1_5.jpg",
+   "code": "3061.1.5",
+   "qty": 48,
+   "total": 9120
+  },
+  "brilho-labial-roll-on-fadarinas-safira-7898451962069-01": {
+   "name": "Brilho Labial Roll-On Fadarinas Safira 7898451962069-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/brilho-labial-roll-on-fadarinas-safira-7898451962069-01/sku-01-7898451962069_01.jpg",
+   "code": "7898451962069-01",
+   "qty": 24,
+   "total": 7680
+  },
+  "brilho-labial-roll-on-fadarinas-safira-7898451962069-02": {
+   "name": "Brilho Labial Roll-On Fadarinas Safira 7898451962069-02",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/brilho-labial-roll-on-fadarinas-safira-7898451962069-02/sku-01-7898451962069_02.jpg",
+   "code": "7898451962069-02",
+   "qty": 16,
+   "total": 11200
+  },
+  "brilho-labial-roll-on-teen-retro-4-frutas-7898451960409-01": {
+   "name": "Brilho Labial Roll-On Teen Retrô 4 Frutas 7898451960409-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/brilho-labial-roll-on-teen-retro-4-frutas-7898451960409-01/sku-01-7898451960409_01.jpg",
+   "code": "7898451960409-01",
+   "qty": 24,
+   "total": 7680
+  },
+  "corretivo-liquido-matte-amar-make-6019-01": {
+   "name": "Corretivo Líquido Matte Amar Make 6019-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/corretivo-liquido-matte-amar-make-6019-01/sku-01-6019_01.jpg",
+   "code": "6019-01",
+   "qty": 36,
+   "total": 23760
+  },
+  "corretivo-liquido-matte-amar-make-6019-02": {
+   "name": "Corretivo Líquido Matte Amar Make 6019-02",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/corretivo-liquido-matte-amar-make-6019-02/sku-01-6019_02.jpg",
+   "code": "6019-02",
+   "qty": 12,
+   "total": 4320
+  },
+  "corretivo-liquido-matte-safira-linha-basic-7898451960980-01": {
+   "name": "Corretivo Líquido Matte Safira Linha Basic 7898451960980-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/corretivo-liquido-matte-safira-linha-basic-7898451960980-01/sku-01-7898451960980_01.jpg",
+   "code": "7898451960980-01",
+   "qty": 24,
+   "total": 16800
+  },
+  "creme-corporal-desodorante-dermachem-cereja-7908346903883": {
+   "name": "Creme Corporal Desodorante Dermachem Cereja 7908346903883",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/creme-corporal-desodorante-dermachem-cereja-7908346903883/sku-01-7908346903883.jpg",
+   "code": "7908346903883",
+   "qty": 12,
+   "total": 7800
+  },
+  "creme-corporal-desodorante-doce-limao-dermachem-7908346902091": {
+   "name": "Creme Corporal Desodorante Doce Limão Dermachem 7908346902091",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/creme-corporal-desodorante-doce-limao-dermachem-7908346902091/sku-01-7908346902091.jpg",
+   "code": "7908346902091",
+   "qty": 12,
+   "total": 16800
+  },
+  "creme-hidratante-corporal-dermachem-de-melancia-7908346903906": {
+   "name": "Creme Hidratante Corporal Dermachem de Melancia 7908346903906",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/creme-hidratante-corporal-dermachem-de-melancia-7908346903906/sku-01-7908346903906.jpg",
+   "code": "7908346903906",
+   "qty": 12,
+   "total": 7800
+  },
+  "disquinhos-fofinhos-de-algodao-dalla-7908198704829": {
+   "name": "Disquinhos Fofinhos de Algodão Dalla 7908198704829",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/disquinhos-fofinhos-de-algodao-dalla-7908198704829/sku-01-7908198704829.jpg",
+   "code": "7908198704829",
+   "qty": 12,
+   "total": 8640
+  },
+  "esfoliante-corporal-dermachem-body-juice-melancia-7908346903944": {
+   "name": "Esfoliante Corporal Dermachem Body Juice Melancia 7908346903944",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/esfoliante-corporal-dermachem-body-juice-melancia-7908346903944/sku-01-7908346903944.jpg",
+   "code": "7908346903944",
+   "qty": 12,
+   "total": 7800
+  },
+  "esfoliante-corporal-dermachem-cereja-7908346903920": {
+   "name": "Esfoliante Corporal Dermachem Cereja 7908346903920",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/esfoliante-corporal-dermachem-cereja-7908346903920/sku-01-7908346903920.jpg",
+   "code": "7908346903920",
+   "qty": 12,
+   "total": 7800
+  },
+  "esfoliante-corporal-dermachem-de-morango-7908346903951-rev000": {
+   "name": "Esfoliante Corporal Dermachem de Morango 7908346903951-REV000",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/esfoliante-corporal-dermachem-de-morango-7908346903951-rev000/sku-01-7908346903951_rev000.jpg",
+   "code": "7908346903951-REV000",
+   "qty": 12,
+   "total": 7800
+  },
+  "esfoliante-corporal-dermachem-de-morango-7908346903951-rev001": {
+   "name": "Esfoliante Corporal Dermachem de Morango 7908346903951-REV001",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/esfoliante-corporal-dermachem-de-morango-7908346903951-rev001/sku-01-7908346903951_rev001.jpg",
+   "code": "7908346903951-REV001",
+   "qty": 12,
+   "total": 7800
+  },
+  "espuma-cremosa-facial-dermachem-esfoliante-7908346903746": {
+   "name": "Espuma Cremosa Facial Dermachem Esfoliante 7908346903746",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/espuma-cremosa-facial-dermachem-esfoliante-7908346903746/sku-01-7908346903746.jpg",
+   "code": "7908346903746",
+   "qty": 12,
+   "total": 11400
+  },
+  "gel-argila-negra-gel-facial-7908346900004": {
+   "name": "Gel argila negra Gel Facial 7908346900004",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-argila-negra-gel-facial-7908346900004/sku-01-7908346900004.jpg",
+   "code": "7908346900004",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-argila-rosa-mosqueta-7908346900028": {
+   "name": "Gel argila rosa mosqueta 7908346900028",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-argila-rosa-mosqueta-7908346900028/sku-01-7908346900028.jpg",
+   "code": "7908346900028",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-argila-rosa-mosqueta-7908346900660": {
+   "name": "Gel argila rosa mosqueta 7908346900660",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-argila-rosa-mosqueta-7908346900660/sku-01-7908346900660.jpg",
+   "code": "7908346900660",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-argila-rosa-mosqueta-7908346900721-rev002": {
+   "name": "Gel argila rosa mosqueta 7908346900721-REV002",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-argila-rosa-mosqueta-7908346900721-rev002/sku-01-7908346900721_rev002.jpg",
+   "code": "7908346900721-REV002",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-esfoliante-com-pedras-vulcanicas-dermachem-make-out-7908346900998": {
+   "name": "Gel Esfoliante com Pedras Vulcânicas Dermachem Make Out 7908346900998",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-esfoliante-com-pedras-vulcanicas-dermachem-make-out-7908346900998/sku-01-7908346900998.jpg",
+   "code": "7908346900998",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-esfoliante-dermachem-enzimatico-pele-oleosa-7908346900707": {
+   "name": "Gel Esfoliante Dermachem Enzimático Pele Oleosa 7908346900707",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-esfoliante-dermachem-enzimatico-pele-oleosa-7908346900707/sku-01-7908346900707.jpg",
+   "code": "7908346900707",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-esfoliante-dermachem-rosa-mosqueta-7908346900691": {
+   "name": "Gel Esfoliante Dermachem Rosa Mosqueta 7908346900691",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-esfoliante-dermachem-rosa-mosqueta-7908346900691/sku-01-7908346900691.jpg",
+   "code": "7908346900691",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-esfoliante-dermachem-vitamina-c-7908346900714": {
+   "name": "Gel Esfoliante Dermachem Vitamina C 7908346900714",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-esfoliante-dermachem-vitamina-c-7908346900714/sku-01-7908346900714.jpg",
+   "code": "7908346900714",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-facial-acido-salicilico-dermachem-7908346903852": {
+   "name": "Gel Facial Ácido Salicílico Dermachem 7908346903852",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-facial-acido-salicilico-dermachem-7908346903852/sku-01-7908346903852.jpg",
+   "code": "7908346903852",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-facial-dermachem-peel-off-pepino-e-argila-verde-7908346900035": {
+   "name": "Gel Facial Dermachem Peel Off Pepino e Argila Verde 7908346900035",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-facial-dermachem-peel-off-pepino-e-argila-verde-7908346900035/sku-01-7908346900035.jpg",
+   "code": "7908346900035",
+   "qty": 12,
+   "total": 7800
+  },
+  "gel-facial-dermachem-vitamina-c-7908346903869": {
+   "name": "Gel Facial Dermachem Vitamina C 7908346903869",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gel-facial-dermachem-vitamina-c-7908346903869/sku-01-7908346903869.jpg",
+   "code": "7908346903869",
+   "qty": 12,
+   "total": 7800
+  },
+  "gloss-glow-chocolate-7898451968047": {
+   "name": "Gloss Glow Chocolate 7898451968047",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gloss-glow-chocolate-7898451968047/sku-01-7898451968047.jpg",
+   "code": "7898451968047",
+   "qty": 24,
+   "total": 13920
+  },
+  "gloss-labial-fantasy-teen-holografico-7898679311205": {
+   "name": "Gloss Labial Fantasy Teen Holográfico 7898679311205",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gloss-labial-fantasy-teen-holografico-7898679311205/sku-01-7898679311205.jpg",
+   "code": "7898679311205",
+   "qty": 24,
+   "total": 13200
+  },
+  "gloss-labial-melon-glow-safira-7898679311298-01": {
+   "name": "Gloss Labial Melon Glow Safira 7898679311298-01",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/gloss-labial-melon-glow-safira-7898679311298-01/sku-01-7898679311298_01.jpg",
+   "code": "7898679311298-01",
+   "qty": 24,
+   "total": 13200
+  },
+  "hidratante-corporal-dermachem-body-juice-maracuja-7908346903890": {
+   "name": "Hidratante Corporal Dermachem Body Juice Maracujá 7908346903890",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/hidratante-corporal-dermachem-body-juice-maracuja-7908346903890/sku-01-7908346903890.jpg",
+   "code": "7908346903890",
+   "qty": 12,
+   "total": 7800
+  },
+  "hidratante-facial-primer-anti-craquelamento-dermachem-makeup-7908346901056": {
+   "name": "Hidratante Facial Primer Anti-Craquelamento Dermachem Makeup 7908346901056",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/hidratante-facial-primer-anti-craquelamento-dermachem-makeup-7908346901056/sku-01-7908346901056.jpg",
+   "code": "7908346901056",
+   "qty": 12,
+   "total": 7800
+  },
+  "hidratante-kiwi-cha-verde-vegano-face-beautiful-7898975292840": {
+   "name": "Hidratante Kiwi Chá Verde Vegano Face Beautiful 7898975292840",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/hidratante-kiwi-cha-verde-vegano-face-beautiful-7898975292840/sku-01-7898975292840.jpg",
+   "code": "7898975292840",
+   "qty": 12,
+   "total": 8400
+  },
+  "lenco-demaquilante-dermachem-rosa-mosqueta-7908346903555": {
+   "name": "Lenço Demaquilante Dermachem Rosa Mosqueta 7908346903555",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/lenco-demaquilante-dermachem-rosa-mosqueta-7908346903555/sku-01-7908346903555.jpg",
+   "code": "7908346903555",
+   "qty": 12,
+   "total": 8400
+  },
+  "lip-bocao-linha-basic-7898451964322": {
+   "name": "Lip Bocão Linha Basic 7898451964322",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/lip-bocao-linha-basic-7898451964322/sku-01-7898451964322.jpg",
+   "code": "7898451964322",
+   "qty": 24,
+   "total": 13200
+  },
+  "lip-gloss-moranguinho-yvis-17898411560752": {
+   "name": "Lip Gloss Moranguinho Yvis 17898411560752",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/lip-gloss-moranguinho-yvis-17898411560752/sku-01-17898411560752.jpg",
+   "code": "17898411560752",
+   "qty": 50,
+   "total": 9000
+  },
+  "lip-gloss-sweet-honey-safira-7898451968061": {
+   "name": "Lip Gloss Sweet Honey Safira 7898451968061",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/lip-gloss-sweet-honey-safira-7898451968061/sku-01-7898451968061.jpg",
+   "code": "7898451968061",
+   "qty": 24,
+   "total": 13200
+  },
+  "mascara-de-cilios-love-rose-mia-make-376": {
+   "name": "Máscara de Cílios Love Rose Mia Make 376",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-de-cilios-love-rose-mia-make-376/sku-01-376.jpg",
+   "code": "376",
+   "qty": 24,
+   "total": 12480
+  },
+  "mascara-facial-de-argila-branca-safira-skin-care-line-7898451968252": {
+   "name": "Máscara Facial de Argila Branca Safira Skin Care Line 7898451968252",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-facial-de-argila-branca-safira-skin-care-line-7898451968252/sku-01-7898451968252.jpg",
+   "code": "7898451968252",
+   "qty": 12,
+   "total": 4920
+  },
+  "mascara-facial-de-argila-verde-safira-skin-care-line-7898451968238": {
+   "name": "Máscara Facial de Argila Verde Safira Skin Care Line 7898451968238",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-facial-de-argila-verde-safira-skin-care-line-7898451968238/sku-01-7898451968238.jpg",
+   "code": "7898451968238",
+   "qty": 12,
+   "total": 4920
+  },
+  "mascara-incolor-sobrancelha-7898451966074": {
+   "name": "Máscara Incolor Sobrancelha 7898451966074",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/mascara-incolor-sobrancelha-7898451966074/sku-01-7898451966074.jpg",
+   "code": "7898451966074",
+   "qty": 24,
+   "total": 11280
+  },
+  "meu-diario-de-maquiagem-gato-safibook-7898451960324": {
+   "name": "Meu Diário de Maquiagem Gato Safibook 7898451960324",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/meu-diario-de-maquiagem-gato-safibook-7898451960324/sku-01-7898451960324.jpg",
+   "code": "7898451960324",
+   "qty": 12,
+   "total": 20760
+  },
+  "meu-diario-de-maquiagem-gato-safibook-7898451960331": {
+   "name": "Meu Diário de Maquiagem Gato Safibook 7898451960331",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/meu-diario-de-maquiagem-gato-safibook-7898451960331/sku-01-7898451960331.jpg",
+   "code": "7898451960331",
+   "qty": 12,
+   "total": 20760
+  },
+  "meu-diario-de-maquiagem-safibook-safira-7898451965992": {
+   "name": "Meu Diário de Maquiagem - Safibook Safira 7898451965992",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/meu-diario-de-maquiagem-safibook-safira-7898451965992/sku-01-7898451965992.jpg",
+   "code": "7898451965992",
+   "qty": 12,
+   "total": 24000
+  },
+  "primer-facial-amor-anjo-202503-115b": {
+   "name": "Primer Facial Amor Anjo 202503-115B",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-facial-amor-anjo-202503-115b/sku-01-202503_115b.jpg",
+   "code": "202503-115B",
+   "qty": 24,
+   "total": 15600
+  },
+  "primer-facial-basic-safira-7898451965596": {
+   "name": "Primer Facial Basic Safira 7898451965596",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/primer-facial-basic-safira-7898451965596/sku-01-7898451965596.jpg",
+   "code": "7898451965596",
+   "qty": 24,
+   "total": 12480
+  },
+  "protetor-solar-facial-fps-60-dermachem-7908346902107": {
+   "name": "Protetor Solar Facial FPS 60 Dermachem 7908346902107",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/protetor-solar-facial-fps-60-dermachem-7908346902107/sku-01-7908346902107.jpg",
+   "code": "7908346902107",
+   "qty": 12,
+   "total": 18000
+  },
+  "protetor-solar-facial-fps-niacinamida-7908346903876": {
+   "name": "Protetor Solar Facial FPS Niacinamida 7908346903876",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/protetor-solar-facial-fps-niacinamida-7908346903876/sku-01-7908346903876.jpg",
+   "code": "7908346903876",
+   "qty": 12,
+   "total": 18000
+  },
+  "sabonete-de-banho-cereja-dermachem-7908346903968": {
+   "name": "Sabonete de Banho Cereja Dermachem 7908346903968",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-de-banho-cereja-dermachem-7908346903968/sku-01-7908346903968.jpg",
+   "code": "7908346903968",
+   "qty": 12,
+   "total": 7800
+  },
+  "sabonete-de-banho-cereja-dermachem-7908346903982": {
+   "name": "Sabonete de Banho Cereja Dermachem 7908346903982",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-de-banho-cereja-dermachem-7908346903982/sku-01-7908346903982.jpg",
+   "code": "7908346903982",
+   "qty": 12,
+   "total": 7800
+  },
+  "sabonete-demaquilante-dermachem-make-out-7908346900974": {
+   "name": "Sabonete Demaquilante Dermachem Make Out 7908346900974",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-demaquilante-dermachem-make-out-7908346900974/sku-01-7908346900974.jpg",
+   "code": "7908346900974",
+   "qty": 12,
+   "total": 7800
+  },
+  "sabonete-facial-demaquilante-dermachem-new-make-out-niacinamida-7908346902169": {
+   "name": "Sabonete Facial Demaquilante Dermachem New Make Out Niacinamida 7908346902169",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-facial-demaquilante-dermachem-new-make-out-niacinamida-7908346902169/sku-01-7908346902169.jpg",
+   "code": "7908346902169",
+   "qty": 12,
+   "total": 7800
+  },
+  "sabonete-liquido-facial-dermachem-acido-salicilico-7908346900684": {
+   "name": "Sabonete Líquido Facial Dermachem Ácido Salicílico 7908346900684",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-liquido-facial-dermachem-acido-salicilico-7908346900684/sku-01-7908346900684.jpg",
+   "code": "7908346900684",
+   "qty": 12,
+   "total": 7800
+  },
+  "sabonete-liquido-facial-dermachem-vitamina-c-7908346900677": {
+   "name": "Sabonete Líquido Facial Dermachem Vitamina C 7908346900677",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-liquido-facial-dermachem-vitamina-c-7908346900677/sku-01-7908346900677.jpg",
+   "code": "7908346900677",
+   "qty": 12,
+   "total": 7800
+  },
+  "sabonete-liquido-rosto-beautyloo-uva-face-beautiful-7908353615410": {
+   "name": "Sabonete Líquido Rosto Beautyloo Uva Face Beautiful 7908353615410",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-liquido-rosto-beautyloo-uva-face-beautiful-7908353615410/sku-01-7908353615410.jpg",
+   "code": "7908353615410",
+   "qty": 12,
+   "total": 8760
+  },
+  "sabonete-primer-pre-maquiagem-com-hialuronico-7908346900981": {
+   "name": "Sabonete Primer Pre-Maquiagem com Hialurônico 7908346900981",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/sabonete-primer-pre-maquiagem-com-hialuronico-7908346900981/sku-01-7908346900981.jpg",
+   "code": "7908346900981",
+   "qty": 12,
+   "total": 7800
+  },
+  "serum-facial-dermachem-melasma-clear-efeito-clareador-7908346903586": {
+   "name": "Sérum Facial Dermachem Melasma Clear Efeito Clareador 7908346903586",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-dermachem-melasma-clear-efeito-clareador-7908346903586/sku-01-7908346903586.jpg",
+   "code": "7908346903586",
+   "qty": 12,
+   "total": 8400
+  },
+  "serum-facial-safira-78-8451967705": {
+   "name": "Sérum Facial Safira 78-8451967705",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-safira-78-8451967705/sku-01-78_8451967705.jpg",
+   "code": "78-8451967705",
+   "qty": 12,
+   "total": 6840
+  },
+  "serum-facial-safira-7898451967699": {
+   "name": "Sérum Facial Safira 7898451967699",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-safira-7898451967699/sku-01-7898451967699.jpg",
+   "code": "7898451967699",
+   "qty": 12,
+   "total": 6840
+  },
+  "serum-facial-safira-7898451967712": {
+   "name": "Sérum Facial Safira 7898451967712",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-safira-7898451967712/sku-01-7898451967712.jpg",
+   "code": "7898451967712",
+   "qty": 12,
+   "total": 6840
+  },
+  "serum-facial-safira-7898451967729": {
+   "name": "Sérum Facial Safira 7898451967729",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-safira-7898451967729/sku-01-7898451967729.jpg",
+   "code": "7898451967729",
+   "qty": 12,
+   "total": 6840
+  },
+  "serum-facial-safira-7898451967736": {
+   "name": "Sérum Facial Safira 7898451967736",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-safira-7898451967736/sku-01-7898451967736.jpg",
+   "code": "7898451967736",
+   "qty": 12,
+   "total": 6840
+  },
+  "serum-facial-safira-7898451967743": {
+   "name": "Sérum Facial Safira 7898451967743",
+   "image": "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-safira-7898451967743/sku-01-7898451967743.jpg",
+   "code": "7898451967743",
+   "qty": 12,
+   "total": 6840
+  }
+ }
+}

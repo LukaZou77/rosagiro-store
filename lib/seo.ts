@@ -3,6 +3,7 @@ import { requiresCatalogConfirmation, reviewedOrderDescription } from "@/lib/cat
 import { reviewedCopy } from "@/lib/product-copy-reviewed";
 import type { Metadata } from "next";
 import type { CatalogProduct } from "@/lib/catalog";
+import { reviewedMerchantSku } from "@/lib/reviewed-search-metadata";
 import type { CatalogPriceRange } from "@/lib/catalog-price-range";
 import { money } from "@/lib/money";
 import { productOrderQuantityLimit } from "@/lib/product-conversion";
@@ -370,7 +371,8 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
       name: product.brand.name
     } : undefined,
     category: product.category.label,
-    sku: product.mpn || singleListedSku(product),
+    sku: product.mpn || singleListedSku(product)
+      || (canonicalSlug === product.slug ? reviewedMerchantSku(product, packagePieces, packagePrice) : undefined),
     mpn: product.mpn || undefined,
     gtin: product.gtin || undefined,
     offers: {
