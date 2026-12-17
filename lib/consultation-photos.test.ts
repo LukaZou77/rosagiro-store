@@ -7,9 +7,9 @@ import { requiresCatalogConfirmation } from "./catalog-review";
 import { GET } from "../app/catalog/consulta/[asset]/route";
 
 test("reviewed artwork is bound to the exact held listing and immutable image revision", () => {
-  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 468);
-  assert.equal(new Set(photos.map(r => r.src)).size, 356);
-  assert.equal(photos.filter(r => !r.key).length, 2);
+  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 465);
+  assert.equal(new Set(photos.map(r => r.src)).size, 353);
+  assert.equal(photos.filter(r => !r.key).length, 0);
   for (const row of photos) {
     assert.ok(row.slugs.length);
     for (const slug of row.slugs) {
@@ -19,12 +19,6 @@ test("reviewed artwork is bound to the exact held listing and immutable image re
       assert.equal(storefrontPhoto({ slug, promotionPackagePriceCents: 7000 }, row.src), row.src);
       assert.equal(storefrontPhoto({ slug }, row.src + "?v=new"), row.src + "?v=new");
       const other = "/new-primary.jpg";
-      if (!row.key) {
-        assert.deepEqual(storefrontGallery({ slug }, [other, row.src]), [other]);
-        assert.deepEqual(storefrontGallery({ slug }, [row.src, other]), [row.src, other]);
-        assert.deepEqual(storefrontGallery({ slug, promotionEnabled: true }, [other, row.src]), [other, row.src]);
-        continue;
-      }
       const id = createHash("sha256").update("rg1:" + row.sha + JSON.stringify(row.boxes)).digest("hex").slice(0, 24);
       const path = "/catalog/consulta/" + row.key;
       assert.ok(row.key.endsWith(id + ".webp"));

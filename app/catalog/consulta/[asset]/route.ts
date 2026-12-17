@@ -7,7 +7,7 @@ import photos from "@/lib/consultation-photos.json";
 // Immutable display assets generated on first request. Neither remote URL nor
 // redaction coordinates are supplied by the visitor. Never fall back to a quote.
 export const dynamic = "force-static";
-const entries = new Map(photos.filter(row => row.key).map(row => [row.key, row]));
+const entries = new Map(photos.map(row => [row.key, row]));
 const board = "/catalog/rg-20261216/is104-9b18c93b49.png";
 
 async function original(src: string) {
