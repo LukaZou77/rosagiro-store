@@ -297,7 +297,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   const searchFilters = { categorySlug, subcategory, brandName: brand, query };
   const [productPage, availabilityCounts] = await Promise.all([
     getProductPage({ ...searchFilters, sort, stockFilter, priceRange, page, pageSize: CATALOG_PAGE_SIZE }),
-    getProductAvailabilityCounts(searchFilters)
+    INVENTORY_MANAGEMENT_ENABLED ? getProductAvailabilityCounts(searchFilters) : null
   ]);
   const { products, total, totalPages } = productPage;
   if (page > Math.max(1, totalPages)) notFound();
@@ -320,8 +320,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     priceRange !== "all" ? { key: "price", label: catalogPriceRanges[priceRange].label, href: catalogHref(categorySlug, { ...currentFilters, price: undefined }) } : null
   ].filter((item): item is { key: string; label: string; href: string } => Boolean(item));
   const filterCount = activeFilters.length;
-  const readyCount = availabilityCounts.ready;
-  const outOfStockCount = availabilityCounts.out;
+  const productCountLabel = filterCount ? "Produtos encontrados" : "Produtos no catálogo";
 
   return (
     <StoreShell categories={categories}>
@@ -369,16 +368,16 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
         </div>
         <div className="catalog-summary-strip" aria-label="Resumo de compra da categoria">
           <span>
-            <strong>{readyCount}</strong>
-            {INVENTORY_MANAGEMENT_ENABLED ? "Em estoque" : "Produtos no catálogo"}
+            <strong>{availabilityCounts?.ready ?? total}</strong>
+            {availabilityCounts ? "Em estoque" : productCountLabel}
           </span>
           <span>
             <strong>{brandOptions.length}</strong>
             Marcas
           </span>
-          {INVENTORY_MANAGEMENT_ENABLED ? (
+          {availabilityCounts ? (
           <span>
-            <strong>{outOfStockCount}</strong>
+            <strong>{availabilityCounts.out}</strong>
             Sem estoque
           </span>
           ) : null}
@@ -439,8 +438,8 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
         <div>
           <h2 className="catalog-results-title">
             {isAllCategory
-              ? "Produtos disponíveis no catálogo"
-              : `Produtos disponíveis na categoria ${categoryLabel}`}
+              ? "Produtos do catálogo"
+              : `Produtos da categoria ${categoryLabel}`}
           </h2>
           <div className="catalog-results-bar">
             <div>

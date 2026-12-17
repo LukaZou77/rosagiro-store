@@ -4,6 +4,7 @@ import { reviewedCopy } from "@/lib/product-copy-reviewed";
 import type { Metadata } from "next";
 import type { CatalogProduct } from "@/lib/catalog";
 import { reviewedMerchantSku } from "@/lib/reviewed-search-metadata";
+import reviewedProductVolumes from "@/lib/reviewed-product-volumes.json";
 import type { CatalogPriceRange } from "@/lib/catalog-price-range";
 import { money } from "@/lib/money";
 import { productOrderQuantityLimit } from "@/lib/product-conversion";
@@ -14,6 +15,15 @@ import { siteConfig, siteUrl } from "@/lib/site-config";
 import type { StoreProfileView } from "@/lib/store-profile-public";
 import { storeSocialLinks } from "@/lib/store-profile-public";
 import { wholesaleReferenceUnitPriceCents } from "@/lib/wholesale-order";
+
+type ReviewedProductVolume = {
+  name: string;
+  brandSlug: string;
+  original: string;
+  replacement: string | null;
+};
+
+const reviewedVolumes: Readonly<Record<string, ReviewedProductVolume | undefined>> = reviewedProductVolumes;
 
 type BreadcrumbEntry = {
   name: string;
@@ -350,6 +360,15 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
   if (!product.active || consultationOnly || !packagePieces || !packagePrice) return null;
 
   const inStock = productOrderQuantityLimit(product) >= packagePieces;
+  const name = productDisplayName(product.name, product.brand.name);
+  const volumeReview = canonicalSlug === product.slug && !product.promotionEnabled && Object.hasOwn(reviewedVolumes, canonicalSlug)
+    ? reviewedVolumes[canonicalSlug]
+    : undefined;
+  const volume = volumeReview && volumeReview.original === product.volume
+    && volumeReview.name === name
+    && volumeReview.brandSlug === product.brand.slug
+    ? volumeReview.replacement
+    : product.volume;
   const images = Array.from(
     new Set(
       [product.image, ...reviewedFragranceGallery(product.slug, product.gallery), ...product.skus.filter((sku) => sku.active).map((sku) => sku.image)]
@@ -362,7 +381,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     "@type": "Product",
     "@id": siteUrl(`/produto/${canonicalSlug}#product`),
     url,
-    name: productDisplayName(product.name, product.brand.name),
+    name,
     description: normalizeDescription(reviewedOrderDescription(product.slug, verifiedOrderCopy(product, productEditorialDescription(product.descriptionPt), inStock)))
       || reviewedCopy(product) || productMetaDescription(product),
     ...(images.length ? { image: images } : {}),
@@ -391,7 +410,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     },
     additionalProperty: [
       { "@type": "PropertyValue", name: "Unidades por embalagem", value: String(packagePieces) },
-      { "@type": "PropertyValue", name: "Volume", value: product.volume },
+      { "@type": "PropertyValue", name: "Volume", value: volume },
       { "@type": "PropertyValue", name: "Acabamento", value: product.finish },
       ...(product.weightGrams ? [{ "@type": "PropertyValue", name: "Peso", value: `${product.weightGrams} g` }] : [])
     ].filter((item) => Boolean(item.value))

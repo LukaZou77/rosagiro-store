@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import reviewedProductVolumes from "./reviewed-product-volumes.json";
 import {
   brandDisplayDescription,
   brandIntroText,
@@ -526,4 +527,49 @@ test("catalog introductions keep complete purchasing and delivery instructions f
   }
   assert.match(categoryIntroText("Olhos e Sobrancelhas", 871), /R\$ 500,00 e suporte para montar reposição\.$/);
   assert.match(categoryIntroText("Todas as categorias", 2567, true), /atendimento para lojistas\.$/);
+});
+
+test("reviewed product volumes change only the matched Product JSON-LD property", () => {
+  const entries = Object.entries(reviewedProductVolumes);
+  assert.equal(entries.length, 218);
+  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 207);
+
+  const volumeProperty = (data: ReturnType<typeof productJsonLd>) =>
+    data?.additionalProperty.find((entry) => entry.name === "Volume");
+
+  for (const [slug, entry] of entries) {
+    const product = {
+      ...sampleProduct,
+      slug,
+      name: entry.name,
+      brand: { ...sampleProduct.brand, slug: entry.brandSlug },
+      volume: entry.original,
+      weightGrams: 950
+    };
+    const data = productJsonLd(product);
+    assert.ok(data, slug);
+    if (entry.replacement === null) {
+      assert.equal(volumeProperty(data), undefined, slug);
+    } else {
+      assert.equal(volumeProperty(data)?.value, entry.replacement, slug);
+    }
+
+    const baseline = productJsonLd({ ...product, volume: "unreviewed volume" });
+    assert.ok(baseline, slug);
+    const withoutVolume = (row: NonNullable<typeof data>) => ({
+      ...row,
+      additionalProperty: row.additionalProperty.filter((property) => property.name !== "Volume")
+    });
+    assert.deepEqual(withoutVolume(data), withoutVolume(baseline), slug);
+    assert.equal(volumeProperty(baseline)?.value, "unreviewed volume", slug);
+
+    assert.equal(volumeProperty(productJsonLd(product, "unreviewed-canonical"))?.value, entry.original, slug);
+    assert.equal(volumeProperty(productJsonLd({ ...product, slug: "unreviewed-slug" }, slug))?.value, entry.original, slug);
+    assert.equal(volumeProperty(productJsonLd({ ...product, slug: "unreviewed-slug" }))?.value, entry.original, slug);
+    assert.equal(volumeProperty(productJsonLd({ ...product, name: `${product.name} – variant` }))?.value, entry.original, slug);
+    assert.equal(volumeProperty(productJsonLd({ ...product, brand: { ...product.brand, slug: "other-brand" } }))?.value, entry.original, slug);
+    assert.equal(volumeProperty(productJsonLd({ ...product, promotionEnabled: true }))?.value, entry.original, slug);
+    assert.equal(product.volume, entry.original, slug);
+    assert.equal(product.weightGrams, 950, slug);
+  }
 });
