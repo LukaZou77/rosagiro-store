@@ -11,7 +11,8 @@ const original = [
   { slug: alias, descriptionPt: "Wholesale terms", active: true, updatedAt: new Date(0), priceCents: 670, baseBoxPieces: 24, baseBoxPriceCents: 16080, brand: { name: "ViVai" } },
   { slug: canonical, descriptionPt: "", active: true, updatedAt: new Date(0), priceCents: 670, baseBoxPieces: 24, baseBoxPriceCents: 16080, brand: { name: "ViVai" } }
 ].map(row => ({ ...row, image: "/photo.jpg", name: "Produto", mpn: "MP1" }));
-let rows = original;
+type ProductFixture = Omit<(typeof original)[number], "mpn"> & { mpn: string | null };
+let rows: ProductFixture[] = original;
 
 mock.module(pathToFileURL(resolve(import.meta.dirname, "db.ts")).href, {
   namedExports: {
@@ -68,4 +69,16 @@ test("includes only the exact reviewed item while the source image and reference
   assert.deepEqual(await productSitemapEntries(), []);
   rows = [{ ...row, image: "other", descriptionPt: "Merchant update" }];
   assert.equal((await productSitemapEntries()).length, 1);
+});
+
+test("an item reviewed without an MPN requires the same image and still-empty MPN", async (t) => {
+  t.after(() => { rows = original; });
+  const example = Object.entries(reviewed).find(([, item]) => item.mpn === null);
+  assert.ok(example);
+  const [slug, source] = example;
+  const row = { ...original[0], ...source, slug, descriptionPt: "" };
+  rows = [row];
+  assert.equal((await productSitemapEntries()).length, 1);
+  rows = [{ ...row, mpn: "new-reference" }, { ...row, image: "/replacement.jpg" }];
+  assert.deepEqual(await productSitemapEntries(), []);
 });
