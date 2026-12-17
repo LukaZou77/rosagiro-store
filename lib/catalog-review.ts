@@ -88,6 +88,12 @@ export const catalogReviewSlugs = [
   // WhatsApp only until the HB86231 lot and AL7703 availability are confirmed.
   "discoteen-batom-no-stress-hb86231",
   "alleva-primer-facial-matte-al7703",
+  // Pending confirmation of pack quantities, shade assortment or conflicting prices.
+  "lip-gloss-com-chaveiro-sarah-s-beauty-s6733",
+  "po-compacto-toque-special-ts01132b",
+  "base-de-maquiagem-em-po-dalla-vegano-dl0206",
+  "batom-liquido-matte-hidra-vivai-3399-1-1",
+  "batom-liquido-long-last-safira-7898679310468-01",
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];

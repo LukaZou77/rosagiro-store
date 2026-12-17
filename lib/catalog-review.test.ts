@@ -49,6 +49,12 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
     "discoteen-batom-no-stress-hb86231",
     "alleva-primer-facial-matte-al7703",
+    // Pending confirmation of pack quantities, shade assortment or conflicting prices.
+    "lip-gloss-com-chaveiro-sarah-s-beauty-s6733",
+    "po-compacto-toque-special-ts01132b",
+    "base-de-maquiagem-em-po-dalla-vegano-dl0206",
+    "batom-liquido-matte-hidra-vivai-3399-1-1",
+    "batom-liquido-long-last-safira-7898679310468-01",
     // No matching item in the current wholesale catalog. Leave other variants available.
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
@@ -119,6 +125,9 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
   assert.equal(slugs.filter(historicalPhotoNotice).length, 61);
   assert.equal(requiresCatalogConfirmation({ slug: "jummyju-lenco-facial-removedor-de-maquiagem-30-unidades" }), false);
   assert.equal(historicalPhotoNotice("discoteen-batom-no-stress-hb86231"), null);
+  assert.equal(historicalPhotoNotice("lip-gloss-com-chaveiro-sarah-s-beauty-s6733"), null);
+  assert.equal(requiresCatalogConfirmation({ slug: "lapis-de-olho-marrom-febella-lo3023" }), false);
+  assert.equal(requiresCatalogConfirmation({ slug: "lapis-de-olho-marrom-febella-l3023z50" }), false);
   assert.equal(historicalPhotoNotice("pinca-para-cilios-com-acabamento-colorido-la-bella"), null);
   for (const slug of slugs) {
     const product = { ...fixture, slug };
