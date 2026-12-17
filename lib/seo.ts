@@ -21,6 +21,8 @@ type ReviewedProductVolume = {
   brandSlug: string;
   original: string;
   replacement: string | null;
+  allowPromotion?: boolean;
+  netContent?: boolean;
 };
 
 const reviewedVolumes: Readonly<Record<string, ReviewedProductVolume | undefined>> = reviewedProductVolumes;
@@ -361,14 +363,16 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
 
   const inStock = productOrderQuantityLimit(product) >= packagePieces;
   const name = productDisplayName(product.name, product.brand.name);
-  const volumeReview = canonicalSlug === product.slug && !product.promotionEnabled && Object.hasOwn(reviewedVolumes, canonicalSlug)
+  const volumeReview = canonicalSlug === product.slug && Object.hasOwn(reviewedVolumes, canonicalSlug)
     ? reviewedVolumes[canonicalSlug]
     : undefined;
-  const volume = volumeReview && volumeReview.original === product.volume
+  const matchedVolume = volumeReview && volumeReview.original === product.volume
     && volumeReview.name === name
     && volumeReview.brandSlug === product.brand.slug
-    ? volumeReview.replacement
-    : product.volume;
+    && (!product.promotionEnabled || volumeReview.allowPromotion === true)
+    ? volumeReview
+    : undefined;
+  const volume = matchedVolume ? matchedVolume.replacement : product.volume;
   const images = Array.from(
     new Set(
       [product.image, ...reviewedFragranceGallery(product.slug, product.gallery), ...product.skus.filter((sku) => sku.active).map((sku) => sku.image)]
@@ -410,7 +414,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     },
     additionalProperty: [
       { "@type": "PropertyValue", name: "Unidades por embalagem", value: String(packagePieces) },
-      { "@type": "PropertyValue", name: "Volume", value: volume },
+      { "@type": "PropertyValue", name: matchedVolume?.netContent ? "Conteúdo líquido" : "Volume", value: volume },
       { "@type": "PropertyValue", name: "Acabamento", value: product.finish },
       ...(product.weightGrams ? [{ "@type": "PropertyValue", name: "Peso", value: `${product.weightGrams} g` }] : [])
     ].filter((item) => Boolean(item.value))

@@ -531,8 +531,8 @@ test("catalog introductions keep complete purchasing and delivery instructions f
 
 test("reviewed product volumes change only the matched Product JSON-LD property", () => {
   const entries = Object.entries(reviewedProductVolumes);
-  assert.equal(entries.length, 816);
-  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 724);
+  assert.equal(entries.length, 1336);
+  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 1053);
 
   const volumeProperty = (data: ReturnType<typeof productJsonLd>) =>
     data?.additionalProperty.find((entry) => entry.name === "Volume");
@@ -556,17 +556,24 @@ test("reviewed product volumes change only the matched Product JSON-LD property"
       continue;
     }
     assert.ok(data, slug);
-    if (entry.replacement === null) {
+    const content = data.additionalProperty.find((property) => property.name === "Conteúdo líquido");
+    if ("netContent" in entry && entry.netContent) {
+      assert.equal(content?.value, entry.replacement, slug);
+      assert.match(String(entry.replacement), /\bg\b/, slug);
+      assert.equal(volumeProperty(data), undefined, slug);
+    } else if (entry.replacement === null) {
       assert.equal(volumeProperty(data), undefined, slug);
     } else {
       assert.equal(volumeProperty(data)?.value, entry.replacement, slug);
     }
 
+    assert.equal(data.additionalProperty.filter((p) => ["Volume", "Conteúdo líquido"].includes(p.name)).length,
+      entry.replacement === null ? 0 : 1, slug);
     const baseline = productJsonLd({ ...product, volume: "unreviewed volume" });
     assert.ok(baseline, slug);
     const withoutVolume = (row: NonNullable<typeof data>) => ({
       ...row,
-      additionalProperty: row.additionalProperty.filter((property) => property.name !== "Volume")
+      additionalProperty: row.additionalProperty.filter((property) => !["Volume", "Conteúdo líquido"].includes(property.name))
     });
     assert.deepEqual(withoutVolume(data), withoutVolume(baseline), slug);
     assert.equal(volumeProperty(baseline)?.value, "unreviewed volume", slug);
@@ -576,7 +583,19 @@ test("reviewed product volumes change only the matched Product JSON-LD property"
     assert.equal(volumeProperty(productJsonLd({ ...product, slug: "unreviewed-slug" }))?.value, entry.original, slug);
     assert.equal(volumeProperty(productJsonLd({ ...product, name: `${product.name} – variant` }))?.value, entry.original, slug);
     assert.equal(volumeProperty(productJsonLd({ ...product, brand: { ...product.brand, slug: "other-brand" } }))?.value, entry.original, slug);
-    assert.equal(volumeProperty(productJsonLd({ ...product, promotionEnabled: true }))?.value, entry.original, slug);
+    const promoted = { ...product, promotionEnabled: true };
+    const promotedData = productJsonLd(promoted);
+    assert.ok(promotedData, slug);
+    if (slug === "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16") {
+      assert.equal(entry.original, "8 cm");
+      assert.equal(volumeProperty(promotedData), undefined);
+      const changed = productJsonLd({ ...promoted, volume: "9 cm" });
+      assert.ok(changed);
+      assert.equal(volumeProperty(changed)?.value, "9 cm");
+      assert.deepEqual(withoutVolume(promotedData), withoutVolume(changed));
+    } else {
+      assert.equal(volumeProperty(promotedData)?.value, entry.original, slug);
+    }
     assert.equal(product.volume, entry.original, slug);
     assert.equal(product.weightGrams, 950, slug);
   }
