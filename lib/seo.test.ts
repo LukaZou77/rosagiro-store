@@ -548,7 +548,7 @@ test("reviewed product volumes change only the matched Product JSON-LD property"
     };
     const data = productJsonLd(product);
     // This reviewed volume is retained for reopening, but no offer is valid during the hold.
-    if (slug === "fenzza-base-liquida-una-bf07") {
+    if (slug === "fenzza-base-liquida-una-bf07" || slug === "amor-anjo-po-de-banana-8aeeca01") {
       assert.equal(data, null);
       assert.equal(productJsonLd({ ...product, volume: "unreviewed volume" }), null);
       assert.equal(product.volume, entry.original);

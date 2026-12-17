@@ -79,6 +79,9 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     // Sales pack and manufacturer display differ. Confirm both Balm Creamy Mel listings.
     "balm-creamy-mel-vivai-3359-1-1",
     "balm-creamy-mel-vivai-335911",
+    // Resolve the supplier reference and the number of kits before reopening these listings.
+    "kit-de-duas-esponjas-para-maquiagem-la-bella",
+    "amor-anjo-po-de-banana-8aeeca01",
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
@@ -472,4 +475,11 @@ test("Balm Creamy Mel needs a confirmed sales pack without holding Gloss Bani", 
   for (const slug of ["gloss-magico-bani-vivai-3320-1-1", "gloss-magico-bani-vivai-332011"]) {
     assert.equal(requiresCatalogConfirmation({ slug }), false);
   }
+});
+
+test("inquiry-only supplier references do not replace later merchant copy", () => {
+  assert.equal(requiresCatalogConfirmation({ slug: "kit-de-duas-esponjas-para-maquiagem-la-bella" }), true);
+  assert.equal(reviewedProductDetail("kit-de-duas-esponjas-para-maquiagem-la-bella", [], "Nova embalagem").description, "Nova embalagem");
+  assert.equal(requiresCatalogConfirmation({ slug: "amor-anjo-po-de-banana-8aeeca01" }), true);
+  assert.equal(reviewedProductDetail("amor-anjo-po-de-banana-8aeeca01", [], "Nova embalagem").description, "Nova embalagem");
 });

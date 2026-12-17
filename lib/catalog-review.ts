@@ -123,6 +123,9 @@ export const catalogReviewSlugs = [
   // Sales pack and manufacturer display differ. Confirm both Balm Creamy Mel listings.
   "balm-creamy-mel-vivai-3359-1-1",
   "balm-creamy-mel-vivai-335911",
+  // Resolve the supplier reference and the number of kits before reopening these listings.
+  "kit-de-duas-esponjas-para-maquiagem-la-bella",
+  "amor-anjo-po-de-banana-8aeeca01",
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];
@@ -219,6 +222,15 @@ export function reviewedFragranceGallery(slug: string, gallery: string[]) {
 
 export function reviewedProductDetail(slug: string, gallery: string[], description: string) {
   gallery = reviewedFragranceGallery(slug, gallery);
+  // Keep confirmed product details while a disputed supplier code or pack count is on hold.
+  if (slug === "kit-de-duas-esponjas-para-maquiagem-la-bella" && requiresCatalogConfirmation({ slug }) &&
+      description === "Unidade de venda: kit. LB02-31-1: Duas esponjas triangulares com fita para apoio dos dedos, em embalagem individual. LB02-31-4: Duas esponjas com fita para apoio dos dedos, uma redonda e outra triangular. LB02-31-3: Duas esponjas com formato de coração e fita para apoio dos dedos. LB02-31-2: Duas esponjas redondas com fita para apoio dos dedos. Pacote com 12 kits. Cores e disponibilidade a confirmar com o atendimento.") {
+    return { gallery, description: "Cada kit La Bella contém duas esponjas com fita para os dedos. As fotos mostram os modelos LB02-31-1, LB02-31-2, LB02-31-3 e LB02-31-4. Informe o modelo pelo WhatsApp para confirmar a quantidade de kits por pacote e a cotação." };
+  }
+  if (slug === "amor-anjo-po-de-banana-8aeeca01" && requiresCatalogConfirmation({ slug }) &&
+      description === "13 g Caixa master: 96 unidades; preço da caixa master sob consulta. Referência do fabricante sob consulta: cabeçalho AM-PA001 e expositor AM-PT001.") {
+    return { gallery, description: "O Pó de Banana da Amor Anjo vem em pote amarelo de 13 g. Confirme pelo WhatsApp a referência da embalagem, a quantidade e a cotação atual." };
+  }
   // The supplier has stopped offering this variant. The old case quote must not appear in the description.
   if (slug === "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e" && requiresCatalogConfirmation({ slug }) &&
       description === "Espuma de limpeza para rosto e corpo; embalagem com válvula pump. Caixa master com 48 peças; valor R$ 282,72 preservado literalmente, sem correção aritmética.") {
