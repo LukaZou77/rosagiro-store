@@ -41,6 +41,12 @@ const reopenedDescriptions = new Map([
   ["base-hidratante-pink-tint-pink21-cs6374", "Base hidratante Pink Tint PINK21 CS6374."],
   ["base-liquida-soft-blend-miss-corina-d-004", "Base líquida Soft Blend Miss Corina D-004."],
   ["agua-termal-fresh-mist-hudamoji-hdbc011", "Água termal Fresh Mist Hudamoji HDBC011."],
+  ["hon-gloss-labial-banana-split-com-chaveiro-lp-014", "Gloss labial Banana Split com chaveiro HON, modelo LP-014."],
+  ["kaliya-beauty-gloss-labial-ice-cream-77066", "Gloss labial Ice Cream Kaliya Beauty, modelo 77066."],
+  ["sarah-s-beauty-kit-gloss-e-batom-matte-s8386", "Kit gloss e batom matte Sarah's Beauty, modelo S8386."],
+  ["sombra-flor-protetor-labial-de-manteiga-de-cacau", "Protetor labial de manteiga de cacau Sombra Flor."],
+  ["vivai-balm-labial-bloomy-3426-1-1", "Balm labial Bloomy ViVai, modelo 3426.1.1."],
+  ["yoyo-maquiamor-base-liquida-yyc-0169-a", "Base líquida Yoyo Maquiamor, modelo YYC-0169-A."],
 ]);
 
 export function reviewedOrderDescription(slug: string, description: string) {

@@ -97,13 +97,19 @@ test("Ardell and green cleanser sell in lots of 12, with no hold on the existing
   }
 });
 
-test("the five confirmed packs reopen with the original full package total and no obsolete hold copy", () => {
+test("confirmed packs keep their original full package totals without obsolete consultation copy", () => {
   const cases = [
     ["alinhador-anti-frizz-wax-stick-pink21-cs7129", 12, 11160, "Alinhador anti-frizz Wax Stick PINK21 CS7129."],
     ["aozy-gloss-labial-sweet-life-al211", 24, 15600, "Gloss labial Sweet Life AOZY, modelo AL211."],
     ["base-hidratante-pink-tint-pink21-cs6374", 24, 14160, "Base hidratante Pink Tint PINK21 CS6374."],
     ["base-liquida-soft-blend-miss-corina-d-004", 36, 27000, "Base líquida Soft Blend Miss Corina D-004."],
     ["agua-termal-fresh-mist-hudamoji-hdbc011", 24, 32380, "Água termal Fresh Mist Hudamoji HDBC011."],
+    ["hon-gloss-labial-banana-split-com-chaveiro-lp-014", 24, 14400, "Gloss labial Banana Split com chaveiro HON, modelo LP-014."],
+    ["kaliya-beauty-gloss-labial-ice-cream-77066", 24, 13200, "Gloss labial Ice Cream Kaliya Beauty, modelo 77066."],
+    ["sarah-s-beauty-kit-gloss-e-batom-matte-s8386", 24, 13920, "Kit gloss e batom matte Sarah's Beauty, modelo S8386."],
+    ["sombra-flor-protetor-labial-de-manteiga-de-cacau", 100, 15000, "Protetor labial de manteiga de cacau Sombra Flor."],
+    ["vivai-balm-labial-bloomy-3426-1-1", 36, 12240, "Balm labial Bloomy ViVai, modelo 3426.1.1."],
+    ["yoyo-maquiamor-base-liquida-yyc-0169-a", 24, 21600, "Base líquida Yoyo Maquiamor, modelo YYC-0169-A."],
   ] as const;
   for (const [slug, pieces, priceCents, text] of cases) {
     const descriptionPt = text + " Disponibilidade sob consulta.";
