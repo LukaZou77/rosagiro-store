@@ -96,7 +96,6 @@ export const catalogReviewSlugs = [
   "discoteen-batom-no-stress-hb86231",
   "alleva-primer-facial-matte-al7703",
   // Pending confirmation of pack quantities, shade assortment or conflicting prices.
-  "lip-gloss-com-chaveiro-sarah-s-beauty-s6733",
   "po-compacto-toque-special-ts01132b",
   "base-de-maquiagem-em-po-dalla-vegano-dl0206",
   "batom-liquido-matte-hidra-vivai-3399-1-1",
@@ -125,6 +124,10 @@ const heldSlugs = new Set(catalogReviewSlugs);
 const quoteReviewSlugs = new Set(consultationListings);
 
 export function requiresCatalogConfirmation(product: {
+  baseBoxPieces?: number | null;
+  baseBoxPriceCents?: number | null;
+  priceCents?: number | null;
+  wholesalePackage?: string | null;
   slug?: string;
   stockStatus?: string | null;
   promotionEnabled?: boolean | null;
@@ -132,6 +135,11 @@ export function requiresCatalogConfirmation(product: {
 }) {
   if (!product.slug) return false;
   if (heldSlugs.has(product.slug)) return true;
+  // Older cached rows and the supplier label still say 24 for this 12-piece display.
+  if (product.slug === "lip-gloss-com-chaveiro-sarah-s-beauty-s6733") {
+    return product.baseBoxPieces !== 12 || product.baseBoxPriceCents !== 12600 ||
+      product.priceCents !== 1050 || product.wholesalePackage !== "Caixa com 12 unidades: R$ 126,00.";
+  }
   return product.stockStatus === "Sob consulta" && !product.promotionEnabled &&
     product.promotionPackagePriceCents == null && quoteReviewSlugs.has(product.slug);
 }

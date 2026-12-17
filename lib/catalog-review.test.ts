@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { amoraShadeLink, catalogReviewSlugs, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
 import { productShortStockLabel, productStockTone } from "./product-conversion";
-import { productCardPricing, productWholesaleOrderQuantityLimit } from "./product-wholesale";
+import { productCardPricing, productWholesaleLineTotalCents, productWholesaleOrderQuantityLimit } from "./product-wholesale";
 import { isProductStockConsultationRequired } from "./source-catalog-product";
 import { buildCartWhatsAppHref, buildProductWhatsAppHref } from "./whatsapp";
 import { productJsonLd, productMetaDescription } from "./seo";
@@ -51,7 +51,6 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "discoteen-batom-no-stress-hb86231",
     "alleva-primer-facial-matte-al7703",
     // Pending confirmation of pack quantities, shade assortment or conflicting prices.
-    "lip-gloss-com-chaveiro-sarah-s-beauty-s6733",
     "po-compacto-toque-special-ts01132b",
     "base-de-maquiagem-em-po-dalla-vegano-dl0206",
     "batom-liquido-matte-hidra-vivai-3399-1-1",
@@ -389,5 +388,29 @@ test("long inquiry summaries retain their product references without quoting a p
     const summary = productMetaDescription(product);
     assert.ok(summary.includes(ref) && summary.includes("WhatsApp") && summary.length <= 130);
     assert.doesNotMatch(summary, /R\$/);
+  }
+});
+
+test("S6733 is sold only as the confirmed 12-piece box, including in existing carts", () => {
+  const box = {
+    slug: "lip-gloss-com-chaveiro-sarah-s-beauty-s6733", stockStatus: "Em estoque",
+    priceCents: 1050, baseBoxPieces: 12, baseBoxPriceCents: 12600,
+    wholesalePackage: "Caixa com 12 unidades: R$ 126,00."
+  };
+  assert.equal(requiresCatalogConfirmation(box), false);
+  assert.deepEqual(productCardPricing(box).package, { pieces: 12, priceCents: 12600 });
+  assert.equal(productCardPricing(box).unitPriceCents, 1050);
+  assert.equal(productWholesaleLineTotalCents(box, 1), 0);
+  assert.equal(productWholesaleLineTotalCents(box, 12), 12600);
+  assert.equal(productWholesaleLineTotalCents(box, 24), 25200);
+  for (const stale of [
+    { ...box, baseBoxPieces: 24 }, { ...box, baseBoxPriceCents: 25200 },
+    { ...box, baseBoxPieces: null }, { ...box, priceCents: 525 },
+    { ...box, wholesalePackage: "Caixa com 24 unidades: R$ 126,00." }
+  ]) {
+    assert.equal(requiresCatalogConfirmation(stale), true);
+    assert.equal(productWholesaleOrderQuantityLimit(stale, false), 0);
+    assert.equal(productCardPricing(stale).package, null);
+    assert.equal(productWholesaleLineTotalCents(stale, 24), 0);
   }
 });
