@@ -11,7 +11,7 @@ const details = new Map(Object.entries(detailCopy));
 function matchesDetail(product: CatalogProduct, text: string) {
   const row = details.get(product.slug);
   if (!row || !product.active || product.promotionEnabled || product.promotionPackagePriceCents != null
-    || product.compareAtPriceCents != null || product.stockStatus !== "Em estoque"
+    || product.compareAtPriceCents != null || product.stockStatus !== ("stock" in row ? row.stock : "Em estoque")
     || product.name !== row.name || product.mpn !== row.mpn || product.image !== row.image
     || product.priceCents !== row.unit || product.baseBoxPieces !== row.qty || product.baseBoxPriceCents !== row.total
     || product.wholesalePackage !== row.terms || product.descriptionPt !== row.raw || text !== row.before

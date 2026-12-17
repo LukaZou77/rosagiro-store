@@ -11,7 +11,7 @@ test("reviewed descriptions match the full product, sales terms and active varia
   for (const [slug, v] of Object.entries(details)) {
     const product = {
       slug, name: v.name, image: v.image, mpn: v.mpn, gallery: v.gallery, active: true,
-      priceCents: v.unit, stockStatus: "Em estoque", descriptionPt: v.raw, wholesalePackage: v.terms,
+      priceCents: v.unit, stockStatus: "stock" in v ? v.stock : "Em estoque", descriptionPt: v.raw, wholesalePackage: v.terms,
       baseBoxPieces: v.qty, baseBoxPriceCents: v.total,
       skus: v.variants.map(code => ({ code, active: true })).reverse()
     } as CatalogProduct;
@@ -21,7 +21,7 @@ test("reviewed descriptions match the full product, sales terms and active varia
     assert.ok(!v.pt.includes("Disponibilidade sob consulta"));
     for (const diff of [{ promotionEnabled: true }, { compareAtPriceCents: v.total + 1 }, { promotionPackagePriceCents: 1 },
       { name: "other" }, { active: false }, { mpn: "other" }, { slug: slug + "-alternate" }, { image: "new" },
-      { gallery: ["new"] }, { descriptionPt: "edit" }, { stockStatus: "Sob consulta" }, { wholesalePackage: "other" },
+      { gallery: ["new"] }, { descriptionPt: "edit" }, { stockStatus: "stock" in v ? "Em estoque" : "Sob consulta" }, { wholesalePackage: "other" },
       { priceCents: v.unit + 1 }, { baseBoxPieces: v.qty + 1 }, { baseBoxPriceCents: v.total + 1 },
       { skus: [{ code: "added", active: true }] }]) {
       assert.equal(verifiedOrderCopy({ ...product, ...diff } as CatalogProduct, v.before, true), v.before);
