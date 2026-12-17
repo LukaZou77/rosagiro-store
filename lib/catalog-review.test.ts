@@ -328,7 +328,7 @@ test("scoped pack and missing-source holds keep confirmed matches out of the con
 });
 
 test("identityReview protects only the newly reviewed references, keeping the confirmed packs and promotions available", () => {
-  assert.equal(pending.identityReview.length, 3);
+  assert.equal(pending.identityReview.length, 4);
   for (const slug of pending.identityReview) {
     assert.equal(requiresCatalogConfirmation({ slug }), true);
     assert.equal(reviewedWholesaleText({ slug, wholesalePackage: "Caixa com preço antigo" }), "Confirme o preço e a quantidade por embalagem pelo WhatsApp.");
