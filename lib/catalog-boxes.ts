@@ -70,20 +70,20 @@ const boards: Record<string, Board> = {
     ]
   },
   "eusou-gel-fixador-para-cabelos-220g": {
-    id: "rgdrive_7df07a29cde11bb5044530ae", price: 650, pieces: 12, parentTotal: 7800,
+    id: "rgdrive_7df07a29cde11bb5044530ae", price: 650, pieces: 5, parentTotal: 3250,
     status: "Sob consulta", storeLot: true,
     parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1APi9v05L9fXKXiOBkdwgrpvjtgKawUlc/ea202fc686117ff4da110b5304820f742883749e2ec68aaa1baa6a87ab37c4b9.jpg",
-    packing: "12 potes de 220 g",
-    description: "O gel fixador Eusou vem em potes de 220 g. Os números 1 e 2 têm efeito de brilho molhado. O 3 indica fixação forte e o 4, extra forte. A RosaGiro vende em lotes de 12 potes da opção escolhida.",
-    lotText: "Lote de venda da RosaGiro com 12 potes de 220 g da mesma referência.",
+    packing: "5 potes de 220 g",
+    description: "O gel fixador Eusou vem em potes de 220 g. Os números 1 e 2 têm efeito de brilho molhado. O 3 indica fixação forte e o 4, extra forte. A RosaGiro vende em lotes de 5 potes da opção escolhida.",
+    lotText: "Lote de venda da RosaGiro com 5 potes de 220 g da mesma referência.",
     options: [
-      { code: "EUSOU-GEL-1", label: "Nº 1 · Médio, brilho molhado", total: 7800,
+      { code: "EUSOU-GEL-1", label: "Nº 1 · Médio, brilho molhado", total: 3250,
         id: "rgsku_4d4baa4b0eeaeb24745ae0cd", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1WCybQehlzlAN3PJGb_7GHI54-jJK4BKS/0a0ad1099ca9d677d05d33492fb94a6eef1d0adbe7bf9e21394316fa33e0936c.jpg" },
-      { code: "EUSOU-GEL-2", label: "Nº 2 · Forte, brilho molhado", total: 7800,
+      { code: "EUSOU-GEL-2", label: "Nº 2 · Forte, brilho molhado", total: 3250,
         id: "rgsku_6383d555c480831b1a83cb0c", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1qTXEG4a5AKuf3RiEE3eNSvf8emS_32Xc/06b0112c5c45447ad20582f3d97618a4e3a83954772a846ad850c791dace167c.jpg" },
-      { code: "EUSOU-GEL-3", label: "Nº 3 · Forte", total: 7800,
+      { code: "EUSOU-GEL-3", label: "Nº 3 · Forte", total: 3250,
         id: "rgsku_c359e13a77c0d8a3921fa6e8", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1NzPG94QiqOzLeXEUuwfF6H6bx_IVjzOc/797bbf3f8bb1c7d802e0c2ee2f8ad9139d3b5950d96ddf41d1e3c8812bac05db.jpg" },
-      { code: "EUSOU-GEL-4", label: "Nº 4 · Extra forte", total: 7800,
+      { code: "EUSOU-GEL-4", label: "Nº 4 · Extra forte", total: 3250,
         id: "rgsku_3978f1e896e85f1f94cddbdf", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1APi9v05L9fXKXiOBkdwgrpvjtgKawUlc/ea202fc686117ff4da110b5304820f742883749e2ec68aaa1baa6a87ab37c4b9.jpg" },
     ]
   },

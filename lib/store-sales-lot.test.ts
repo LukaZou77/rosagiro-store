@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fiveLots from "./verified-five-lots.json";
 import test from "node:test";
 import { hasStoreSalesLot, isStoreSalesLot, salesTermsForDisplay } from "./store-sales-lot";
 
@@ -19,4 +20,18 @@ test("store lots are limited to the reviewed slug, quantity and price", () => {
   assert.equal(isStoreSalesLot({ ...lot, packagePriceCents: null }), false);
   assert.equal(isStoreSalesLot({ ...lot, slug: "other" }), false);
   assert.equal(isStoreSalesLot({ slug: "amor-anjo-kit-de-lip-gloss-popfruit-am-kt011", packagePieces: 6, packagePriceCents: 12000 }), true);
+});
+
+test("unit-only offers are exact five-item lots, independent of the old twelve-item minimum", () => {
+  for (const [slug, total] of Object.entries(fiveLots)) {
+    assert.ok(Number.isSafeInteger(total) && total > 0 && total % 5 === 0);
+    const line = { slug, packagePieces: 5, packagePriceCents: total };
+    assert.equal(isStoreSalesLot(line), true);
+    assert.equal(isStoreSalesLot({ ...line, packagePriceCents: total + 1 }), false);
+    assert.equal(isStoreSalesLot({ ...line, packagePieces: 12, packagePriceCents: total / 5 * 12 }), false);
+    assert.equal(isStoreSalesLot({ ...line, slug: slug + "-different" }), false);
+    const offer = "Lote com 5 unidades.";
+    assert.equal(salesTermsForDisplay(slug, "Unidade de venda: unidade. " + offer, 5, total), offer);
+    assert.equal(hasStoreSalesLot([{ slug, baseBoxPieces: 5, baseBoxPriceCents: total, promotionEnabled: true }]), false);
+  }
 });

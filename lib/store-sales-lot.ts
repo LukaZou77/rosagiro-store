@@ -1,3 +1,4 @@
+import fiveLots from "./verified-five-lots.json";
 import saleUnits from "./verified-sale-lots.json";
 
 const verifiedLots = new Map(Object.entries(saleUnits));
@@ -5,6 +6,7 @@ const verifiedLots = new Map(Object.entries(saleUnits));
 // A store sales lot does not establish the manufacturer's pack size.
 // Match only the reviewed listings at their approved quantity and total (in cents).
 const salesLots = new Map<string, readonly [number, number]>([
+  ...Object.entries(fiveLots).map(([slug, total]) => [slug, [5, total]] as const),
   ["alleva-body-splash-coconut-candy-al5006", [5, 4250]],
   ["alleva-body-splash-love-mist-al5007", [5, 4250]],
   ["body-splash-face-beautiful-bella-100ml-7908353616363", [5, 3100]],
@@ -12,36 +14,36 @@ const salesLots = new Map<string, readonly [number, number]>([
   ["amor-anjo-kit-de-lip-gloss-popfruit-am-kt011", [6, 12000]],
   ["batom-soft-matte-barbie-com-chaveiro-porta-batom-fenzza-bar014", [12, 33120]],
   ["body-splash-barbie-by-nath-araujo-fenzza-bar030", [12, 14520]],
-  ["body-splash-oceanic-dubai-toque-special-200-ml-ts5510058", [12, 9600]],
-  ["body-splash-onix-dubai-toque-special-200-ml-ts5510059", [12, 10800]],
-  ["body-splash-tropical-dubai-toque-special-200-ml-ts5510055", [12, 10800]],
-  ["creme-hidratante-corporal-em-pote-rosa-miss-corina-n-001", [12, 36000]],
+  ["body-splash-oceanic-dubai-toque-special-200-ml-ts5510058", [5, 4000]],
+  ["body-splash-onix-dubai-toque-special-200-ml-ts5510059", [5, 4500]],
+  ["body-splash-tropical-dubai-toque-special-200-ml-ts5510055", [5, 4500]],
+  ["creme-hidratante-corporal-em-pote-rosa-miss-corina-n-001", [5, 15000]],
   ["fixador-de-maquiagem-fix-power-em-aerossol-yvisy-150-ml-85-g-vs2507", [12, 10200]],
-  ["fixador-de-maquiagem-fix-power-toque-special-150-ml-fix-ts", [12, 10200]],
+  ["fixador-de-maquiagem-fix-power-toque-special-150-ml-fix-ts", [5, 4250]],
   ["geleia-hidratante-corporal-misscare-by-miss-rose-200-g", [12, 8760]],
-  ["la-bella-pinca-para-sobrancelhas-cabo-decorado-lb05-01-01", [12, 25200]],
-  ["lencos-demaquilantes-antioleosidade-alleva-al8101", [12, 6000]],
-  ["lencos-demaquilantes-com-acido-hialuronico-alleva-al8100", [12, 6000]],
-  ["lencos-demaquilantes-com-blend-de-vitaminas-alleva-al8102", [12, 6000]],
-  ["lencos-demaquilantes-com-carvao-ativado-alleva-al8103", [12, 6000]],
-  ["lencos-demaquilantes-com-rosa-mosqueta-alleva-al8106", [12, 6000]],
-  ["lencos-demaquilantes-com-vitamina-c-alleva-al8107", [12, 6000]],
-  ["mascara-capilar-phalle-hair-3-minutos-milagrosos-phallebeauty-50-g-ph0912", [12, 8640]],
-  ["mousse-de-limpeza-facial-com-colageno-alleva-150-ml-al0803", [12, 9000]],
-  ["paleta-de-sombras-aloha-com-18-cores-e-espelho-eye-18024", [12, 22800]],
-  ["paleta-de-sombras-com-5-cores-e-estojo-rosa-ilustrado-qy-004", [12, 9600]],
-  ["paleta-de-sombras-com-9-cores-e-espelho-estojo-ilustrado-eye-0931", [12, 12600]],
-  ["paleta-de-sombras-give-me-gourmet-com-9-cores-e-espelho-yy-7777", [12, 12600]],
-  ["paleta-de-sombras-lovely-com-18-cores-e-espelho-eye-18003", [12, 22800]],
-  ["perfume-asad-bourbon-lattafa-30-ml", [12, 31200]],
-  ["perfume-asad-lattafa-50-ml", [12, 48000]],
-  ["perfume-yara-moi-lattafa-30-ml", [12, 31200]],
-  ["perfume-yara-rosa-lattafa-100-ml", [12, 90000]],
+  ["la-bella-pinca-para-sobrancelhas-cabo-decorado-lb05-01-01", [5, 10500]],
+  ["lencos-demaquilantes-antioleosidade-alleva-al8101", [5, 2500]],
+  ["lencos-demaquilantes-com-acido-hialuronico-alleva-al8100", [5, 2500]],
+  ["lencos-demaquilantes-com-blend-de-vitaminas-alleva-al8102", [5, 2500]],
+  ["lencos-demaquilantes-com-carvao-ativado-alleva-al8103", [5, 2500]],
+  ["lencos-demaquilantes-com-rosa-mosqueta-alleva-al8106", [5, 2500]],
+  ["lencos-demaquilantes-com-vitamina-c-alleva-al8107", [5, 2500]],
+  ["mascara-capilar-phalle-hair-3-minutos-milagrosos-phallebeauty-50-g-ph0912", [5, 3600]],
+  ["mousse-de-limpeza-facial-com-colageno-alleva-150-ml-al0803", [5, 3750]],
+  ["paleta-de-sombras-aloha-com-18-cores-e-espelho-eye-18024", [5, 9500]],
+  ["paleta-de-sombras-com-5-cores-e-estojo-rosa-ilustrado-qy-004", [5, 4000]],
+  ["paleta-de-sombras-com-9-cores-e-espelho-estojo-ilustrado-eye-0931", [5, 5250]],
+  ["paleta-de-sombras-give-me-gourmet-com-9-cores-e-espelho-yy-7777", [5, 5250]],
+  ["paleta-de-sombras-lovely-com-18-cores-e-espelho-eye-18003", [5, 9500]],
+  ["perfume-asad-bourbon-lattafa-30-ml", [5, 13000]],
+  ["perfume-asad-lattafa-50-ml", [5, 20000]],
+  ["perfume-yara-moi-lattafa-30-ml", [5, 13000]],
+  ["perfume-yara-rosa-lattafa-100-ml", [5, 37500]],
   ["sabonete-liquido-facial-stitch-fenzza-100-ml-dis195", [12, 8280]],
-  ["serum-efervescente-fizz-bubble-acido-hialuronico-alleva-al7043", [12, 10200]],
-  ["serum-efervescente-fizz-bubble-coenzima-q10-alleva-al7041", [12, 10200]],
-  ["serum-efervescente-fizz-bubble-niacinamida-alleva-al7042", [12, 10200]],
-  ["serum-efervescente-fizz-bubble-rosa-mosqueta-alleva-al7040", [12, 10200]]
+  ["serum-efervescente-fizz-bubble-acido-hialuronico-alleva-al7043", [5, 4250]],
+  ["serum-efervescente-fizz-bubble-coenzima-q10-alleva-al7041", [5, 4250]],
+  ["serum-efervescente-fizz-bubble-niacinamida-alleva-al7042", [5, 4250]],
+  ["serum-efervescente-fizz-bubble-rosa-mosqueta-alleva-al7040", [5, 4250]]
 ]);
 
 // The catalog unit prefix drives the reference price. Display the actual sales terms.
