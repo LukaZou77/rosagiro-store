@@ -440,6 +440,55 @@ export async function getProductCount(options: ProductQueryOptions = {}) {
   return countProducts(options, productWhere(options, codeMatches));
 }
 
+// An interactive transaction owns one pg connection. Prisma otherwise starts
+// these four relation reads together. Keep the same snapshot and batch by page.
+async function readPageCards(tx: Prisma.TransactionClient, ids: string[]): Promise<SelectedCardProduct[]> {
+  if (!ids.length) return [];
+  const { brand, category, inventory, skus, ...fields } = productCardSelect;
+  const products = await tx.product.findMany({
+    where: { id: { in: ids } },
+    select: { ...fields, brandId: true, categoryId: true }
+  });
+  const brands = await tx.brand.findMany({
+    where: { id: { in: [...new Set(products.map(p => p.brandId))] } },
+    select: { id: true, ...brand.select }
+  });
+  const categories = await tx.category.findMany({
+    where: { id: { in: [...new Set(products.map(p => p.categoryId))] } },
+    select: { id: true, ...category.select }
+  });
+  const inventories = await tx.inventory.findMany({
+    where: { productId: { in: ids } },
+    select: { productId: true, ...inventory.select }
+  });
+  const variants = await tx.productSku.findMany({
+    where: { productId: { in: ids } },
+    select: { productId: true, ...skus.select },
+    orderBy: skus.orderBy
+  });
+  const brandById = new Map(brands.map(({ id, ...value }) => [id, value]));
+  const categoryById = new Map(categories.map(({ id, ...value }) => [id, value]));
+  const inventoryByProduct = new Map(inventories.map(({ productId, ...value }) => [productId, value]));
+  const skusByProduct = new Map<string, SelectedCardProduct["skus"]>();
+  for (const { productId, ...variant } of variants) {
+    const group = skusByProduct.get(productId) ?? [];
+    group.push(variant);
+    skusByProduct.set(productId, group);
+  }
+  return products.map(({ brandId, categoryId, ...product }) => {
+    const brand = brandById.get(brandId);
+    const category = categoryById.get(categoryId);
+    if (!brand || !category) throw new Error("Missing required catalog relation");
+    return {
+      ...product,
+      brand,
+      category,
+      inventory: inventoryByProduct.get(product.id) ?? null,
+      skus: skusByProduct.get(product.id) ?? []
+    };
+  });
+}
+
 export async function getProductPage(options: ProductQueryOptions & {
   page?: number;
   pageSize?: number;
@@ -465,9 +514,7 @@ export async function getProductPage(options: ProductQueryOptions & {
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
       const page = Math.min(requestedPage, totalPages);
       const pageIds = filteredIds.slice((page - 1) * pageSize, page * pageSize);
-      const pageProducts = pageIds.length
-        ? await tx.product.findMany({ where: { id: { in: pageIds } }, select: productCardSelect })
-        : [];
+      const pageProducts = await readPageCards(tx, pageIds);
       const productById = new Map(pageProducts.map((product) => [product.id, product]));
       const products = pageIds.flatMap((id) => {
         const product = productById.get(id);
