@@ -1,4 +1,7 @@
 import type { CatalogProduct } from "@/lib/catalog";
+import { createHash } from "node:crypto";
+import { requiresCatalogConfirmation } from "./catalog-review";
+import consultationCopy from "./reviewed-consultation-search.json";
 import data from "./reviewed-search-data.json";
 import packs from "./reviewed-pack-copy.json";
 
@@ -7,6 +10,17 @@ const titles = new Map<string, Identity & { volumeMl: number; title: string }>(O
 const summaries = new Map<string, Identity & { label: string }>(Object.entries(data.summaries));
 const skus = new Map(Object.entries(data.skus));
 const packCopy = new Map(Object.entries(packs));
+const consultations = new Map<string, { source: string; description: string }>(Object.entries(consultationCopy));
+
+// An editorial description is valid only for the reviewed listing and variants.
+// Hash just these fields so we don't ship duplicate supplier copy and photo URLs.
+export function consultationSignature(p: CatalogProduct) {
+  return createHash("sha256").update(JSON.stringify([
+    p.id, p.slug, p.name, p.brand.name, p.category.slug, p.subcategory, p.mpn, p.gtin,
+    p.volume, p.descriptionPt, p.image, p.gallery, p.stockStatus, p.wholesalePackage,
+    p.skus.map(s => [s.code, s.name, s.image, s.active])
+  ])).digest("hex");
+}
 
 // Full supplier references may include a variant suffix omitted from the display name.
 // Require an exact photo, single active selection and unchanged pack before using it.
@@ -29,6 +43,12 @@ function matches(product: CatalogProduct, entry: Identity) {
 export function reviewedSearchMetadata(product: CatalogProduct, title: string, description: string) {
   const current = { title, description };
   if (!product.active || product.promotionEnabled) return current;
+  const consultation = consultations.get(product.slug);
+  if (consultation && product.promotionPackagePriceCents == null && requiresCatalogConfirmation(product)
+    && description === "Confirme estoque, preço e quantidade por embalagem pelo WhatsApp."
+    && consultation.source === consultationSignature(product)) {
+    return { title, description: consultation.description };
+  }
   const heading = titles.get(product.slug);
   if (heading && matches(product, heading) && title === product.name) {
     const volume = product.descriptionPt.match(/^(\d+) ml(?:\s|$)/);
