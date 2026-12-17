@@ -11,6 +11,7 @@ test("reviewed artwork is bound to the exact held listing and immutable image re
   assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 603);
   assert.equal(new Set(photos.map(r => r.src)).size, 485);
   assert.equal(new Set(consultationListings).size, 36);
+  assert.equal(requiresCatalogConfirmation({ slug: "unrelated", stockStatus: "Sob consulta" }), false);
   assert.equal(photos.filter(r => !r.key).length, 0);
   for (const row of photos) {
     assert.ok(row.slugs.length);
@@ -18,7 +19,11 @@ test("reviewed artwork is bound to the exact held listing and immutable image re
       const byStatus = consultationListings.includes(slug);
       const listing = byStatus ? { slug, stockStatus: "Sob consulta" } : { slug };
       assert.equal(requiresCatalogConfirmation({ slug }), !byStatus);
+      assert.equal(requiresCatalogConfirmation(listing), true);
       if (byStatus) {
+        assert.equal(requiresCatalogConfirmation({ slug, stockStatus: "Em estoque" }), false);
+        assert.equal(requiresCatalogConfirmation({ ...listing, promotionEnabled: true }), false);
+        assert.equal(requiresCatalogConfirmation({ ...listing, promotionPackagePriceCents: 7000 }), false);
         assert.equal(storefrontPhoto({ slug }, row.src), row.src);
         assert.equal(storefrontPhoto({ slug, stockStatus: "Em estoque" }, row.src), row.src);
       }

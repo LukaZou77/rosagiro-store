@@ -1,3 +1,4 @@
+import consultationListings from "./consultation-status-photos.json";
 import pending from "./pending-wholesale-references.json";
 import { retiredProductRoutes } from "./catalog-redirects";
 
@@ -116,8 +117,20 @@ export const catalogReviewSlugs = [
 
 const heldSlugs = new Set(catalogReviewSlugs);
 
-export function requiresCatalogConfirmation(product: { slug?: string }) {
-  return Boolean(product.slug && heldSlugs.has(product.slug));
+// These 36 already-inquiry-only listings had supplier quotes in both copy and photos.
+// Use the same scope for all public surfaces and release the mask when status changes.
+const quoteReviewSlugs = new Set(consultationListings);
+
+export function requiresCatalogConfirmation(product: {
+  slug?: string;
+  stockStatus?: string | null;
+  promotionEnabled?: boolean | null;
+  promotionPackagePriceCents?: number | null;
+}) {
+  if (!product.slug) return false;
+  if (heldSlugs.has(product.slug)) return true;
+  return product.stockStatus === "Sob consulta" && !product.promotionEnabled &&
+    product.promotionPackagePriceCents == null && quoteReviewSlugs.has(product.slug);
 }
 
 // Another shade assortment, not a replacement SKU or a canonical alias.

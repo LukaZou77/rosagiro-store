@@ -1,3 +1,4 @@
+import { requiresCatalogConfirmation } from "./catalog-review";
 import { productDisplayName } from "./display-text";
 import data from "./verified-order-copy.json";
 import detailCopy from "./verified-detail-copy.json";
@@ -23,6 +24,12 @@ function matchesDetail(product: CatalogProduct, text: string) {
 // Strip a superseded supplier notice only on the exact, sellable pack that
 // was reviewed. A changed price, variant, image or description needs a new check.
 export function verifiedOrderCopy(product: CatalogProduct, text: string, orderable: boolean) {
+  // The public image no longer contains the supplier's quote.
+  if (product.slug === "cosmetic-set-love-rain-lr91135" && requiresCatalogConfirmation(product) &&
+      product.descriptionPt === text && text === "Cosmetic Set Love Rain. Referência LR91135. Imagem integral do fornecedor com preço e apresentação comercial. Confirme disponibilidade e composição antes de fechar o pedido.") {
+    return "Cosmetic Set Love Rain. Referência LR91135. Confirme disponibilidade e composição antes de fechar o pedido.";
+  }
+
   const reviewedText = orderable && matchesDetail(product, text);
   if (reviewedText) return reviewedText;
   const pack = orderable && matchedPack(product);

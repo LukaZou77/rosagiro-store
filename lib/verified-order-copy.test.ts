@@ -59,3 +59,12 @@ test("supplier notice corrections are restricted to the reviewed orderable packa
     assert.equal(verifiedOrderCopy(p, "new", true), "new");
   }
 });
+
+test("only the reviewed LR91135 inquiry copy drops the obsolete image-price sentence", () => {
+  const text = "Cosmetic Set Love Rain. Referência LR91135. Imagem integral do fornecedor com preço e apresentação comercial. Confirme disponibilidade e composição antes de fechar o pedido.";
+  const product = { slug: "cosmetic-set-love-rain-lr91135", stockStatus: "Sob consulta", descriptionPt: text } as CatalogProduct;
+  assert.equal(verifiedOrderCopy(product, text, false), "Cosmetic Set Love Rain. Referência LR91135. Confirme disponibilidade e composição antes de fechar o pedido.");
+  assert.equal(verifiedOrderCopy({ ...product, stockStatus: "Em estoque" }, text, false), text);
+  assert.equal(verifiedOrderCopy({ ...product, promotionEnabled: true }, text, false), text);
+  assert.equal(verifiedOrderCopy(product, text + " Novo.", false), text + " Novo.");
+});
