@@ -2,7 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CatalogProduct } from "./catalog";
 import data from "./reviewed-search-data.json";
+import packs from "./reviewed-pack-copy.json";
+import { verifiedOrderCopy } from "./verified-order-copy";
 import { reviewedMerchantSku, reviewedSearchMetadata } from "./reviewed-search-metadata";
+
+test("photo-confirmed sales units preserve original text and codes on changes", () => {
+  for (const [slug, item] of Object.entries(packs)) {
+    const priceCents = item.total / item.qty;
+    const sku = { code: item.code, name: item.code, image: item.image, active: true, priceCents };
+    const p = { slug, name: item.name, image: item.image, gallery: [item.gallery], priceCents, stockStatus: "Em estoque",
+      active: true, baseBoxPriceCents: item.total, baseBoxPieces: item.qty, descriptionPt: item.before, skus: [sku] } as CatalogProduct;
+    assert.equal(verifiedOrderCopy(p, "original", true), item.pt);
+    assert.equal(verifiedOrderCopy(p, "original", false), "original");
+    assert.equal(reviewedMerchantSku(p, item.qty, item.total), item.code);
+    for (const diff of [{ descriptionPt: "edited" }, { gallery: [] }, { image: "new" }, { promotionEnabled: true },
+      { baseBoxPieces: 24 }, { skus: [] }, { priceCents: priceCents + 1 }, { stockStatus: "Sob consulta" }]) {
+      assert.equal(verifiedOrderCopy({ ...p, ...diff }, "original", true), "original");
+      assert.equal(reviewedMerchantSku({ ...p, ...diff }, item.qty, item.total), undefined);
+    }
+  }
+});
 
 test("only the verified volumes are eligible for the search title", () => {
   for (const [slug, item] of Object.entries(data.titles)) {

@@ -1,10 +1,26 @@
 import type { CatalogProduct } from "@/lib/catalog";
 import data from "./reviewed-search-data.json";
+import packs from "./reviewed-pack-copy.json";
 
 type Identity = { name: string; mpn: string | null; image: string };
 const titles = new Map<string, Identity & { volumeMl: number; title: string }>(Object.entries(data.titles));
 const summaries = new Map<string, Identity & { label: string }>(Object.entries(data.summaries));
 const skus = new Map(Object.entries(data.skus));
+const packCopy = new Map(Object.entries(packs));
+
+// Full supplier references may include a variant suffix omitted from the display name.
+// Require an exact photo, single active selection and unchanged pack before using it.
+export function matchedPack(product: CatalogProduct) {
+  const pack = packCopy.get(product.slug);
+  if (!pack || !product.active || product.promotionEnabled || product.mpn || product.stockStatus !== "Em estoque"
+    || product.name !== pack.name || product.descriptionPt !== pack.before || product.image !== pack.image
+    || product.gallery.length !== 1 || product.gallery[0] !== pack.gallery || product.skus.length !== 1
+    || product.baseBoxPieces !== pack.qty || product.baseBoxPriceCents !== pack.total
+    || product.priceCents * pack.qty !== pack.total) return undefined;
+  const [sku] = product.skus;
+  if (sku.active && sku.code === pack.code && sku.name === pack.code && sku.priceCents === product.priceCents
+    && sku.image === pack.image) return pack;
+}
 
 function matches(product: CatalogProduct, entry: Identity) {
   return product.name === entry.name && product.mpn === entry.mpn && product.image === entry.image;
@@ -30,6 +46,8 @@ export function reviewedSearchMetadata(product: CatalogProduct, title: string, d
 
 // An internal SKU can identify one verified listing, never an MPN, GTIN or group of variants.
 export function reviewedMerchantSku(product: CatalogProduct, pieces: number, price: number) {
+  const pack = matchedPack(product);
+  if (pack && pack.qty === pieces && pack.total === price) return pack.code;
   const item = skus.get(product.slug);
   if (!item || !product.active || product.promotionEnabled || product.mpn || product.skus.length !== 1
     || item.qty !== pieces || item.total !== price || item.name !== product.name || item.image !== product.image
