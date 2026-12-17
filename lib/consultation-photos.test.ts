@@ -8,8 +8,8 @@ import { requiresCatalogConfirmation } from "./catalog-review";
 import { GET } from "../app/catalog/consulta/[asset]/route";
 
 test("reviewed artwork is bound to the exact held listing and immutable image revision", () => {
-  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 625);
-  assert.equal(new Set(photos.map(r => r.src)).size, 507);
+  assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 626);
+  assert.equal(new Set(photos.map(r => r.src)).size, 508);
   assert.equal(new Set(consultationListings).size, 36);
   assert.equal(requiresCatalogConfirmation({ slug: "unrelated", stockStatus: "Sob consulta" }), false);
   assert.equal(photos.filter(r => !r.key).length, 0);

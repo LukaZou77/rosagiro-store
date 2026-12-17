@@ -82,6 +82,15 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     // Resolve the supplier reference and the number of kits before reopening these listings.
     "kit-de-duas-esponjas-para-maquiagem-la-bella",
     "amor-anjo-po-de-banana-8aeeca01",
+    // Conflicting references, quantities, prices or mandatory shade selection.
+    "corretivo-liquido-matte-amar-make-6019-02",
+    "base-e-corretivo-liquido-amor-anjo-2-em-1-skin-evolution-am-mc015",
+    "bobbi-rara-lip-oil-lapis-labial-brb-048164",
+    "iluminador-po-de-fada-bobbi-rara-bnn-004-150",
+    "paleta-de-sombras-bobbi-rara-bb5185",
+    "iluminador-liquido-febella-ilu50113",
+    "caneta-delineadora-ruby-rose-game-on-hb-2201",
+    "brilho-labial-roll-on-fadarinas-safira-7898451962069-02",
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
