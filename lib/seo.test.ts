@@ -531,8 +531,8 @@ test("catalog introductions keep complete purchasing and delivery instructions f
 
 test("reviewed product volumes change only the matched Product JSON-LD property", () => {
   const entries = Object.entries(reviewedProductVolumes);
-  assert.equal(entries.length, 218);
-  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 207);
+  assert.equal(entries.length, 240);
+  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 229);
 
   const volumeProperty = (data: ReturnType<typeof productJsonLd>) =>
     data?.additionalProperty.find((entry) => entry.name === "Volume");
