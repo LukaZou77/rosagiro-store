@@ -34,10 +34,6 @@ function bytesLabel(bytes: number) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function fileKey(file: File) {
-  return `${file.name}-${file.size}-${file.lastModified}`;
-}
-
 function updateInputFiles(input: HTMLInputElement | null, images: PendingImage[]) {
   if (!input) return;
   const transfer = new DataTransfer();
@@ -55,6 +51,8 @@ export function AdminProductGalleryManager({ currentImage, gallery, isEdit }: Ad
     currentImage ? { type: "existing", value: currentImage } : { type: "none", value: "" }
   );
   const [message, setMessage] = useState("");
+  const [checking, setChecking] = useState(false);
+  const checkingLabel = t("Verificando imagens…", "正在检查图片…");
 
   const activeExisting = existingImages.filter((image) => !image.removed);
   const activeCount = activeExisting.length + pendingImages.length;
@@ -71,50 +69,66 @@ export function AdminProductGalleryManager({ currentImage, gallery, isEdit }: Ad
   );
 
   function syncPendingImages(nextImages: PendingImage[]) {
-    setPendingImages((current) => {
-      for (const image of current) {
-        if (!nextImages.some((nextImage) => nextImage.key === image.key)) URL.revokeObjectURL(image.previewUrl);
-      }
-      updateInputFiles(fileInputRef.current, nextImages);
-      pendingImagesRef.current = nextImages;
-      return nextImages;
-    });
+    updateInputFiles(fileInputRef.current, nextImages);
+    for (const image of pendingImagesRef.current) {
+      if (!nextImages.some((nextImage) => nextImage.key === image.key)) URL.revokeObjectURL(image.previewUrl);
+    }
+    pendingImagesRef.current = nextImages;
+    setPendingImages(nextImages);
   }
 
-  function onSelectFiles(files: FileList | null) {
+  async function onSelectFiles(input: HTMLInputElement) {
     setMessage("");
-    if (!files?.length) return;
+    const selected = Array.from(input.files ?? []);
+    if (!selected.length) {
+      updateInputFiles(input, pendingImages);
+      return;
+    }
 
-    const selected = Array.from(files);
     const errors: string[] = [];
-    const accepted: PendingImage[] = [];
+    const accepted: { key: string; file: File }[] = [];
     const existingKeys = new Set(pendingImages.map((image) => image.key));
-
-    for (const file of selected) {
-      const key = fileKey(file);
-      if (existingKeys.has(key) || accepted.some((image) => image.key === key)) continue;
-      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-        errors.push(`${file.name}: ${t("use JPG, PNG ou WebP.", "请使用 JPG、PNG 或 WebP。")}`);
-        continue;
+    // The native input temporarily holds only the latest selection. Block form
+    // submission until it contains the complete, ordered list again.
+    input.setCustomValidity(checkingLabel);
+    setChecking(true);
+    try {
+      for (const file of selected) {
+        if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+          errors.push(`${file.name}: ${t("use JPG, PNG ou WebP.", "请使用 JPG、PNG 或 WebP。")}`);
+          continue;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          errors.push(`${file.name}: ${t("máximo 5MB.", "最大 5MB。")}`);
+          continue;
+        }
+        let key: string;
+        try {
+          const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+          key = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+        } catch {
+          // Without Web Crypto, keep distinct slots and let the server deduplicate.
+          key = `pending-${existingKeys.size}`;
+          while (existingKeys.has(key)) key += "-";
+        }
+        if (fileInputRef.current !== input) return;
+        if (existingKeys.has(key)) continue;
+        if (accepted.length >= remainingSlots) {
+          errors.push(t(`A galeria aceita no máximo ${PRODUCT_GALLERY_LIMIT} imagens.`, `商品图库最多支持 ${PRODUCT_GALLERY_LIMIT} 张图片。`));
+          break;
+        }
+        existingKeys.add(key);
+        accepted.push({ key, file });
       }
-      if (file.size > MAX_IMAGE_BYTES) {
-        errors.push(`${file.name}: ${t("máximo 5MB.", "最大 5MB。")}`);
-        continue;
-      }
-      accepted.push({ key, file, previewUrl: URL.createObjectURL(file) });
-    }
 
-    const availableSlots = PRODUCT_GALLERY_LIMIT - activeExisting.length - pendingImages.length;
-    if (accepted.length > availableSlots) {
-      for (const image of accepted.slice(availableSlots)) URL.revokeObjectURL(image.previewUrl);
-      accepted.length = Math.max(0, availableSlots);
-      errors.push(t(`A galeria aceita no máximo ${PRODUCT_GALLERY_LIMIT} imagens.`, `商品图库最多支持 ${PRODUCT_GALLERY_LIMIT} 张图片。`));
+      const nextImages = [...pendingImages, ...accepted.map((image) => ({ ...image, previewUrl: URL.createObjectURL(image.file) }))];
+      syncPendingImages(nextImages);
+      if (primary.type === "none" && nextImages[0]) setPrimary({ type: "upload", value: nextImages[0].key });
+      if (errors.length) setMessage(errors.join(" "));
+    } finally {
+      input.setCustomValidity("");
+      setChecking(false);
     }
-
-    const nextImages = [...pendingImages, ...accepted];
-    syncPendingImages(nextImages);
-    if (primary.type === "none" && nextImages[0]) setPrimary({ type: "upload", value: nextImages[0].key });
-    if (errors.length) setMessage(errors.join(" "));
   }
 
   function removePending(key: string) {
@@ -155,7 +169,7 @@ export function AdminProductGalleryManager({ currentImage, gallery, isEdit }: Ad
       {primaryUploadIndex >= 0 ? <input type="hidden" name="primaryUploadIndex" value={String(primaryUploadIndex)} /> : null}
       {primary.type === "upload" && primaryUploadIndex === 0 ? <input type="hidden" name="firstUploadAsPrimary" value="on" /> : null}
 
-      <div className="product-gallery-grid">
+      <div className="product-gallery-grid" inert={checking}>
         {existingImages.map((image) => (
           <div className={`product-gallery-slot ${image.removed ? "is-removed" : ""}`} key={image.path}>
             <img src={image.path} alt="" loading="lazy" />
@@ -173,7 +187,7 @@ export function AdminProductGalleryManager({ currentImage, gallery, isEdit }: Ad
               <input checked={image.removed} type="checkbox" onChange={() => toggleExistingRemoved(image.path)} />
               {t("Remover", "移除")}
             </label>
-            {image.removed ? <small className="product-gallery-warning">{t("Será removida ao salvar.", "保存后将被删除。")}</small> : null}
+            {image.removed ? <small className="product-gallery-warning">{t("Ao salvar, a foto sai desta galeria. O arquivo será mantido.", "保存后将从该图库移除，原文件保留。")}</small> : null}
           </div>
         ))}
 
@@ -204,15 +218,15 @@ export function AdminProductGalleryManager({ currentImage, gallery, isEdit }: Ad
         ))}
       </div>
 
-      <label className="product-upload-field">
-        {t("Enviar novas imagens", "上传新图片")}
+      <label className="product-upload-field" inert={checking}>
+        {checking ? checkingLabel : t("Enviar novas imagens", "上传新图片")}
         <input
           ref={fileInputRef}
           name="galleryFiles"
           type="file"
           accept="image/jpeg,image/png,image/webp"
           multiple
-          onChange={(event) => onSelectFiles(event.currentTarget.files)}
+          onChange={(event) => void onSelectFiles(event.currentTarget)}
         />
       </label>
       <p className="table-note">

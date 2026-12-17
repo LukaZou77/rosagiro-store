@@ -130,6 +130,17 @@ export function proxy(request: NextRequest) {
     return new NextResponse("Invalid catalog query", { status: 400 });
   }
 
+  // The storefront home has no native multipart form. Don't let an unrelated
+  // form submission reach the server-action decoder. Preserve framework fetch
+  // actions and all form targets in admin, checkout and the API.
+  if (pathname === "/" && request.method === "POST" && !request.headers.has("next-action") &&
+      request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() === "multipart/form-data") {
+    return new NextResponse(null, {
+      status: 405,
+      headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" }
+    });
+  }
+
   if (isProtectedMutation(request) && !isSameOrigin(request)) {
     return new NextResponse("Forbidden", { status: 403 });
   }

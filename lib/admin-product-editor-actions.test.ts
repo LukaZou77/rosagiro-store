@@ -5,27 +5,48 @@ import { emptyPriceAdjustment } from "./product-price-adjustment";
 
 const moduleUrl = (path: string) => new URL(path, import.meta.url).href;
 const slug = "produto-teste";
+const otherSlug = "outro-produto-teste";
 const oldImage = `/uploads/products/${slug}/anterior.png`;
 const newImage = `/uploads/products/${slug}/nova.png`;
+type ProductImages = { image: string; gallery: string[]; trayImage: string | null };
 let authenticated = true;
 let duplicateSlug = false;
-let failTransaction = false;
-let failCleanup = false;
+let uploadFailed = false;
+let transactionOutcome: "saved" | "rejected" | "commit-response-lost" = "saved";
 
 function newCalls() {
   return {
     reads: [] as string[], uploads: [] as string[], deletions: [] as string[][],
-    writes: [] as string[], revalidated: [] as string[], transactions: 0
+    writes: [] as string[], revalidated: [] as string[], transactions: 0,
+    savedProductImages: {} as Record<string, ProductImages>,
+    savedSkuImages: [] as Array<string | null>
   };
 }
 let calls = newCalls();
 
+function recordProductImages(id: string, { image, gallery, trayImage }: ProductImages) {
+  calls.savedProductImages[id] = { image, gallery, trayImage };
+}
+
 const tx = {
   product: {
-    update: async () => { calls.writes.push("update product"); },
-    create: async () => { calls.writes.push("create product"); return { id: "product-1", slug }; }
+    update: async ({ where, data }: { where: { id: string }; data: ProductImages }) => {
+      calls.writes.push("update product");
+      recordProductImages(where.id, data);
+    },
+    create: async ({ data }: { data: ProductImages }) => {
+      calls.writes.push("create product");
+      recordProductImages("created-product", data);
+      return { id: "created-product", slug };
+    }
   },
-  productSku: { aggregate: async () => ({ _sum: { quantity: null }, _count: { _all: 0 } }) },
+  productSku: {
+    aggregate: async () => ({ _sum: { quantity: null }, _count: { _all: 0 } }),
+    updateMany: async ({ data }: { data: { image: string | null } }) => {
+      calls.writes.push("update sku");
+      calls.savedSkuImages.push(data.image);
+    }
+  },
   inventory: {
     upsert: async () => { calls.writes.push("upsert inventory"); },
     create: async () => { calls.writes.push("create inventory"); }
@@ -38,11 +59,19 @@ mock.module(moduleUrl("./auth.ts"), { exports: {
   requireAdmin: () => undefined, setAdminSession: () => undefined, verifyPassword: () => undefined
 } });
 mock.module(moduleUrl("./db.ts"), { exports: { prisma: {
-  product: { findUnique: async ({ where }: { where: { slug?: string; id?: string } }) => {
-    calls.reads.push(where.slug ? "slug" : "product");
-    if (where.slug) return duplicateSlug ? { id: "existing-product", deletedAt: null } : null;
-    return { slug, image: oldImage, gallery: [oldImage] };
-  } },
+  product: {
+    findUnique: async ({ where }: { where: { slug?: string; id?: string } }) => {
+      calls.reads.push(where.slug ? "slug" : "product");
+      if (where.slug) return duplicateSlug ? { id: "existing-product", deletedAt: null } : null;
+      return { slug: where.id === "product-2" ? otherSlug : slug, image: oldImage, gallery: [oldImage] };
+    },
+    findMany: async () => [{ id: "product-1", slug, image: oldImage, gallery: [oldImage] }],
+    deleteMany: async ({ where }: { where: { id: { in: string[] }; deletedAt: { not: null } } }) => {
+      assert.deepEqual(where, { id: { in: ["product-1"] }, deletedAt: { not: null } });
+      calls.writes.push("delete product");
+      return { count: 1 };
+    }
+  },
   brand: { findUnique: async () => { calls.reads.push("brand"); return { id: "brand-1" }; } },
   category: { findUnique: async () => { calls.reads.push("category"); return { id: "category-1" }; } },
   productSubcategory: { findUnique: async () => {
@@ -51,8 +80,10 @@ mock.module(moduleUrl("./db.ts"), { exports: { prisma: {
   } },
   $transaction: async (operation: (database: typeof tx) => Promise<unknown>) => {
     calls.transactions++;
-    if (failTransaction) throw new Error("Failed transaction");
-    return operation(tx);
+    if (transactionOutcome === "rejected") throw new Error("Failed transaction");
+    const result = await operation(tx);
+    if (transactionOutcome === "commit-response-lost") throw new Error("Lost commit response");
+    return result;
   }
 } } });
 mock.module(moduleUrl("./product-price-adjustment-server.ts"), { exports: {
@@ -62,14 +93,14 @@ mock.module(moduleUrl("./product-price-adjustment-server.ts"), { exports: {
 mock.module(moduleUrl("./product-images.ts"), { exports: {
   ...productImages,
   saveProductImageUploads: async (productSlug: string, files: File[]) => {
+    if (!files.length) return [];
     assert.equal(productSlug, slug);
     calls.uploads.push(...files.map((file) => file.name));
+    if (uploadFailed) throw new Error("Falha no envio das imagens.");
     return files.map(() => newImage);
   },
-  deleteProductImages: async (productSlug: string, images: string[]) => {
-    assert.equal(productSlug, slug);
+  deleteProductImages: async (_productSlug: string, images: string[]) => {
     calls.deletions.push(images);
-    if (failCleanup) throw new Error("Failed storage cleanup");
   }
 } });
 mock.module("next/cache", { exports: {
@@ -79,13 +110,13 @@ mock.module("next/cache", { exports: {
 } });
 mock.module("next/navigation", { exports: { redirect: (path: string) => { throw new Error(`REDIRECT:${path}`); } } });
 
-const { createProductAction, updateProductDetailAction } = await import("../app/admin/actions");
+const { createProductAction, permanentlyDeleteProductsAction, updateProductDetailAction } = await import("../app/admin/actions");
 
 beforeEach(() => {
   authenticated = true;
   duplicateSlug = false;
-  failTransaction = false;
-  failCleanup = false;
+  uploadFailed = false;
+  transactionOutcome = "saved";
   calls = newCalls();
 });
 
@@ -122,9 +153,7 @@ test("duplicate slug returns an editable error with no upload or create", async 
   assert.deepEqual(calls, { ...newCalls(), reads: ["slug"] });
 });
 
-test("a saved update still redirects with its filters when deleting an old image fails", async (t) => {
-  failCleanup = true;
-  t.mock.method(console, "error", () => undefined);
+test("a saved update detaches the old gallery image and redirects with its filters", async () => {
   await assert.rejects(updateProductDetailAction(productForm()), (error: Error) => {
     assert.match(error.message, /^REDIRECT:/);
     const redirect = new URL(error.message.slice("REDIRECT:".length), "https://admin.invalid");
@@ -136,17 +165,83 @@ test("a saved update still redirects with its filters when deleting an old image
   assert.equal(calls.transactions, 1);
   assert.deepEqual(calls.writes, ["update product", "upsert inventory"]);
   assert.deepEqual(calls.uploads, ["nova.png"]);
-  assert.deepEqual(calls.deletions, [[oldImage]]);
+  assert.deepEqual(calls.savedProductImages["product-1"], { image: newImage, gallery: [newImage], trayImage: null });
+  assert.deepEqual(calls.deletions, []);
   assert.ok(calls.revalidated.includes(`/produto/${slug}`));
 });
 
-test("transaction errors keep both forms editable and clean only their new uploads", async () => {
-  failTransaction = true;
+test("removing a gallery image preserves use of the same image in the tray and a SKU", async () => {
+  const form = productForm();
+  form.set("trayImage", oldImage);
+  form.set("skuRowKey", "variation");
+  form.set("skuId:variation", "sku-1");
+  form.set("skuName:variation", "Variação");
+  form.set("skuCode:variation", "VAR-1");
+  form.set("skuImage:variation", oldImage);
+
+  await assert.rejects(updateProductDetailAction(form), /^Error: REDIRECT:/);
+
+  assert.deepEqual(calls.savedProductImages["product-1"], { image: newImage, gallery: [newImage], trayImage: oldImage });
+  assert.deepEqual(calls.savedSkuImages, [oldImage]);
+  assert.deepEqual(calls.deletions, []);
+});
+
+test("a concurrent save can retain the gallery image on another product", async () => {
+  const otherForm = productForm();
+  otherForm.set("productId", "product-2");
+  otherForm.delete("removeGalleryImage");
+  otherForm.delete("galleryFiles");
+
+  await Promise.all([
+    assert.rejects(updateProductDetailAction(productForm()), /^Error: REDIRECT:/),
+    assert.rejects(updateProductDetailAction(otherForm), /^Error: REDIRECT:/)
+  ]);
+
+  assert.deepEqual(calls.savedProductImages["product-1"].gallery, [newImage]);
+  assert.deepEqual(calls.savedProductImages["product-2"].gallery, [oldImage]);
+  assert.deepEqual(calls.deletions, []);
+});
+
+test("permanent deletion removes the product record and leaves its image files in storage", async () => {
+  const form = new FormData();
+  form.set("productIds", "product-1");
+
+  await assert.rejects(permanentlyDeleteProductsAction(form), /^Error: REDIRECT:\/admin\/produtos\/lixeira\?deleted=1$/);
+
+  assert.deepEqual(calls.writes, ["delete product"]);
+  assert.deepEqual(calls.deletions, []);
+  assert.ok(calls.revalidated.includes(`/produto/${slug}`));
+});
+
+test("a failed upload returns an editable error before starting the transaction", async () => {
+  uploadFailed = true;
+
+  assert.deepEqual(await updateProductDetailAction(productForm()), { error: "Falha no envio das imagens." });
+
+  assert.deepEqual(calls.uploads, ["nova.png"]);
+  assert.equal(calls.transactions, 0);
+  assert.deepEqual(calls.deletions, []);
+});
+
+test("rejected transactions keep both forms editable and retain uploads for offline cleanup", async () => {
+  transactionOutcome = "rejected";
   assert.match((await createProductAction(productForm())).error, /Não foi possível criar o produto/);
   assert.match((await updateProductDetailAction(productForm())).error, /Não foi possível salvar o produto/);
   assert.equal(calls.transactions, 2);
   assert.deepEqual(calls.uploads, ["nova.png", "nova.png"]);
-  assert.deepEqual(calls.deletions, [[newImage], [newImage]]);
+  assert.deepEqual(calls.deletions, []);
   assert.deepEqual(calls.writes, []);
   assert.deepEqual(calls.revalidated, []);
+});
+
+test("when the commit response is lost, both forms keep every image written to the database", async () => {
+  transactionOutcome = "commit-response-lost";
+
+  assert.match((await createProductAction(productForm())).error, /Não foi possível criar o produto/);
+  assert.match((await updateProductDetailAction(productForm())).error, /Não foi possível salvar o produto/);
+
+  assert.deepEqual(calls.writes, ["create product", "create inventory", "update product", "upsert inventory"]);
+  assert.deepEqual(calls.savedProductImages["created-product"].gallery, [newImage]);
+  assert.deepEqual(calls.savedProductImages["product-1"].gallery, [newImage]);
+  assert.deepEqual(calls.deletions, []);
 });

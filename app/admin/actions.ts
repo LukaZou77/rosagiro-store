@@ -36,7 +36,6 @@ import { subcategorySlug } from "@/lib/product-subcategories";
 import {
   assertGalleryCapacity,
   cleanGalleryInput,
-  deleteProductImages,
   extractProductUploads,
   saveProductImageUploads
 } from "@/lib/product-images";
@@ -457,10 +456,7 @@ async function prepareProductFormPayload(formData: FormData, options: ProductFor
     },
     quantity,
     skus: adjustedSkus,
-    deletedSkuIds: skuInput.deletedIds,
-    gallery,
-    uploadedImages,
-    removedImages: [...removedImages]
+    deletedSkuIds: skuInput.deletedIds
   };
 }
 
@@ -598,15 +594,6 @@ async function prepareProductForm(formData: FormData, options: ProductFormPrepar
   }
 }
 
-async function cleanupProductFormImages(slug: string, images: string[]) {
-  if (!images.length) return;
-  try {
-    await deleteProductImages(slug, images);
-  } catch (error) {
-    console.error("Could not remove unused product editor images", error instanceof Error ? error.name : "Unknown error");
-  }
-}
-
 export async function updateProductDetailAction(formData: FormData) {
   if (!(await getAdmin())) return productFormLoginRequired;
 
@@ -657,11 +644,11 @@ export async function updateProductDetailAction(formData: FormData) {
       });
     });
   } catch {
-    await cleanupProductFormImages(product.slug, prepared.uploadedImages);
+    // The write may have committed before the error reached the editor.
     return { error: "Não foi possível salvar o produto. Tente novamente." };
   }
 
-  await cleanupProductFormImages(product.slug, prepared.removedImages.filter((galleryImage) => !prepared.gallery.includes(galleryImage)));
+  // Removed URLs can still be referenced. Leave file cleanup to an offline process.
   revalidateCatalog(product.slug);
   redirect(productEditorPath(detailPath, formData.get("returnTo"), true));
 }
@@ -704,7 +691,7 @@ export async function createProductAction(formData: FormData) {
       return createdProduct;
     });
   } catch {
-    await cleanupProductFormImages(slug, prepared.uploadedImages);
+    // The write may have committed before the error reached the editor.
     return { error: "Não foi possível criar o produto. Verifique os dados e tente novamente." };
   }
 
@@ -772,7 +759,7 @@ export async function permanentlyDeleteProductsAction(formData: FormData) {
 
   const products = await prisma.product.findMany({
     where: { id: { in: ids }, deletedAt: { not: null } },
-    select: { id: true, slug: true, image: true, gallery: true }
+    select: { id: true, slug: true }
   });
   if (!products.length) redirectError("/admin/produtos/lixeira", "Nenhum produto da lixeira foi encontrado para exclusão definitiva.");
 
@@ -780,14 +767,7 @@ export async function permanentlyDeleteProductsAction(formData: FormData) {
     where: { id: { in: products.map((product) => product.id) }, deletedAt: { not: null } }
   });
 
-  await Promise.all(
-    products.map((product) =>
-      deleteProductImages(product.slug, [product.image, ...product.gallery]).catch((error) => {
-        console.error(`Não foi possível limpar imagens do produto ${product.slug}.`, error);
-      })
-    )
-  );
-
+  // Other products can still reference these files after their original product is deleted.
   revalidateCatalog();
   for (const product of products) revalidateCatalog(product.slug, false);
   redirect(`/admin/produtos/lixeira?deleted=${products.length}`);

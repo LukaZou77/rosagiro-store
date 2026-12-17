@@ -1,9 +1,10 @@
 import "server-only";
 
 import { del, put } from "@vercel/blob";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { optimizeProductPng } from "@/lib/product-image-png";
 import { PRODUCT_GALLERY_LIMIT, isAllowedProductImage, normalizeProductGallery } from "@/lib/product-import-shared";
 
 export const PRODUCT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -105,39 +106,41 @@ export async function saveProductImageUploads(productSlug: string, files: File[]
   const preparedFiles = validateUploadFiles(files);
   const storage = uploadStorage();
   const uploadedPaths: string[] = [];
-
-  if (storage === "local") {
-    const dir = uploadDir(slug);
-    await mkdir(dir, { recursive: true });
-
-    try {
-      for (const { file, extension } of preparedFiles) {
-        const fileName = `${Date.now()}-${randomBytes(6).toString("hex")}.${extension}`;
-        await writeFile(path.join(dir, fileName), Buffer.from(await file.arrayBuffer()));
-        uploadedPaths.push(`/uploads/products/${slug}/${fileName}`);
-      }
-    } catch (error) {
-      await deleteProductImages(slug, uploadedPaths).catch(() => undefined);
-      throw error;
-    }
-
-    return uploadedPaths;
-  }
-
-  assertBlobStorage();
+  // Scope reuse to this batch. A failed save may clean up only its own new files.
+  const written = new Map<string, string>();
+  const dir = uploadDir(slug);
+  if (storage === "local") await mkdir(dir, { recursive: true });
+  else assertBlobStorage();
   try {
     for (const { file, extension } of preparedFiles) {
+      const original = Buffer.from(await file.arrayBuffer());
+      const digest = createHash("sha256").update(original).digest("hex");
+      const duplicate = written.get(digest);
+      if (duplicate) {
+        // primaryUploadIndex refers to the original file list, including duplicates.
+        uploadedPaths.push(duplicate);
+        continue;
+      }
+      const bytes = extension === "png" ? await optimizeProductPng(original) : original;
       const fileName = `${Date.now()}-${randomBytes(6).toString("hex")}.${extension}`;
-      const blob = await put(blobPath(slug, fileName), file, {
-        access: "public",
-        contentType: file.type,
-        allowOverwrite: false,
-        cacheControlMaxAge: 31536000
-      });
-      uploadedPaths.push(blob.url);
+      let url: string;
+      if (storage === "local") {
+        await writeFile(path.join(dir, fileName), bytes, { flag: "wx" });
+        url = `/uploads/products/${slug}/${fileName}`;
+      } else {
+        const blob = await put(blobPath(slug, fileName), bytes === original ? file : bytes, {
+          access: "public",
+          contentType: file.type,
+          allowOverwrite: false,
+          cacheControlMaxAge: 31536000
+        });
+        url = blob.url;
+      }
+      written.set(digest, url);
+      uploadedPaths.push(url);
     }
   } catch (error) {
-    await deleteProductImages(slug, uploadedPaths).catch(() => undefined);
+    await deleteProductImages(slug, [...written.values()]).catch(() => undefined);
     throw error;
   }
 

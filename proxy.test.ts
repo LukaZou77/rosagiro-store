@@ -11,6 +11,28 @@ function request(path: string, ua = "Mozilla/5.0", init: NonNullable<Constructor
   return new NextRequest(`https://rosagiro.com.br${path}`, { ...init, headers });
 }
 
+test("only reject native multipart POSTs to the storefront home", () => {
+  const headers = { "content-type": "Multipart/Form-Data; boundary=test", origin: "https://rosagiro.com.br" };
+  for (const url of ["/", "/?utm_source=sample"]) {
+    const response = proxy(request(url, undefined, { method: "POST", headers }));
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get("allow"), "GET, HEAD");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+  for (const method of ["GET", "HEAD", "OPTIONS"]) {
+    assert.equal(proxy(request("/", undefined, { method, headers: { rsc: "1" } })).headers.get("x-middleware-next"), "1");
+  }
+  for (const path of ["/admin/produtos", "/checkout", "/api/webhooks/mercado-pago"]) {
+    assert.equal(proxy(request(path, undefined, { method: "POST", headers })).headers.get("x-middleware-next"), "1", path);
+  }
+  for (const path of ["/", "/api/cart/summary", "/api/orders"]) {
+    assert.equal(proxy(request(path, undefined, { method: "POST", headers: { "content-type": "application/json" } })).headers.get("x-middleware-next"), "1", path);
+  }
+  assert.equal(proxy(request("/", undefined, {
+    method: "POST", headers: { ...headers, "next-action": "test" }
+  })).headers.get("x-middleware-next"), "1");
+});
+
 test("the real Next matcher covers API/admin/robots and excludes framework static assets", () => {
   for (const url of ["/", "/robots.txt", "/api/orders", "/admin/login", "/api/webhooks/mercado-pago"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url }), true, url);
