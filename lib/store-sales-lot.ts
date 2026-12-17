@@ -1,3 +1,7 @@
+import saleUnits from "./verified-sale-lots.json";
+
+const verifiedLots = new Map(Object.entries(saleUnits));
+
 // A store sales lot does not establish the manufacturer's pack size.
 // Match only the reviewed listings at their approved quantity and total (in cents).
 const salesLots = new Map<string, readonly [number, number]>([
@@ -74,6 +78,10 @@ const reviewedPacks = new Map<string, readonly [number, number]>([
 ]);
 
 export function salesTermsForDisplay(slug: string, text: string | null, pieces: number | null, cents: number | null) {
+  const lot = verifiedLots.get(slug);
+  if (lot && lot[0] === pieces && lot[1] === cents && text) {
+    return text.replace(/^(?:Caixa|Embalagem fechada) com /u, "Lote com ");
+  }
   const terms = salesLots.get(slug) ?? reviewedPacks.get(slug);
   if (!terms || terms[0] !== pieces || terms[1] !== cents || !text) return text;
   return text.replace(/^Unidade de venda: (?:unidade|kit|cartela|maleta|embalagem de lenços)\. (?=(?:Lote|Embalagem) com )/u, "");
@@ -84,7 +92,7 @@ export function isStoreSalesLot(line: {
   packagePieces: number | null;
   packagePriceCents: number | null;
 }) {
-  const terms = salesLots.get(line.slug);
+  const terms = salesLots.get(line.slug) ?? verifiedLots.get(line.slug);
   return !!terms && terms[0] === line.packagePieces && terms[1] === line.packagePriceCents;
 }
 

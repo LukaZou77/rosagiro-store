@@ -3,6 +3,44 @@ import assert from "node:assert/strict";
 import type { CatalogProduct } from "./catalog";
 import { verifiedOrderCopy } from "./verified-order-copy";
 import data from "./verified-order-copy.json";
+import details from "./verified-detail-copy.json";
+import saleUnits from "./verified-sale-lots.json";
+import { isStoreSalesLot, salesTermsForDisplay } from "./store-sales-lot";
+
+test("reviewed descriptions match the full product, sales terms and active variants", () => {
+  for (const [slug, v] of Object.entries(details)) {
+    const product = {
+      slug, name: v.name, image: v.image, mpn: v.mpn, gallery: v.gallery, active: true,
+      priceCents: v.unit, stockStatus: "Em estoque", descriptionPt: v.raw, wholesalePackage: v.terms,
+      baseBoxPieces: v.qty, baseBoxPriceCents: v.total,
+      skus: v.variants.map(code => ({ code, active: true })).reverse()
+    } as CatalogProduct;
+    assert.equal(verifiedOrderCopy(product, v.before, true), v.pt);
+    assert.equal(verifiedOrderCopy(product, v.before, false), v.before);
+    assert.equal(verifiedOrderCopy(product, "manual", true), "manual");
+    assert.ok(!v.pt.includes("Disponibilidade sob consulta"));
+    for (const diff of [{ promotionEnabled: true }, { compareAtPriceCents: v.total + 1 }, { promotionPackagePriceCents: 1 },
+      { name: "other" }, { active: false }, { mpn: "other" }, { slug: slug + "-alternate" }, { image: "new" },
+      { gallery: ["new"] }, { descriptionPt: "edit" }, { stockStatus: "Sob consulta" }, { wholesalePackage: "other" },
+      { priceCents: v.unit + 1 }, { baseBoxPieces: v.qty + 1 }, { baseBoxPriceCents: v.total + 1 },
+      { skus: [{ code: "added", active: true }] }]) {
+      assert.equal(verifiedOrderCopy({ ...product, ...diff } as CatalogProduct, v.before, true), v.before);
+    }
+  }
+});
+
+test("only verified sales groups replace manufacturer-pack claims, preserving amount and quantity", () => {
+  const all = new Map(Object.entries(details));
+  for (const [slug, [pieces, total]] of Object.entries(saleUnits)) {
+    const row = all.get(slug)!;
+    assert.deepEqual([row.qty, row.total], [pieces, total]);
+    assert.equal(isStoreSalesLot({ slug, packagePieces: pieces, packagePriceCents: total }), true);
+    assert.equal(salesTermsForDisplay(slug, row.terms, pieces, total), "Lote com " + row.terms.split(" com ")[1]);
+    assert.equal(salesTermsForDisplay(slug, row.terms, pieces, total + 1), row.terms);
+    assert.equal(salesTermsForDisplay(slug, row.terms, pieces + 1, total), row.terms);
+    assert.equal(salesTermsForDisplay(slug + "-other", row.terms, pieces, total), row.terms);
+  }
+});
 
 test("supplier notice corrections are restricted to the reviewed orderable packages", () => {
   for (const [slug, v] of Object.entries(data)) {
