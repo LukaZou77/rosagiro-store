@@ -71,6 +71,9 @@ const historicalPhotoSlugs = [
 ];
 
 export function historicalPhotoNotice(slug: string) {
+  if (slug === "paleta-de-sombras-de-quatro-tons-amor-anjo-6-g-am-ms055") {
+    return "Confirme a disponibilidade e a embalagem pelo WhatsApp.";
+  }
   return historicalPhotoSlugs.includes(slug)
     ? "O preço da foto é antigo. Confirme o valor e a embalagem pelo WhatsApp."
     : null;

@@ -137,6 +137,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
   assert.equal(slugs.filter(historicalPhotoNotice).length, 61);
+  assert.equal(historicalPhotoNotice("paleta-de-sombras-de-quatro-tons-amor-anjo-6-g-am-ms055"), "Confirme a disponibilidade e a embalagem pelo WhatsApp.");
   assert.equal(requiresCatalogConfirmation({ slug: "jummyju-lenco-facial-removedor-de-maquiagem-30-unidades" }), false);
   assert.equal(historicalPhotoNotice("discoteen-batom-no-stress-hb86231"), null);
   assert.equal(historicalPhotoNotice("lip-gloss-com-chaveiro-sarah-s-beauty-s6733"), null);
@@ -377,4 +378,16 @@ test("minimumReview protects only the newly reviewed references, keeping the con
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06",
     "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16",
   ]) assert.equal(requiresCatalogConfirmation({ slug }), false);
+});
+
+test("long inquiry summaries retain their product references without quoting a price", () => {
+  for (const [slug, name, ref] of [
+    ["amor-anjo-estojo-de-maquiagem-floral-am-kt003-rosa-variacoes-01-a-04", "Amor Anjo Estojo de maquiagem floral AM-KT003; rosa; variações 01 a 04", "AM-KT003"],
+    ["esfoliante-corporal-e-facial-coconut-misscare-by-miss-rose-230-g-mr083-c", "Esfoliante Corporal e Facial Coconut Misscare by Miss Rôse 230 g MR083/C", "MR083/C"],
+  ]) {
+    const product = { ...fixture, name, slug, stockStatus: "Sob consulta", promotionEnabled: false, promotionPackagePriceCents: null } as unknown as Parameters<typeof productJsonLd>[0];
+    const summary = productMetaDescription(product);
+    assert.ok(summary.includes(ref) && summary.includes("WhatsApp") && summary.length <= 130);
+    assert.doesNotMatch(summary, /R\$/);
+  }
 });

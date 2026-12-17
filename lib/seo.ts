@@ -433,6 +433,11 @@ export function productMetaDescription(product: CatalogProduct) {
   ], details);
 
   if (requiresCatalogConfirmation(product)) {
+    // These long names lost all product identity when the price was removed.
+    if (product.slug === "amor-anjo-estojo-de-maquiagem-floral-am-kt003-rosa-variacoes-01-a-04" ||
+        product.slug === "esfoliante-corporal-e-facial-coconut-misscare-by-miss-rose-230-g-mr083-c") {
+      return withPurchaseConditions("Consulte preço e embalagem pelo WhatsApp.");
+    }
     return withPurchaseConditions("Confirme estoque, preço e quantidade por embalagem pelo WhatsApp.");
   }
 
