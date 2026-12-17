@@ -106,6 +106,7 @@ export const catalogReviewSlugs = [
   "wike-make-skin-douce-cream-espuma-de-limpeza-cookie-wm0054-b-3c9bf51e",
   ...pending.unconfirmedPacks,
   ...pending.missingReferences,
+  ...pending.identityReview,
   ...historicalPhotoSlugs,
   ...retiredProductRoutes.map((entry) => entry.from)
 ];

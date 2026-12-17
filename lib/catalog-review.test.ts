@@ -68,6 +68,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     // No matching item in the current wholesale catalog. Leave other variants available.
     ...pending.unconfirmedPacks,
     ...pending.missingReferences,
+    ...pending.identityReview,
     "blush-em-po-rosa-radiante-bobbi-rara-bb5178-5215",
     "corretivo-em-bastao-a-prova-d-agua-cocofleur-cf1063",
     "esponja-para-maquiagem-com-pote-decorado-lb02-42",
@@ -318,6 +319,23 @@ test("scoped pack and missing-source holds keep confirmed matches out of the con
     "sabonete-espuma-facial-e-corporal-strawberry-love-poran-pr451",
     "serum-peonia-7908346903685",
     "serum-peonia-dermachem-7908346903685",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02",
+    "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06",
+    "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16",
+  ]) assert.equal(requiresCatalogConfirmation({ slug }), false);
+});
+
+test("identityReview protects only the newly reviewed references, keeping the confirmed packs and promotions available", () => {
+  assert.equal(pending.identityReview.length, 3);
+  for (const slug of pending.identityReview) {
+    assert.equal(requiresCatalogConfirmation({ slug }), true);
+    assert.equal(reviewedWholesaleText({ slug, wholesalePackage: "Caixa com preço antigo" }), "Confirme o preço e a quantidade por embalagem pelo WhatsApp.");
+  }
+  for (const slug of [
+    "clean-girl-esponja-esfoliante-facial-e-corporal-ruby-rose-hb-a7000",
+    "honey-scrub-esfoliante-labial-vivai-342211",
+    "sombra-para-sobrancelhas-perfect-colors-vivai-201941",
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02",
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06",
