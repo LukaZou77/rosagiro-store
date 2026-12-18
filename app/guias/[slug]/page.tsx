@@ -29,6 +29,8 @@ function guideParagraph(slug: string, text: string, paragraphs: string[]) {
       return (
         <>
           {original}
+          <p>Para começar, veja as opções de{" "}
+          <Link href="/categoria/rosto" prefetch={false}>maquiagem para o rosto no atacado</Link>.</p>
           <p>Para entender como a cotação é tratada depois da compra, consulte o{" "}
           <Link href="/guias/como-funciona-frete-e-retirada-no-atacado">guia sobre frete e retirada</Link>.</p>
         </>

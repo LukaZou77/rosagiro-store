@@ -192,7 +192,12 @@ export default async function BrandPage({ params, searchParams }: PageProps) {
             </h2>
           </div>
           <p>
-            {productPage.total} {productPage.total === 1 ? "produto disponível" : "produtos disponíveis"} no catálogo para combinar com outras marcas no mesmo pedido.
+            {productPage.total} {productPage.total === 1 ? "produto disponível" : "produtos disponíveis"} no catálogo para{" "}
+            {brand.slug === "alleva" && requestedPage === 1 ? (
+              <IntentLink className="catalog-guide-link" href="/guias/como-montar-pedido-misto-atacado">
+                combinar com outras marcas no mesmo pedido
+              </IntentLink>
+            ) : "combinar com outras marcas no mesmo pedido"}.
           </p>
         </div>
 

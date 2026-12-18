@@ -338,7 +338,14 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
       <section className="catalog-header">
         <p className="eyebrow">Catálogo</p>
         <h1>{categoryTitle}</h1>
-        <p>{categoryIntro}</p>
+        <p>
+          {categoryIntro}
+          {categorySlug === "rosto" && page === 1 && filterCount === 0 && sort === "featured" ? (
+            <> Veja <IntentLink className="catalog-guide-link" href="/guias/como-montar-pedido-misto-atacado">
+              como montar um pedido misto no atacado
+            </IntentLink>.</>
+          ) : null}
+        </p>
         <form className="catalog-quick-search" action={`/categoria/${categorySlug}`}>
           <input
             name="q"
