@@ -53,6 +53,25 @@ function productCardTags(product: CatalogCardProduct) {
   }).slice(0, 2);
 }
 
+function productTitleReference(product: CatalogCardProduct) {
+  const listed = product.mpn?.trim();
+  if (listed) {
+    const title = product.name.trimEnd().replace(/\)$/, "");
+    const start = title.length - listed.length;
+    return start > 0 && /[\s(]/.test(title[start - 1]) &&
+      title.slice(start).toUpperCase() === listed.toUpperCase() ? listed : undefined;
+  }
+
+  // Earlier imports may store the model only in the title and its variant codes.
+  const suffix = product.name.match(/\s\(?([A-Z0-9]+(?:[.-][A-Z0-9]+)*)\)?$/i)?.[1];
+  if (!suffix || !/\d/.test(suffix) || !/[A-Z]/i.test(suffix)) return;
+  const model = suffix.toUpperCase();
+  if (product.skus.some(({ active, code }) =>
+    active && (code.toUpperCase() === model || code.toUpperCase().startsWith(model + "-")))) {
+    return suffix;
+  }
+}
+
 export function ProductCard({ product, whatsappPhone, cardLayout, selection = false }: {
   product: CatalogCardProduct;
   selection?: boolean;
@@ -84,6 +103,7 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
       {matchedCodes.length === 1 ? "Código" : "Códigos"} {matchedCodes.join(", ")}
     </span>
   ) : null;
+  const titleReference = !held && !family && !codeTag ? productTitleReference(product) : undefined;
   const { package: displayedPackage, displayPriceCents: displayPrice } = productCardPricing(product);
   const packagePieces = displayedPackage?.pieces;
   const promotion = held ? null : productPromotionPricing(product);
@@ -145,7 +165,7 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
           <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
         </IntentLink>
         {/* The card grid has one tag row. A second wrapper creates an implicit column. */}
-        {product.matchedShade || codeTag || infoTags.length ? (
+        {product.matchedShade || codeTag || titleReference || infoTags.length ? (
           <div
             className="product-card-tags"
             aria-label={product.matchedShade ? "Cor, área de uso e tipo do produto" :
@@ -153,6 +173,11 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
           >
             {product.matchedShade ? <span>{product.matchedShade}</span> : null}
             {codeTag}
+            {titleReference ? (
+              <span className={buyingStyles.cardTitleReference} data-product-reference={titleReference}>
+                {titleReference}
+              </span>
+            ) : null}
             {infoTags.map((tag) => (
               <span key={tag}>{tag}</span>
             ))}

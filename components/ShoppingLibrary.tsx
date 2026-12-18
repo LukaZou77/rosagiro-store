@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell, BookmarkPlus, ClipboardList, Clock3, Copy, Ellipsis, Heart, ListPlus, Share2, ShoppingBag } from "lucide-react";
 import { useShopScope } from "./ShopScope";
 import { readCart, useLineQuantity } from "./CartCount";
-import { emptyLibrary, remember, readyWatches, type Product, type Watch, type CartItem } from "@/lib/shopping-library";
+import { emptyLibrary, remember, readyWatches, rearmWatches, type Product, type Watch, type CartItem } from "@/lib/shopping-library";
 import { getQuotes, library, listen, markSelectionEntry, show, update, url, type Screen } from "@/lib/shopping-library-client";
 import styles from "./ShoppingLibrary.module.css";
 
@@ -45,10 +45,32 @@ export function SavedCardCount({ slug, pieces }: { slug: string; pieces: number 
     : null;
 }
 
+// All visible cards share one observer. Measuring the heading never changes its
+// content or dimensions, including after a font load or viewport change.
+let headingObserver: ResizeObserver | undefined;
+function syncModelLabel(heading: Element) {
+  const label = heading.closest(".product-card-body")?.querySelector("[data-product-reference]");
+  label?.toggleAttribute("data-complete", heading.scrollHeight <= heading.clientHeight + 1 &&
+    heading.scrollWidth <= heading.clientWidth + 1);
+}
+
 export function ShoppingTools({ detail, placement, selection, ...item }: Product & { detail?: boolean; placement?: "heading" | "body"; selection?: boolean }) {
   const { slug, name, code, available, family, consultation } = item;
   const heading = detail && placement === "heading";
   const body = detail && placement === "body";
+  const tools = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (detail || typeof ResizeObserver === "undefined") return;
+    const card = tools.current?.closest(".product-card");
+    if (!card?.querySelector("[data-product-reference]")) return;
+    const title = card.querySelector(".product-card-title h3");
+    if (!title) return;
+    headingObserver ??= new ResizeObserver(entries => {
+      for (const entry of entries) syncModelLabel(entry.target);
+    });
+    headingObserver.observe(title);
+    return () => headingObserver?.unobserve(title);
+  }, [detail, slug, name]);
   const scope = useShopScope();
   const selected = useSyncExternalStore(listen, () => library(scope).favorites.some(row => row.slug === slug), () => false);
   const watching = useSyncExternalStore(listen, () => library(scope).watches.some(row => row.slug === slug), () => false);
@@ -58,7 +80,7 @@ export function ShoppingTools({ detail, placement, selection, ...item }: Product
     if (recent[0]?.slug !== slug) update(scope, { recent: remember(recent, { slug, name, code }).slice(0, 60) });
   }, [detail, heading, scope, slug, name, code]);
   const favorite = selected ? "Remover dos favoritos" : "Adicionar aos favoritos";
-  return <div className={heading ? styles.detail + " rg-tool-heading" : detail ? styles.detail : styles.tools}>
+  return <div ref={tools} className={heading ? styles.detail + " rg-tool-heading" : detail ? styles.detail : styles.tools}>
     {detail && !body && code && <button type="button" title="Copiar código" aria-label={"Copiar código " + code}
       onClick={async () => {
         try { await navigator.clipboard.writeText(code); notice("Código copiado."); }
@@ -77,7 +99,7 @@ export function ShoppingTools({ detail, placement, selection, ...item }: Product
       disabled={!scope} className="saved-card-list" onClick={() => show({ kind: "save", item })}><BookmarkPlus size={17} aria-hidden /></button>}
     {heading ? null : detail ? <>
       <button type="button" disabled={!scope} onClick={() => show({ kind: "save", item })}><ListPlus size={18} aria-hidden />Salvar em lista</button>
-      <button type="button" disabled={!scope} onClick={() => show({ kind: "item", item })}><Share2 size={17} aria-hidden />Compartilhar</button>
+      <button type="button" disabled={!scope} onClick={() => show({ kind: "share", item })}><Share2 size={17} aria-hidden />Compartilhar</button>
       {(!available && !family || watching) && <button type="button" disabled={!scope} onClick={() => show({ kind: "watch", item })}>
         <Bell size={17} aria-hidden />{watching ? "Aviso ativo" : consultation ? "Avise-me quando puder comprar pelo site" : "Avise-me quando disponível"}</button>}
     </> : <button type="button" aria-label={"Mais opções · " + name} title="Salvar em lista ou compartilhar" disabled={!scope}
@@ -147,8 +169,10 @@ export function ShoppingLibrary() {
       setChecking(true);
       try {
         const quotes = await getQuotes(watches, signal);
-        if (!signal.aborted) {
-          setReady({ scope, items: readyWatches(watches, quotes) });
+        if (!signal.aborted && library(scope).watches === watches) {
+          const next = rearmWatches(watches, quotes);
+          if (next !== watches) update(scope, { watches: next });
+          setReady({ scope, items: readyWatches(next, quotes) });
           setFailed(false);
         }
       } catch {
@@ -175,12 +199,19 @@ export function ShoppingLibrary() {
   if (panel && panel.scope !== scope) setPanel(null);
   const active = scope && panel?.scope === scope ? panel : null;
   const items = ready && ready.scope === scope ? ready.items.filter(row => watches.includes(row)) : [];
+  const alerts = items.filter(row => !row.dismissed);
   return <>
     <div className={styles.toast} role="status">{message}</div>
-    {!active && items.length > 0 && <div className={styles.alert} role="status">
-      <a href={url(items[0])}><Bell size={17} aria-hidden />Já dá para comprar pelo site · {items[0].name}</a>
-      <button type="button" onClick={() => show({ kind: "tab", tab: "watches" })}>Ver avisos ({items.length})</button>
-      <button type="button" aria-label="Dispensar aviso" onClick={() => setReady(undefined)}>×</button>
+    {!active && scope && alerts.length > 0 && <div className={styles.alert} role="status">
+      <a href={url(alerts[0])}><Bell size={17} aria-hidden />Já dá para comprar pelo site · {alerts[0].name}</a>
+      <button type="button" onClick={() => show({ kind: "tab", tab: "watches" })}>Ver avisos ({alerts.length})</button>
+      <button type="button" aria-label="Dispensar aviso" onClick={() => {
+        const next = library(scope).watches.map(row => row === alerts[0] ? { ...row, dismissed: true } : row);
+        if (!update(scope, { watches: next }, true)) {
+          update(scope, { watches: next });
+          setMessage("Aviso dispensado só nesta sessão. Verifique o armazenamento.");
+        }
+      }}>×</button>
     </div>}
     {active && <active.Component key={active.scope} scope={active.scope} initial={active.screen} opener={active.opener}
       ready={items} refresh={refresh} checking={checking} failed={failed} close={close}

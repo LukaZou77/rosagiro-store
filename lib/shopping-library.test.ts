@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assess, combineCart, emptyLibrary, mergeRows, parseLibrary, pickProduct, readyWatches, remember, validPacks, validSlug } from "./shopping-library";
+import { assess, combineCart, emptyLibrary, mergeRows, parseLibrary, pickProduct, readyWatches, rearmWatches, remember, validPacks, validSlug, watchCandidate } from "./shopping-library";
 import { library, localOnly, update } from "./shopping-library-client";
 import { MAX_WHOLESALE_LINE_QUANTITY } from "./wholesale-order";
 
@@ -47,6 +47,35 @@ test("watch requires a live matching identity, a positive price and at least one
     assert.deepEqual(readyWatches([row], [{ ...quote, ...altered }]), []);
   }
   assert.deepEqual(readyWatches([row], [quote]), [row]);
+});
+
+test("review watches require the exact unavailable product, including its selected SKU", () => {
+  const waiting = { ...quote, reason: "Sem embalagem completa disponível.", limit: 0 };
+  const expected = { slug: row.slug, id: row.id, sku: row.sku, name: row.name, code: row.code };
+  assert.deepEqual(watchCandidate(row, waiting), expected);
+  assert.deepEqual(watchCandidate(row, { ...waiting, reason: "Sob consulta.", price: 0, pieces: 0 }), expected);
+  for (const live of [undefined, quote, { ...waiting, requiresReference: true }, { ...waiting, id: "" },
+    { ...waiting, sku: null }, { ...waiting, sku: "another" }, { ...waiting, slug: "outra" }]) {
+    assert.equal(watchCandidate(row, live), null);
+  }
+  assert.equal(watchCandidate({ ...row, sku: null }, { ...waiting, sku: null }), null);
+  assert.equal(readyWatches([row], [{ ...quote, requiresReference: true }]).length, 0);
+});
+
+test("a dismissal persists without removing availability and rearms only after a matching stock change", () => {
+  const dismissed = { ...row, dismissed: true };
+  const other = { ...row, slug: "outra", sku: null, dismissed: true };
+  const watches = parseLibrary(JSON.stringify({ ...emptyLibrary, watches: [dismissed, other] })).watches;
+  assert.deepEqual(readyWatches(watches, [quote]), [dismissed]);
+  const waiting = { ...quote, reason: "Sob consulta.", price: 0, pieces: 0 };
+  for (const quotes of [[], [quote], [{ ...waiting, id: "replaced" }], [{ ...waiting, sku: "another" }]]) {
+    assert.equal(rearmWatches(watches, quotes), watches);
+  }
+  const next = rearmWatches(watches, [waiting]);
+  assert.equal(next[0].dismissed, undefined);
+  assert.equal(next[1], watches[1]);
+  assert.equal(rearmWatches(next, [waiting]), next);
+  assert.deepEqual(readyWatches(next, [quote]), [next[0]]);
 });
 
 test("review detects packaging, cents, reference, and available limit after quantities already in cart", () => {

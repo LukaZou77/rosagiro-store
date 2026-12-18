@@ -41,7 +41,7 @@ export function pickProduct(candidate: Quote, fresh?: Quote): Saved | null {
 
 export type Plan = { key: string; name: string; rows: Saved[] };
 export type Purchase = Plan & { date: string; cents: number; accessRemainingMs: number };
-export type Watch = Item & { id: string; sku: string | null };
+export type Watch = Item & { id: string; sku: string | null; dismissed?: boolean };
 export type Library = { favorites: Item[]; recent: Item[]; watches: Watch[]; plans: Plan[] };
 export type CartItem = { slug: string; quantity: number };
 export const emptyLibrary: Library = { favorites: [], recent: [], watches: [], plans: [] };
@@ -90,7 +90,27 @@ export function sameProduct(original: Pick<Watch, "slug" | "id" | "sku">, live?:
 }
 
 export function readyWatches(watches: Watch[], quotes: Quote[]) {
-  return watches.filter(row => quotes.some(q => sameProduct(row, q) && !q.reason && q.price > 0 && q.pieces > 0 && q.limit >= q.pieces));
+  return watches.filter(row => quotes.some(q => sameProduct(row, q) && !q.requiresReference && !q.reason && q.price > 0 && q.pieces > 0 && q.limit >= q.pieces));
+}
+
+export function watchCandidate(row: Watch, live?: Quote): Watch | null {
+  if (!live || !sameProduct(row, live) || !validSlug(row.slug) || live.requiresReference || !live.reason ||
+      (row.slug.includes("#ref-") && !row.sku)) return null;
+  const { slug, id, sku, name, code } = row;
+  return { slug, id, sku, name, code };
+}
+
+// A missing or replaced reference is not evidence of a new availability cycle.
+export function rearmWatches(watches: Watch[], quotes: Quote[]) {
+  let changed = false;
+  const next = watches.map(row => {
+    if (!row.dismissed) return row;
+    const waiting = watchCandidate(row, quotes.find(q => q.slug === row.slug));
+    if (!waiting) return row;
+    changed = true;
+    return waiting;
+  });
+  return changed ? next : watches;
 }
 
 export function assess(row: Saved, live: Quote | undefined, existing: number, raw: string) {

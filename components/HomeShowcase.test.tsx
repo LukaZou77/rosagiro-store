@@ -8,10 +8,11 @@ const links = ["produto-a", "produto-b", "produto-c"].map((slug) =>
   <a key={slug} href={`/produto/${slug}`}>{slug}</a>
 );
 
-test("featured links are in the initial HTML in the original order, with one active slide", () => {
+test("featured links are in the initial HTML in the original order, with responsive static visibility", () => {
   const html = renderToStaticMarkup(<HomeShowcase>{links}</HomeShowcase>);
   assert.deepEqual(Array.from(html.matchAll(/href="([^"]+)"/g), (match) => match[1]), links.map((link) => link.props.href));
-  assert.equal(html.match(/inert=""/g)?.length, 2);
+  assert.doesNotMatch(html, /\binert=|\bdata-carousel=/);
+  assert.equal(html.match(/data-active="true"/g)?.length, 1);
   assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
   assert.match(html, /Destaque anterior/);
   assert.match(html, /Próximo destaque/);

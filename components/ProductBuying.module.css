@@ -202,6 +202,44 @@
   white-space: normal;
 }
 
+:global(.product-card-tags) > .cardTitleReference {
+  display: none;
+}
+
+@media (max-width: 679px) {
+  /* Fit the model between the title and tags, outside the shared price tracks. */
+  :global(.product-card-tags):has(> .cardTitleReference) {
+    position: relative;
+  }
+  :global(.product-card .product-card-tags) > .cardTitleReference:not([data-complete]) {
+    display: inline-block;
+    position: absolute;
+    inset: -9px auto auto 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--rg-wine);
+    font-size: .68rem;
+    line-height: 1.15;
+    font-weight: 650;
+  }
+  :global(.product-card-tags):has(> .cardTitleReference:not([data-complete])) > :not(.cardTitleReference) {
+    position: relative;
+    top: 5px;
+  }
+
+  :global(.home-first-shelf .product-card-tags):has(> .cardTitleReference),
+  :global(.product-card-tags):has(> .cardTitleReference:only-child) {
+    display: flex;
+    min-height: 0;
+  }
+
+  :global(.home-first-shelf .product-card-tags):has(> .cardTitleReference) > :not(.cardTitleReference) {
+    display: none;
+  }
+}
+
 .consultCard.consultCard,
 .consultDetail.consultDetail {
   padding: 11px 10px;

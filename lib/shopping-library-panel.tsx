@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
+import { ProductShare, CopyFeedback, useCopyText } from "@/components/ProductShare";
 import { Bell, Check, FolderHeart, ListPlus, Minus, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
 import { useCustomerSession } from "@/components/CustomerSession";
@@ -12,7 +13,7 @@ import { trackShoppingStage } from "./shopping-journey-client";
 import { money } from "./money";
 import type { CartSummary } from "./cart-summary";
 import { MAX_WHOLESALE_LINE_QUANTITY, MAX_WHOLESALE_ORDER_TOTAL_CENTS } from "./wholesale-order";
-import { assess, combineCart, mergeRows, pickProduct, remember, sameProduct, validPacks, type CartItem, type Watch, type Product, type Plan, type Item, type Quote, type Saved } from "./shopping-library";
+import { assess, combineCart, mergeRows, pickProduct, remember, sameProduct, validPacks, watchCandidate, type CartItem, type Watch, type Product, type Plan, type Item, type Quote, type Saved } from "./shopping-library";
 import { getOrders, getQuotes, library, listen, localOnly, requestData, update, url, type Screen } from "./shopping-library-client";
 import s from "@/components/ShoppingLibrary.module.css";
 
@@ -98,27 +99,18 @@ function LineTotal({ cents, quantity }: { cents: number; quantity: number }) {
 }
 
 function ItemMenu({ item, go, watching }: { item: Product; go: Go; watching: boolean }) {
-  const [message, setMessage] = useState("");
+  const { feedback, copy } = useCopyText();
   const link = new URL(url(item), location.origin).href;
-  async function copy(value: string) {
-    try { await navigator.clipboard.writeText(value); setMessage("Copiado."); }
-    catch { setMessage("Selecione o texto abaixo e copie."); }
-  }
   return <>
     <ItemName item={item}/>
     <div className={s.actions}>
       <button className={s.primary} onClick={() => go({ kind: "save", item })}><ListPlus size={17}/>Salvar em lista</button>
       {(!item.available && !item.family || watching) && <button onClick={() => go({ kind: "watch", item })}><Bell size={17}/>{watching ? "Aviso ativo" : "Avise-me quando disponível"}</button>}
-      <button onClick={async () => {
-        if (!navigator.share) return copy(link);
-        try { await navigator.share({ title: item.name, url: link }); }
-        catch (error) { if (!(error instanceof Error && error.name === "AbortError")) await copy(link); }
-      }}><Share2 size={17}/>Compartilhar</button>
-      <button onClick={() => copy(link)}>Copiar link</button>
-      {item.code && <button onClick={() => copy(item.code)}>Copiar código</button>}
+      <button onClick={() => go({ kind: "share", item, fromMenu: true })}><Share2 size={17}/>Compartilhar</button>
+      <button onClick={() => copy(link, "Link copiado.")}>Copiar link</button>
+      {item.code && <button onClick={() => copy(item.code, "Código copiado.")}>Copiar código</button>}
     </div>
-    <p role="status">{message}</p>
-    {message.startsWith("Selecione") && <input aria-label="Link ou código" readOnly value={item.code ? item.code + " · " + link : link} onFocus={e => e.target.select()}/>}
+    <CopyFeedback feedback={feedback}/>
   </>;
 }
 
@@ -448,27 +440,83 @@ function Save({ scope, screen, done }: { scope: string; screen: Screen; done: (k
   </>;
 }
 
-function WatchForm({ scope, item, go }: { scope: string; item: Item; go: Go }) {
+function useWatchChanges(scope: string) {
+  const [cancelled, setCancelled] = useState<Watch>();
   const [error, setError] = useState("");
-  const load = useCallback((signal: AbortSignal) => getQuotes([item], signal), [item]);
-  const watches = library(scope).watches;
-  const existing = watches.find(row => row.slug === item.slug);
-  const finish = (next: Watch[]) => {
+  function change(row: Watch, remove = false) {
+    const watches = library(scope).watches;
+    const existing = watches.find(w => w.slug === row.slug);
+    if (remove ? existing !== row : !!existing) {
+      setError("Os avisos mudaram. Confira a lista em Minhas compras.");
+      return false;
+    }
+    const next = remove ? watches.filter(w => w !== row) : remember(watches, row);
     if (!update(scope, { watches: next }, true)) {
       setError("Não foi possível salvar a alteração. Libere o armazenamento no navegador e tente de novo.");
-      return;
+      return false;
     }
-    go({ kind: "tab", tab: "watches" });
-  };
+    setCancelled(remove ? row : undefined);
+    setError("");
+    return true;
+  }
+  return { cancelled, change, error, setError };
+}
+
+function ReviewWatch({ scope, row, live, busy }: { scope: string; row: Watch; live: Quote; busy: boolean }) {
+  const { cancelled, change, error, setError } = useWatchChanges(scope);
+  const pending = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  const existing = library(scope).watches.find(w => w.slug === row.slug);
+  if (existing && !sameProduct(existing, live)) return <small>Confira o aviso desta referência em Minhas compras.</small>;
+  async function toggle() {
+    if (pending.current) return;
+    if (existing) return change(existing, true);
+    if (cancelled) return change(cancelled);
+    const ctrl = new AbortController();
+    pending.current = ctrl;
+    setChecking(true);
+    setError("");
+    try {
+      const [fresh] = await getQuotes([row], ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const candidate = watchCandidate(row, fresh);
+      if (candidate) change(candidate);
+      else setError("A disponibilidade mudou. Confira o produto antes de continuar.");
+    } catch {
+      if (!ctrl.signal.aborted) setError(retry);
+    } finally {
+      pending.current = null;
+      if (!ctrl.signal.aborted) setChecking(false);
+    }
+  }
+  return <div className={s.watchLine}>
+    <button type="button" onClick={toggle} disabled={busy || checking}>
+      {cancelled && !existing ? <RotateCcw size={16}/> : <Bell size={16}/>}
+      {checking ? "Conferindo…" : existing ? "Aviso ativo · Cancelar" : cancelled ? "Desfazer" :
+        !live.price || !live.pieces ? "Avise-me quando puder comprar pelo site" : "Avise-me quando chegar"}
+    </button>
+    <small role="status">{existing ? "Aviso ativo em Minhas compras → Avisos." : cancelled ? "Aviso cancelado." :
+      "Aviso só neste navegador e neste perfil, ao visitar o site."}</small>
+    {error && <small role="alert">{error}</small>}
+  </div>;
+}
+
+function WatchForm({ scope, item, finish }: { scope: string; item: Item; finish: (row: Watch, remove?: boolean) => void }) {
+  const load = useCallback((signal: AbortSignal) => getQuotes([item], signal), [item]);
+  const existing = library(scope).watches.find(row => row.slug === item.slug);
   return <>
     <ItemName item={item}/><p>{hint}</p>
-    {existing ? <button onClick={() => finish(watches.filter(row => row !== existing))}>Cancelar aviso</button> :
-      <Remote load={load}>{([q]) => !q?.id ? <p>Produto indisponível para avisos.</p> : !q.reason ?
-        <a href={url(item)}>Já disponível para compra · Ver produto</a> :
-        <button className={s.primary} onClick={() => finish(remember(watches, { ...item, id: q.id, sku: q.sku }))}>
+    {existing ? <button onClick={() => finish(existing, true)}>Cancelar aviso</button> :
+      <Remote load={load}>{([q]) => {
+        if (q?.id && q.slug === item.slug && !q.requiresReference && !q.reason) {
+          return <a href={url(item)}>Já disponível para compra · Ver produto</a>;
+        }
+        const candidate = q && watchCandidate({ ...item, id: q.id, sku: q.sku }, q);
+        return candidate ? <button className={s.primary} onClick={() => finish(candidate)}>
           <Bell size={16}/>Avisar quando der para comprar pelo site
-        </button>}</Remote>}
-    {error && <p role="alert">{error}</p>}
+        </button> : <p>Produto indisponível para avisos.</p>;
+      }}</Remote>}
   </>;
 }
 
@@ -629,6 +677,7 @@ function Review({ scope, initial, quotes, close, resume }: {
             </>}
           </div>
         </div>
+        {live && watchCandidate(row, live) && <ReviewWatch scope={scope} row={row} live={live} busy={busy}/>}
         {selected && <>
           <div className={s.adjust}>
             {!busy && <Amount row={row} text={text} pieces={pieces} max={limit} set={value => setValues({ ...values, [row.slug]: value })}/>}
@@ -682,6 +731,7 @@ export default function LibraryPanel(props: Props) {
   const [screen, setScreen] = useState<PanelScreen>(props.initial);
   const [active, choose] = useState("");
   const [feedback, setFeedback] = useState("");
+  const watch = useWatchChanges(scope);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const tab = screen.kind === "tab" ? screen.tab : null;
@@ -694,7 +744,7 @@ export default function LibraryPanel(props: Props) {
   };
   const heading = screen.kind === "pick" ? "Adicionar produtos" : screen.kind === "review" ? "Revisar e adicionar" : screen.kind === "save" ? "Salvar em lista"
     : screen.kind === "cart" ? "Salvar carrinho em lista" : screen.kind === "watch" ? "Aviso de disponibilidade"
-    : screen.kind === "item" ? "Opções do produto" : "Minhas compras";
+    : screen.kind === "share" ? "Compartilhar produto" : screen.kind === "item" ? "Opções do produto" : "Minhas compras";
   useLayoutEffect(() => {
     const node = dialog.current;
     if (node && !node.open) node.showModal();
@@ -705,7 +755,7 @@ export default function LibraryPanel(props: Props) {
     (search || title.current)?.focus({ preventScroll: true });
     dialog.current?.scrollTo(0, 0);
   }, [screen]);
-  return <dialog className={s.dialog} ref={dialog} aria-labelledby="rg-library-heading" onKeyDown={trapStoreDialogFocus}
+  return <dialog className={s.dialog} data-share={screen.kind === "share" || undefined} ref={dialog} aria-labelledby="rg-library-heading" onKeyDown={trapStoreDialogFocus}
     onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === dialog.current) close(); }}>
     <div className={s.inner}>
       <div className={s.head}>
@@ -716,10 +766,13 @@ export default function LibraryPanel(props: Props) {
         {tabs.map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} onClick={() => go({ kind: "tab", tab: key })}>
           <Icon size={16}/>{label}{key === "watches" && ready.length ? " (" + ready.length + ")" : ""}
         </button>)}
-      </div> : <button className={s.back} onClick={() => go({ kind: "tab", tab: screen.kind === "review" && screen.order ? "orders" : "plans" })}>Minhas compras</button>}
+      </div> : screen.kind === "share" ? screen.fromMenu &&
+        <button className={s.back} onClick={() => go({ kind: "item", item: screen.item })}>Voltar às opções</button>
+        : <button className={s.back} onClick={() => go({ kind: "tab", tab: screen.kind === "review" && screen.order ? "orders" : "plans" })}>Minhas compras</button>}
       {localOnly(scope) ? <p role="alert">Armazenamento indisponível. Alterações só nesta sessão.</p>
         : tab && tab !== "orders" && <small>Salvo neste navegador, neste perfil.</small>}
       {feedback && <p role="status"><Check size={16}/>{feedback}</p>}
+      {(tab === "watches" || screen.kind === "watch") && watch.error && <p role="alert">{watch.error}</p>}
       {screen.kind === "pick" && (pickedPlan
         ? <Picker scope={scope} plan={pickedPlan} done={() => go({ kind: "tab", tab: "plans" })}/>
         : <p role="alert">Esta lista não está mais disponível.</p>)}
@@ -727,6 +780,13 @@ export default function LibraryPanel(props: Props) {
       {tab === "orders" && <Orders scope={scope} go={go} resume={props.resume}/>}
       {tab === "watches" && <>
         <p>{hint}</p>
+        {watch.cancelled && !data.watches.some(row => row.slug === watch.cancelled?.slug) &&
+          <div className={s.watchUndo} role="status">
+            <span>Aviso cancelado. {watch.cancelled.name}</span>
+            <button type="button" autoFocus onClick={() => {
+              if (watch.cancelled && watch.change(watch.cancelled)) setFeedback("Aviso restaurado.");
+            }}><RotateCcw size={16}/>Desfazer</button>
+          </div>}
         {!data.watches.length ? <p>Nenhum aviso ativo.</p> : <>
           {failed && <p role="alert">{retry}</p>}
           <button disabled={checking} onClick={refresh}>{checking ? "Conferindo…" : "Atualizar disponibilidade"}</button>
@@ -734,14 +794,17 @@ export default function LibraryPanel(props: Props) {
             <div><ItemName item={row}/>{ready.includes(row) ?
               <a href={url(row)}>Disponível · Comprar pelo site</a> : <small>Aviso ativo</small>}</div>
             <button onClick={() => {
-              if (!update(scope, { watches: data.watches.filter(w => w !== row) }, true)) setFeedback("Não foi possível cancelar. Verifique o armazenamento.");
-              else setFeedback("Aviso cancelado.");
+              setFeedback("");
+              watch.change(row, true);
             }}>Cancelar aviso</button>
           </div>)}
         </>}
       </>}
       {screen.kind === "item" && <ItemMenu item={screen.item} go={go} watching={data.watches.some(row => row.slug === screen.item.slug)}/>}
-      {screen.kind === "watch" && <WatchForm scope={scope} item={screen.item} go={go}/>}
+      {screen.kind === "share" && <ProductShare item={screen.item}/>}
+      {screen.kind === "watch" && <WatchForm scope={scope} item={screen.item} finish={(row, remove) => {
+        if (watch.change(row, remove)) go({ kind: "tab", tab: "watches" });
+      }}/>}
       {(screen.kind === "save" || screen.kind === "cart") && <Save scope={scope} screen={screen} done={key => {
         choose(key); go({ kind: "tab", tab: "plans" }); setFeedback("Lista salva.");
       }}/>}

@@ -455,7 +455,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           </h2>
           <div className="catalog-results-bar">
             <div>
-              <strong>{total} produtos encontrados</strong>
+              <strong>{total} {total === 1 ? "produto encontrado" : "produtos encontrados"}</strong>
               <span>
                 Página {productPage.page} de {totalPages} / Ordenado por {sortLabel}
               </span>

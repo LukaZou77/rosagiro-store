@@ -4,15 +4,20 @@ import { Children, useState, useSyncExternalStore, type ReactNode } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const listWidth = "(min-width: 680px) and (max-width: 959px)";
+
 function subscribe(listener: () => void) {
   const query = window.matchMedia(listWidth);
   query.addEventListener("change", listener);
   return () => query.removeEventListener("change", listener);
 }
 
-// Only the tablet layout originally exposed the two secondary price rows.
+function getLayout() {
+  return window.matchMedia(listWidth).matches ? "list" : "carousel";
+}
+
 export function HomeShowcase({ children }: { children: ReactNode }) {
-  const list = useSyncExternalStore(subscribe, () => window.matchMedia(listWidth).matches, () => false);
+  const layout = useSyncExternalStore(subscribe, getLayout, () => "static");
+  const carousel = layout === "carousel";
   const slides = Children.toArray(children);
   const [index, setIndex] = useState(0);
   const count = slides.length;
@@ -21,10 +26,11 @@ export function HomeShowcase({ children }: { children: ReactNode }) {
   return (
     <aside
       className="hero-commerce-panel rg-showcase"
-      aria-roledescription={list ? undefined : "carrossel"}
+      data-carousel={carousel || undefined}
+      aria-roledescription={carousel ? "carrossel" : undefined}
       aria-label="Produtos em destaque"
       onKeyDown={(event) => {
-        if (list || event.altKey || event.ctrlKey || event.metaKey || count < 2) return;
+        if (!carousel || event.altKey || event.ctrlKey || event.metaKey || count < 2) return;
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         const target = event.target as HTMLElement;
@@ -48,7 +54,9 @@ export function HomeShowcase({ children }: { children: ReactNode }) {
             className="rg-slide"
             role="group"
             aria-label={`${number + 1} de ${count}`}
-            inert={!list && number !== index}
+            data-active={number === index || undefined}
+            inert={carousel && number !== index}
+            onFocus={layout === "list" ? () => setIndex(number) : undefined}
             key={number}
           >
             {slide}

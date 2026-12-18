@@ -72,6 +72,7 @@ const productCardSelect = {
   id: true,
   slug: true,
   name: true,
+  mpn: true,
   subcategory: true,
   priceCents: true,
   compareAtPriceCents: true,

@@ -252,7 +252,6 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
 .rg-showcase .panel-heading strong { font-size: 14px; letter-spacing: -.024em; text-align: right; }
 .rg-slides { display: grid; margin-block: 12px 4px; }
 .rg-slide { grid-area: 1 / 1; position: relative; transition: opacity 220ms ease-in-out; }
-.rg-slide[inert] { opacity: 0; pointer-events: none; }
 .rg-showcase .rg-slide .hero-product {
   grid-template-columns: 92px minmax(0, 1fr);
   gap: 3px 13px;
@@ -299,6 +298,13 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
 .rg-dot::before { content: ""; width: 6px; height: 6px; border-radius: 8px; background: #d8c8c8; transition: width 160ms ease; }
 .rg-dot[aria-pressed="true"]::before { width: 21px; background: var(--rg-wine); }
 
+@media not all and (min-width: 680px) and (max-width: 959px) {
+  .rg-slide:not([data-active]) { opacity: 0; pointer-events: none; }
+  /* Keep the grid height while excluding inactive links and controls before hydration. */
+  .rg-showcase:not([data-carousel]) .rg-slide:not([data-active]),
+  .rg-showcase:not([data-carousel]) .rg-slide-actions { visibility: hidden; }
+}
+
 @media (max-width: 679px), (min-width: 960px) {
   .rg-showcase .rg-slide:not(:first-child) .hero-product > small {
     /* Use the image's third grid row without resizing the shared slide track. */
@@ -310,7 +316,6 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
 @media (min-width: 680px) and (max-width: 959px) {
   .rg-showcase .rg-slides { gap: 10px; }
   .rg-showcase .rg-slide { grid-area: auto; }
-  .rg-showcase .rg-slide[inert] { opacity: 1; pointer-events: auto; }
   .rg-showcase .rg-slide-actions { display: none; }
   .rg-showcase .rg-slide:not(:first-child) .hero-product {
     padding-top: 10px;
