@@ -111,6 +111,12 @@
 .dialog p,.dialog small { margin: 0; color: #69595e }
 .dialog p[role=status] { display: flex; align-items: center; gap: 8px; color: #206044 }
 .dialog small { display: block; font-size: 13px }
+.dialog .minimumMeter { height: 6px; margin: 8px 0 5px }
+.minimumMeter[data-reached="true"] span { background: #176753 }
+.minimumMeter[data-reached="true"] + small { color: #135e4e }
+@media (prefers-reduced-motion: reduce) {
+  .minimumMeter span { transition: none }
+}
 .dialog [role=alert],.dialog .warning { color: #963d26 }
 .dialog a,.alert a { font-size: 14px; color: #792540; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
 .dialog .name { display: block; color: #392a2f; font-size: 15px; text-decoration: none; margin-bottom: 4px }

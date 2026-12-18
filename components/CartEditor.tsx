@@ -317,7 +317,13 @@ function Editor({ cart, summary, refresh, close, scope, confirm, suggestions }: 
       })}
     </details>}
     {!!plans.length && <CartPlanPicker plans={plans} busy={busy} close={close} subtotal={summary!.subtotalCents}
-      add={(plan, customerId) => confirm.current?.(plan, cart, customerId)} />}
+      add={(plan, customerId) => {
+        const submit = () => confirm.current?.(plan, cart, customerId);
+        // Login resumes in a passive effect. Let Strict Mode finish replaying
+        // the new editor's cleanup before starting its price check.
+        if (customerId) queueMicrotask(submit);
+        else submit();
+      }} />}
     {busy && <span role="status">Conferindo preços, embalagens e disponibilidade…</span>}
   </div>;
 }

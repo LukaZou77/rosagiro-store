@@ -17,6 +17,7 @@ import buyingStyles from "@/components/ProductBuying.module.css";
 import { ProductAnalyticsTracker } from "@/components/ProductAnalyticsTracker";
 import { storefrontGallery, storefrontPhoto } from "@/lib/consultation-photos";
 import { ProductGallery } from "@/components/ProductGallery";
+import { StreamedMediaReady } from "@/components/StoreMediaFeedback";
 import { ProductPackagePrice } from "@/components/ProductPackagePrice";
 import { StoreShell } from "@/components/StoreShell";
 import { StoreTrustSignals } from "@/components/StoreTrustSignals";
@@ -28,7 +29,7 @@ import { needsMinimumReview, amoraShadeLink, historicalPhotoNotice, requiresCata
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { reviewedPackageLabel } from "@/lib/reviewed-package-label";
-import { isKitDisplay, isSingleFiveLot, isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
+import { cartContentsLabel, isKitDisplay, isSingleFiveLot, isStoreSalesLot, salesLotNote, salesTermsForDisplay } from "@/lib/store-sales-lot";
 import { productDetailGalleryState, productDetailPurchaseNotice, productDetailServiceCards } from "@/lib/product-detail-standard";
 import { productOrderQuantityLimit, productStockLabel, productStockTone } from "@/lib/product-conversion";
 import { reviewedCopy } from "@/lib/product-copy-reviewed";
@@ -98,20 +99,21 @@ async function ProductRecommendations({
 
   if (completionRecommendations.length) {
     return (
-      <section className="section">
+      <section className="section" data-rg-streamed-media="">
         <CartCompletionRecommendations
           recommendations={completionRecommendations}
           openDrawerOnAdd
           title={siteConfig.productConversion.completionTitle}
           body={requiresCatalogConfirmation({ slug: productSlug }) ? "Veja outros produtos desta categoria." : `Combine ${productName} com itens em estoque para aproximar sua lista do pedido mínimo.`}
         />
+        <StreamedMediaReady />
       </section>
     );
   }
 
   const related = await getRelatedProducts(categorySlug, productSlug);
   return (
-    <section className="section">
+    <section className="section" data-rg-streamed-media="">
       <div className="section-heading">
         <p className="eyebrow">Completar pedido</p>
         <h2>Tambem nesta categoria</h2>
@@ -121,6 +123,7 @@ async function ProductRecommendations({
           <ProductCard product={item} whatsappPhone={whatsappPhone} key={item.slug} />
         ))}
       </div>
+      <StreamedMediaReady />
     </section>
   );
 }
@@ -280,7 +283,7 @@ export default async function ProductPage({ params }: PageProps) {
             ) : held ? (
               <>
                 <p>{historicalPhotoNotice(product.slug) ?? "Confirme o preço e a quantidade por embalagem com a nossa equipe."}</p>
-                <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
+                <WhatsAppLink inquiry={shoppingItem} href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
                   Consultar estoque no WhatsApp
                 </WhatsAppLink>
                 {shadeLink ? (
@@ -332,7 +335,11 @@ export default async function ProductPage({ params }: PageProps) {
                       {packagePieces && packagePriceCents ? "Sem embalagem completa" : "Embalagem sob consulta"}
                     </span>
                   )}
-                  <WhatsAppLink href={whatsappHref} className="button whatsapp">
+                  <WhatsAppLink href={whatsappHref} className="button whatsapp" inquiry={{
+                    name: product.name, code: shoppingItem.code,
+                    pack: !shoppingItem.consultation && packagePieces && packagePriceCents
+                      ? cartContentsLabel(product.slug, packagePieces, packagePieces) + " · " + money(packagePriceCents) : undefined
+                  }}>
                     {siteConfig.whatsapp.productCta}
                   </WhatsAppLink>
                   <small>{siteConfig.productConversion.bundlePrompt}</small>

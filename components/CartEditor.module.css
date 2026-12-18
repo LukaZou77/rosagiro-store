@@ -1,4 +1,4 @@
-.editor, .detail, .plans, .savedRow, .dialog > div {
+.editor, .detail, .plans, .savedRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -90,7 +90,7 @@
 .shopLinks > button:hover, .total:hover > span { text-decoration: underline; text-underline-offset: 3px; }
 .plans { scroll-margin-block: 10px; }
 .plans:focus-visible { outline: 2px solid var(--promo-deep); outline-offset: 1px; }
-:global(html):has(.drawer[open]), :global(html):has(.dialog[open]) { overflow: hidden; }
+:global(html):has(.drawer[open]) { overflow: hidden; }
 .bar, .batch, .actions, .bottom, .notice, .choices {
   display: flex;
   flex-wrap: wrap;
@@ -210,40 +210,13 @@
 .product { display: flex; align-items: center; gap: 10px; font-size: .86rem; }
 .product img { flex: none; border-radius: 8px; object-fit: cover; }
 .product small { display: block; color: var(--muted); margin-top: 4px; font-size: .8rem; }
-.plans h3, .dialog h3 { margin: 0; font-size: 1rem; line-height: 1.35; }
+.plans h3 { margin: 0; font-size: 1rem; line-height: 1.35; }
 .choices { gap: 6px; }
 .choices button { flex: 1 1 82px; padding: 4px; font-size: .8rem; }
 .plans .bar > span { display: grid; gap: 2px; }
 .plans .bar strong { font-size: 1.15rem; }
-.dialog {
-  width: min(480px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  border: 0;
-  border-radius: 16px;
-  background: white;
-  color: var(--ink);
-  margin: auto;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.dialog::backdrop { background: rgba(38, 20, 27, .44); }
-.dialog > div { padding: 16px; }
-.dialog p { font-size: .9rem; margin: 0; font-weight: 400; }
-.dialog textarea {
-  padding: 10px;
-  width: 100%;
-  height: clamp(140px, 34dvh, 370px);
-  color: var(--ink);
-  line-height: 1.45;
-  font-size: 16px;
-  background: #fffcfa;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  resize: vertical;
-}
 .editor button:disabled { opacity: .5; cursor: not-allowed; }
-.editor :is(button, a, summary, input):focus-visible, .dialog :focus-visible {
+.editor :is(button, a, summary, input):focus-visible {
   outline: 2px solid var(--promo-deep);
   outline-offset: -2px;
 }
@@ -254,8 +227,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .editor button, .row { transition: background-color 160ms ease, transform 180ms ease; }
   .editor button:not(:disabled):active { transform: scale(.97); transition-duration: 120ms; }
-  .dialog[open] { animation: appear 200ms ease; }
-  @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 }
 @media (max-width: 480px) {
   .drawer :global(.quick-drawer) { width: 100vw; }

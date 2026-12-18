@@ -87,8 +87,13 @@ export async function getQuotes(items: { slug: string }[], signal: AbortSignal) 
   return rows;
 }
 
-export async function getOrders(scope: string, signal: AbortSignal) {
+export async function getOrders(scope: string, signal: AbortSignal, orderNumber?: string) {
   if (!scope.startsWith("customer:")) return [];
-  const { orders } = await requestData<{ orders: Purchase[] }>({ action: "orders", customerId: scope.slice(9) }, signal);
-  return orders;
+  const started = Date.now();
+  const { orders } = await requestData<{ orders: Purchase[] }>({
+    action: "orders", customerId: scope.slice(9), orderNumber, summaryOnly: !orderNumber
+  }, signal);
+  // A relative lifetime avoids trusting that the device clock matches the server.
+  return orders.map(order => ({ ...order, validUntil: started + order.accessRemainingMs }))
+    .filter(order => order.validUntil > Date.now());
 }

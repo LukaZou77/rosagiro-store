@@ -212,6 +212,33 @@ function Plans({ scope, active, choose, go }: { scope: string; active: string; c
   </>;
 }
 
+function ExpiredOrder() {
+  return <p role="alert">Acesso ao pedido expirado. <a href="/acompanhar-pedido">Abra o pedido pelo acompanhamento.</a></p>;
+}
+
+function OrderAccess({ until, children }: { until: number; children: ReactNode }) {
+  const [expired, setExpired] = useState(() => until <= Date.now());
+  useEffect(() => {
+    let timer: number;
+    function check() {
+      window.clearTimeout(timer);
+      const remaining = until - Date.now();
+      // Grants can outlast the maximum browser timeout (about 24.8 days).
+      if (remaining > 0) timer = window.setTimeout(check, Math.min(remaining, 2147483647));
+      else setExpired(true);
+    }
+    check();
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [until]);
+  return expired ? <ExpiredOrder/> : children;
+}
+
 function Orders({ scope, go, resume }: { scope: string; go: Go; resume: Props["resume"] }) {
   const { requireCustomerSession } = useCustomerSession();
   const load = useCallback((signal: AbortSignal) => getOrders(scope, signal), [scope]);
@@ -221,13 +248,15 @@ function Orders({ scope, go, resume }: { scope: string; go: Go; resume: Props["r
       intent: "manual", trigger: event.currentTarget,
       onSuccess: customer => resume("customer:" + customer.id, { kind: "tab", tab: "orders" })
     })}>Identificar meu perfil</button> :
-      <Remote load={load}>{orders => orders.length ? orders.map(order => <div className={s.row} key={order.key}>
-        <div><strong>{order.name}</strong><small>{new Date(order.date).toLocaleDateString("pt-BR")} · Produtos {money(order.cents)}</small></div>
-        <div className={s.actions}>
-          <a href={"/pedido/" + encodeURIComponent(order.key)}>Ver detalhes</a>
-          <button className={s.primary} onClick={() => go({ kind: "review", rows: order.rows, name: order.name, order: order.key })}>Comprar novamente</button>
+      <Remote load={load}>{orders => orders.length ? orders.map(order => <OrderAccess key={order.key} until={order.validUntil}>
+        <div className={s.row}>
+          <div><strong>{order.name}</strong><small>{new Date(order.date).toLocaleDateString("pt-BR")} · Produtos {money(order.cents)}</small></div>
+          <div className={s.actions}>
+            <a href={"/pedido/" + encodeURIComponent(order.key)}>Ver detalhes</a>
+            <button className={s.primary} onClick={() => go({ kind: "review", rows: [], name: order.name, order: order.key })}>Comprar novamente</button>
+          </div>
         </div>
-      </div>) : <p>Nenhum pedido disponível. Para liberar o acesso, abra o pedido pelo acompanhamento.</p>}</Remote>}
+      </OrderAccess>) : <p>Nenhum pedido disponível. Para liberar o acesso, abra o pedido pelo acompanhamento.</p>}</Remote>}
     <a href="/acompanhar-pedido">Acompanhar ou recuperar pedido</a>
   </>;
 }
@@ -312,12 +341,25 @@ function reviewTerms(summary: CartSummary) {
 }
 
 function ReviewTotals({ summary, previous }: { summary: CartSummary; previous?: CartSummary }) {
+  const { subtotalCents, minimumOrderCents, minimumReached, remainingToMinimumCents } = summary;
+  const validSubtotal = Number.isSafeInteger(subtotalCents) && subtotalCents >= 0;
+  const validMinimum = validSubtotal && Number.isSafeInteger(minimumOrderCents) && minimumOrderCents > 0 &&
+    remainingToMinimumCents === Math.max(0, minimumOrderCents - subtotalCents) &&
+    minimumReached === (subtotalCents >= minimumOrderCents);
   return <>
-    {previous && previous.subtotalCents !== summary.subtotalCents &&
+    {validSubtotal && previous && Number.isSafeInteger(previous.subtotalCents) && previous.subtotalCents >= 0 && previous.subtotalCents !== subtotalCents &&
       <small className={s.warning}>Subtotal anterior · {money(previous.subtotalCents)}</small>}
-    <p>Subtotal do carrinho após adicionar · {money(summary.subtotalCents)}</p>
-    <small>{summary.minimumReached ? "Pedido mínimo atingido." :
-      "Faltam " + money(summary.remainingToMinimumCents) + " para o pedido mínimo de " + money(summary.minimumOrderCents) + "."}</small>
+    {validSubtotal && <p>Subtotal do carrinho após adicionar · {money(subtotalCents)}</p>}
+    {validMinimum ? <>
+      <div className={`minimum-order-meter ${s.minimumMeter}`} data-reached={minimumReached}
+        role="progressbar" aria-label="Progresso do pedido mínimo" aria-valuemin={0}
+        aria-valuemax={minimumOrderCents} aria-valuenow={Math.min(subtotalCents, minimumOrderCents)}
+        aria-valuetext={money(subtotalCents) + " de " + money(minimumOrderCents)}>
+        <span style={{ width: Math.min(100, subtotalCents / minimumOrderCents * 100) + "%" }}/>
+      </div>
+      <small>{minimumReached ? "Pedido mínimo atingido." :
+        "Faltam " + money(remainingToMinimumCents) + " para o pedido mínimo de " + money(minimumOrderCents) + "."}</small>
+    </> : <small className={s.warning}>Não foi possível conferir o pedido mínimo.</small>}
     {summary.orderLimitNotice ? <small role="alert">{summary.orderLimitNotice}</small> :
       !summary.packageReady && <small className={s.warning}>Confira o carrinho. O subtotal inclui apenas embalagens completas disponíveis.</small>}
   </>;
@@ -336,6 +378,7 @@ function Review({ scope, initial, quotes, close, resume }: {
   const [values, setValues] = useState<Record<string, string>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
   const [accepted, setAccepted] = useState("");
+  const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -374,15 +417,19 @@ function Review({ scope, initial, quotes, close, resume }: {
     setError("");
     let applied = false;
     try {
-      const [fresh, summary, orders] = await Promise.all([
+      const [fresh, summary] = await Promise.all([
         getQuotes(initial.rows, ctrl.signal),
-        reviewCart(next, ctrl.signal),
-        initial.order ? getOrders(scope, ctrl.signal) : Promise.resolve([])
+        reviewCart(next, ctrl.signal)
       ]);
       if (ctrl.signal.aborted) return;
-      if (initial.order && !orders.some(order => order.key === initial.order)) {
-        setError("Acesso ao pedido expirado. Abra o pedido pelo acompanhamento.");
-        return;
+      if (initial.order) {
+        // A slow quote must not leave a previously checked grant valid at commit.
+        const orders = await getOrders(scope, ctrl.signal, initial.order);
+        if (ctrl.signal.aborted) return;
+        if (!orders.some(order => order.key === initial.order)) {
+          setExpired(true);
+          return;
+        }
       }
       if (JSON.stringify(readCart()) !== JSON.stringify(cart)) {
         setError("Seu carrinho mudou. Revise as quantidades.");
@@ -422,6 +469,7 @@ function Review({ scope, initial, quotes, close, resume }: {
       }
     }
   }
+  if (expired) return <ExpiredOrder/>;
   return <>
     <strong>{initial.name}</strong>
     <p>Escolha as embalagens a acrescentar ao carrinho.</p>
@@ -459,8 +507,22 @@ function Review({ scope, initial, quotes, close, resume }: {
 }
 
 function ReviewLoader(props: Props & { screen: ReviewScreen }) {
-  const load = useCallback((signal: AbortSignal) => getQuotes(props.screen.rows, signal), [props.screen]);
-  return <Remote load={load}>{quotes => <Review {...props} initial={props.screen} quotes={quotes}/>}</Remote>;
+  const { screen, scope } = props;
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (!screen.order) return { initial: screen, quotes: await getQuotes(screen.rows, signal) };
+    const orders = await getOrders(scope, signal, screen.order);
+    const order = orders.find(item => item.key === screen.order);
+    if (!order) return { initial: null };
+    return {
+      initial: { ...screen, rows: order.rows }, quotes: await getQuotes(order.rows, signal),
+      validUntil: order.validUntil
+    };
+  }, [scope, screen]);
+  return <Remote load={load}>{data => {
+    if (!data.initial) return <ExpiredOrder/>;
+    const review = <Review {...props} initial={data.initial} quotes={data.quotes}/>;
+    return data.validUntil ? <OrderAccess until={data.validUntil}>{review}</OrderAccess> : review;
+  }}</Remote>;
 }
 
 export default function LibraryPanel(props: Props) {

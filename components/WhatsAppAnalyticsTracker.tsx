@@ -45,6 +45,8 @@ function recordInternalWhatsAppClick(eventId: string, inquiryReference: string, 
 export function WhatsAppAnalyticsTracker() {
   useEffect(() => {
     function handleWhatsAppActivation(event: MouseEvent) {
+      // A product link intercepted for an on-site draft is not an outbound click.
+      if (event.defaultPrevented) return;
       if (event.type === "auxclick" && event.button !== 1) return;
       if (!(event.target instanceof Element)) return;
 

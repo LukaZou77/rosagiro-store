@@ -46,30 +46,37 @@ async function currentProducts(slugs: string[]) {
 
 // Customer identification is self-reported. Use it only to narrow the scope:
 // every order also requires its own unexpired HttpOnly access grant.
-async function purchases(request: NextRequest, customerId: string) {
+async function purchases(request: NextRequest, customerId: string, requestedOrder?: string, summaryOnly = false) {
   const secret = process.env.SESSION_SECRET?.trim();
   if (!secret || !request.cookies.getAll().some(cookie => cookie.name.startsWith("rg_order_access_"))) return [];
   const where = { customerId, status: { in: ["PAID", "FULFILLING", "SHIPPED"] as ("PAID" | "FULFILLING" | "SHIPPED")[] } };
   const candidates = await prisma.order.findMany({
-    where, orderBy: { createdAt: "desc" }, take: 100, select: { orderNumber: true }
+    where: { ...where, ...(requestedOrder ? { orderNumber: requestedOrder } : {}) },
+    orderBy: { createdAt: "desc" }, take: 100, select: { orderNumber: true }
   });
-  const numbers = candidates.flatMap(({ orderNumber }) => {
-    if (!/^[a-z0-9-]{3,80}$/i.test(orderNumber)) return [];
+  const expiry = new Map<string, number>();
+  for (const { orderNumber } of candidates) {
+    if (!/^[a-z0-9-]{3,80}$/i.test(orderNumber)) continue;
     const grant = request.cookies.get(orderAccessCookieName(orderNumber, secret))?.value;
-    return verifyOrderAccessGrant(orderNumber, grant, secret) ? [orderNumber] : [];
-  });
-  if (!numbers.length) return [];
+    if (grant && verifyOrderAccessGrant(orderNumber, grant, secret)) {
+      // Use only the verified v1 expiry for clearing the UI. The grant stays HttpOnly.
+      expiry.set(orderNumber, Number(grant.split(".")[1]));
+    }
+  }
+  if (!expiry.size) return [];
   const results = await prisma.order.findMany({
-    where: { ...where, orderNumber: { in: numbers } }, orderBy: { createdAt: "desc" },
-    select: { orderNumber: true, createdAt: true, subtotalCents: true, items: { select: {
+    where: { ...where, orderNumber: { in: [...expiry.keys()] } }, orderBy: { createdAt: "desc" },
+    select: { orderNumber: true, createdAt: true, subtotalCents: true, items: !summaryOnly && { select: {
       productSlug: true, productId: true, productSkuId: true, productName: true, productSkuCode: true,
       quantity: true, packagePieces: true, packagePriceCents: true, lineTotalCents: true
     } } }
   });
-  return results.map<Purchase>(order => ({
+  const now = Date.now();
+  return results.filter(order => (expiry.get(order.orderNumber) ?? 0) > now).map<Purchase>(order => ({
     key: order.orderNumber, name: "Pedido " + order.orderNumber,
+    accessRemainingMs: expiry.get(order.orderNumber)! - now,
     date: order.createdAt.toISOString(), cents: order.subtotalCents,
-    rows: order.items.map(item => {
+    rows: (order.items ?? []).map(item => {
       const code = item.productSkuCode || "";
       const slug = item.productSlug + (code ? "#ref-" + code.toLowerCase() : "");
       const full = item.packagePieces && item.quantity % item.packagePieces === 0;
@@ -98,7 +105,10 @@ export async function POST(request: NextRequest) {
 
   try {
     if (data?.action === "orders" && typeof data.customerId === "string" && /^[a-z0-9_-]{1,128}$/i.test(data.customerId)) {
-      return reply({ orders: await purchases(request, data.customerId) });
+      if (data.orderNumber !== undefined && (typeof data.orderNumber !== "string" || !/^[a-z0-9-]{3,80}$/i.test(data.orderNumber))) {
+        return reply({}, 400);
+      }
+      return reply({ orders: await purchases(request, data.customerId, data.orderNumber, data.summaryOnly === true) });
     }
     if (data?.action === "products" && Array.isArray(data.slugs) &&
       data.slugs.length > 0 && data.slugs.length <= 100 && data.slugs.every(validSlug)) {

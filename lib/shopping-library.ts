@@ -26,7 +26,7 @@ export type Saved = Item & {
   sku: string | null;
 };
 export type Plan = { key: string; name: string; rows: Saved[] };
-export type Purchase = Plan & { date: string; cents: number };
+export type Purchase = Plan & { date: string; cents: number; accessRemainingMs: number };
 export type Watch = Item & { id: string; sku: string | null };
 export type Library = { favorites: Item[]; recent: Item[]; watches: Watch[]; plans: Plan[] };
 export type CartItem = { slug: string; quantity: number };

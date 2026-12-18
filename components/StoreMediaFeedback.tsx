@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { observeMediaProgress } from "./StoreMediaProgress";
 
 // One capture listener for the storefront, including streamed recommendations.
 // No extra image requests, placeholders in the SSR tree or per-card React state.
@@ -11,8 +12,26 @@ const selector = [
   ".product-gallery-thumbs img", ".product-lightbox-thumbs img", ".guide-card-media img"
 ].join(",");
 
-export function StoreMediaFeedback() {
+// The product recommendations stream inside Suspense. Don't annotate their SSR
+// images until React has attached the corresponding boundary, even on errors.
+const readySections = new WeakSet<Element>();
+const mediaReady = "rg:streamed-media-ready";
+
+export function StreamedMediaReady() {
   useEffect(() => {
+    const section = document.querySelector("#conteudo-principal [data-rg-streamed-media]");
+    if (!section) return;
+    readySections.add(section);
+    section.dispatchEvent(new Event(mediaReady, { bubbles: true }));
+    return () => { readySections.delete(section); };
+  }, []);
+  return null;
+}
+
+export function StoreMediaFeedback() {
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const progress = observeMediaProgress(setLoading);
     const failed = new Map<HTMLImageElement, { remove: () => void; report: () => void }>();
     function reset(image: HTMLImageElement) {
       failed.get(image)?.remove();
@@ -68,8 +87,18 @@ export function StoreMediaFeedback() {
         image.dataset.rgImage = "loading";
         trigger.setAttribute("aria-busy", "true");
         overlay.textContent = small ? "…" : "Carregando…";
-        // Re-run the browser's original responsive selection without changing the URL.
-        image.src = image.getAttribute("src") || image.src;
+        progress.watch(image);
+        // WebKit can reuse a failed preload when assigning the same src. For
+        // our own optimizer both modes use same-origin credentials. Switching
+        // mode starts a fresh selection without altering src, srcset or sizes.
+        const src = image.getAttribute("src") || image.src;
+        const localOptimizer = src.startsWith("/_next/image?") &&
+          (!image.srcset || image.srcset.split(",").every(entry => entry.trim().startsWith("/_next/image?")));
+        if (localOptimizer) {
+          image.crossOrigin = image.crossOrigin === "anonymous" ? "use-credentials" : "anonymous";
+        } else {
+          image.src = src;
+        }
       }
 
       trigger.addEventListener("click", retry, true);
@@ -86,10 +115,14 @@ export function StoreMediaFeedback() {
 
     function check(image: HTMLImageElement) {
       if (!image.matches(selector)) return;
+      const section = image.closest("[data-rg-streamed-media]");
+      if (section && !readySections.has(section)) return;
       if (!image.complete) {
         image.dataset.rgImage = "loading";
+        progress.watch(image);
         return;
       }
+      progress.finish(image);
       if (image.naturalWidth) {
         reset(image);
         image.dataset.rgImage = "loaded";
@@ -98,8 +131,12 @@ export function StoreMediaFeedback() {
     function onImage(event: Event) {
       if (event.target instanceof HTMLImageElement) check(event.target);
     }
+    function onMediaReady(event: Event) {
+      if (event.target instanceof HTMLElement) event.target.querySelectorAll<HTMLImageElement>(selector).forEach(check);
+    }
     const observer = new MutationObserver((changes) => {
       for (const image of failed.keys()) if (!image.isConnected) reset(image);
+      if (changes.some(change => change.removedNodes.length)) progress.prune();
       for (const change of changes) {
         for (const node of change.addedNodes) {
           if (node instanceof HTMLImageElement) check(node);
@@ -112,6 +149,7 @@ export function StoreMediaFeedback() {
 
     document.addEventListener("error", onImage, true);
     document.addEventListener("load", onImage, true);
+    document.addEventListener(mediaReady, onMediaReady);
     const main = document.getElementById("conteudo-principal");
     if (main) {
       main.querySelectorAll<HTMLImageElement>(selector).forEach(check);
@@ -119,10 +157,16 @@ export function StoreMediaFeedback() {
     }
     return () => {
       observer.disconnect();
+      progress.dispose();
+      document.removeEventListener(mediaReady, onMediaReady);
       document.removeEventListener("error", onImage, true);
       document.removeEventListener("load", onImage, true);
       for (const image of failed.keys()) reset(image);
     };
   }, []);
-  return null;
+  return loading ? (
+    <div className="rg-media-progress" role="status">
+      <span className="rg-visually-hidden">Carregando imagens…</span>
+    </div>
+  ) : null;
 }

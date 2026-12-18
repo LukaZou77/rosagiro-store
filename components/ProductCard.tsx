@@ -2,7 +2,7 @@ import { ShoppingTools, SavedCardCount } from "@/components/ShoppingLibrary";
 import { MessageCircle } from "lucide-react";
 import { referenceInquiry } from "./ReferenceBoxes";
 import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
-import { isKitDisplay } from "@/lib/store-sales-lot";
+import { cartContentsLabel, isKitDisplay } from "@/lib/store-sales-lot";
 import { historicalPhotoNotice, requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
@@ -93,6 +93,11 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
   const referenceAvailable = Boolean(ref?.total && boxes && quantity >= boxes.units);
   const activeSkus = product.skus.filter((sku) => sku.active);
   const codeLabel = ref?.sku.code || code || (!family && activeSkus.length === 1 ? activeSkus[0].code : "");
+  const inquiry = {
+    name: product.name, code: codeLabel,
+    pack: !needsConsultation && !family && displayedPackage
+      ? cartContentsLabel(product.slug, displayedPackage.pieces, displayedPackage.pieces) + " · " + money(displayedPackage.priceCents) : undefined
+  };
   const showBrand = shouldDisplayProductBrand(product.brand.name);
   const priceLabel = isSourceCatalogConsultationProduct(product)
     ? sourceCatalogPriceLabel(product.wholesalePackage)
@@ -182,7 +187,7 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
               <strong>Preço e embalagem</strong>
               <small>{historicalPhotoNotice(product.slug) ?? "Consulte nossa equipe antes de fazer o pedido."}</small>
             </div>
-            <WhatsAppLink href={whatsappHref} className={`button whatsapp ${buyingStyles.consultCard}`} ariaLabel={`Consultar estoque de ${product.name} no WhatsApp`}>
+            <WhatsAppLink inquiry={inquiry} href={whatsappHref} className={`button whatsapp ${buyingStyles.consultCard}`} ariaLabel={`Consultar estoque de ${product.name} no WhatsApp`}>
               Consultar no WhatsApp
             </WhatsAppLink>
           </div>
@@ -229,7 +234,7 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
                   disabled={!available}
                 />
               )}
-              <WhatsAppLink href={whatsappHref} className="whatsapp-inline" ariaLabel={`Consultar ${product.name} no WhatsApp`}>
+              <WhatsAppLink inquiry={inquiry} href={whatsappHref} className="whatsapp-inline" ariaLabel={`Consultar ${product.name} no WhatsApp`}>
                 <MessageCircle aria-hidden size={16} /> {siteConfig.whatsapp.productSecondaryCta}
               </WhatsAppLink>
             </div>

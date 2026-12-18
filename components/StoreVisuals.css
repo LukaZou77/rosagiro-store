@@ -299,10 +299,13 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
 .rg-dot::before { content: ""; width: 6px; height: 6px; border-radius: 8px; background: #d8c8c8; transition: width 160ms ease; }
 .rg-dot[aria-pressed="true"]::before { width: 21px; background: var(--rg-wine); }
 
-/* Secondary deals kept their price on the right only on tablets. Keep
-   the original links and let smaller and wider screens browse the photos. */
 @media (max-width: 679px), (min-width: 960px) {
-  .rg-showcase .rg-slide:not(:first-child) .hero-product > small { display: none; }
+  .rg-showcase .rg-slide:not(:first-child) .hero-product > small {
+    /* Use the image's third grid row without resizing the shared slide track. */
+    position: absolute;
+    grid-row: 3;
+    inset: 0 0 auto;
+  }
 }
 @media (min-width: 680px) and (max-width: 959px) {
   .rg-showcase .rg-slides { gap: 10px; }
@@ -619,6 +622,15 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
   box-shadow: 0 3px 15px #33172636;
 }
 .product-detail .product-lightbox-panel { border-radius: 18px; background: #fff; }
+/* Fit enlarged photos to the actual space left by the header and thumbnails. */
+.product-lightbox-panel:not(.board-lightbox) .product-lightbox-stage {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.product-lightbox-panel:not(.board-lightbox) .product-lightbox-image {
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+}
 .product-detail .product-gallery-count { color: #3a262d; background: #fff; box-shadow: none; }
 .product-detail :is(.product-gallery-main, .product-lightbox-stage) { touch-action: pan-y pinch-zoom; }
 .product-detail .product-info { min-width: 0; overflow-wrap: anywhere; }
@@ -708,6 +720,27 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
 }
 
 /* Loading is based on real image completion. Never hide the SSR content before hydration. */
+@keyframes rg-media-track { from { transform: translateX(-100%); } to { transform: translateX(155%); } }
+.rg-media-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 10001;
+  overflow: hidden;
+  pointer-events: none;
+  background: #ffe7e4;
+}
+.rg-media-progress::before {
+  content: "";
+  display: block;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(90deg, #e3a4a5, #8c2446 60%);
+  animation: rg-media-track 1.26s ease infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-media-progress::before { animation: none; width: 100%; }
+}
 @keyframes rg-load { from { background-position: 100% center; } to { background-position: 0 center; } }
 @keyframes rg-photo { from { opacity: 0; } to { opacity: 1; } }
 :is(.guide-card-grid, .cart-row, .quick-line, .completion-item, [data-reference]):has(> .rg-retry-image) { position: relative; }

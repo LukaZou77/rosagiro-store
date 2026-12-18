@@ -56,14 +56,14 @@ export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
                 analyticsItem={{ name: product.name + " · " + sku.code, brand: product.brand.name,
                   category: product.category.label, priceCents: wholesaleReferenceUnitPriceCents(total, boxes.units) }} />
             ) : (
-              <WhatsAppLink className={styles.inquiry} href={query(sku.code)} ariaLabel={"Consultar " + sku.code + " no WhatsApp"}>
+              <WhatsAppLink inquiry={{ name: product.name, code: sku.code }} className={styles.inquiry} href={query(sku.code)} ariaLabel={"Consultar " + sku.code + " no WhatsApp"}>
                 Consultar no WhatsApp
               </WhatsAppLink>
             )}
           </div>
         );
       })}
-      <WhatsAppLink className={styles.ask} href={query()}>Tirar dúvida no WhatsApp</WhatsAppLink>
+      <WhatsAppLink inquiry={{ name: product.name }} className={styles.ask} href={query()}>Tirar dúvida no WhatsApp</WhatsAppLink>
     </section>
   );
 }

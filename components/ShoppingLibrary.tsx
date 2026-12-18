@@ -176,6 +176,9 @@ export function ShoppingLibrary() {
     };
   }, [scope, watches, revision]);
 
+  // Forget the old editor on profile changes, including a late dynamic import.
+  // Login resumes explicitly through the new owner's callback.
+  if (panel && panel.scope !== scope) setPanel(null);
   const active = scope && panel?.scope === scope ? panel : null;
   const items = ready && ready.scope === scope ? ready.items.filter(row => watches.includes(row)) : [];
   return <>
