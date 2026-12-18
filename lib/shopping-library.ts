@@ -17,6 +17,9 @@ export type Quote = {
   limit: number;
   reason: string;
   requiresReference?: boolean;
+  photo?: string;
+  brand?: string;
+  code?: string;
 };
 export type Saved = Item & {
   packs: number;
@@ -25,6 +28,17 @@ export type Saved = Item & {
   id: string;
   sku: string | null;
 };
+// A search result is only a candidate. Never save a stale price or silently
+// substitute another reference between the search and the user's click.
+export function pickProduct(candidate: Quote, fresh?: Quote): Saved | null {
+  if (!fresh || !validSlug(candidate.slug) || fresh.requiresReference ||
+      !sameProduct(candidate, fresh) ||
+      fresh.reason || fresh.price <= 0 || fresh.pieces <= 0 || fresh.limit < fresh.pieces ||
+      candidate.price !== fresh.price || candidate.pieces !== fresh.pieces || candidate.reason) return null;
+  const { slug, name, id, sku, price, pieces, code } = fresh;
+  return { slug, name, id, sku, price, pieces, code: code || "", packs: 1 };
+}
+
 export type Plan = { key: string; name: string; rows: Saved[] };
 export type Purchase = Plan & { date: string; cents: number; accessRemainingMs: number };
 export type Watch = Item & { id: string; sku: string | null };
@@ -71,7 +85,7 @@ export function validPacks(text: string, pieces: number) {
   return /^\d+$/.test(text) && Number(text) > 0 && Number(text) <= Math.floor(MAX_WHOLESALE_LINE_QUANTITY / Math.max(1, pieces));
 }
 
-export function sameProduct(original: Watch, live?: Quote) {
+export function sameProduct(original: Pick<Watch, "slug" | "id" | "sku">, live?: Quote) {
   return !!live && !!original.id && original.id === live.id && original.sku === live.sku && original.slug === live.slug;
 }
 

@@ -1,18 +1,43 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock3, Search, X } from "lucide-react";
 import { useShopScope, readStore, saveStore } from "./ShopScope";
+import { useHomeRecent } from "./HomeRecent";
+import { OptimizedProductImage } from "./OptimizedProductImage";
 import type { SearchAnswer } from "@/lib/store-search";
 import styles from "./StoreSearch.module.css";
 
-function historyTerms(key:string): string[] {
+const defaultTerms = ["Batom", "Rímel", "Ruby Rose", "HB-S3000"];
+const historyChange = "rg:search-history";
+
+function listenHistory(refresh: () => void) {
+  window.addEventListener(historyChange, refresh);
+  window.addEventListener("storage", refresh);
+  return () => {
+    window.removeEventListener(historyChange, refresh);
+    window.removeEventListener("storage", refresh);
+  };
+}
+
+function historyTerms(raw: string | null): string[] {
   try {
-    const list = JSON.parse(readStore(key) || "[]");
-    return Array.isArray(list) ? list.filter(item=>typeof item==="string" && item.length<=120).slice(0,6) : [];
+    const list: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(list) ? [...new Set(list.filter(
+      (item): item is string => typeof item === "string" && !!item.trim() && item.length <= 120
+    ))].slice(0, 6) : [];
   } catch { return []; }
 }
+
+type Option = {
+  text: string;
+  href: string;
+  kind: "history" | "recent" | "default" | "suggestion" | "product" | "results";
+  item?: SearchAnswer["products"][number];
+};
+
+const optionKey = (option: Option) => option.kind + option.href;
 const results=(term:string)=>"/categoria/all?q=" + encodeURIComponent(term);
 // Only scroll the menu. scrollIntoView can move the page and hide the input
 // behind the sticky header or change the keyboard viewport mid-selection.
@@ -58,7 +83,9 @@ function positionMenu(form: HTMLFormElement, menu: HTMLElement) {
 export function StoreSearch() {
   const scope=useShopScope();
   const router=useRouter();
+  const recent=useHomeRecent();
   const key="rg:search:"+scope;
+  const storedHistory=useSyncExternalStore(listenHistory,()=>scope ? readStore(key) : null,()=>null);
   const [query, change]=useState("");
   const [open, show]=useState(false);
   const [active, mark]=useState<string>();
@@ -75,21 +102,36 @@ export function StoreSearch() {
   },[]);
   const panel=useRef<HTMLDivElement>(null);
   const term=query.trim();
-  const history=open && scope && !term ? historyTerms(key) : [];
+  const empty = open && !term;
+  const history = empty ? historyTerms(storedHistory) : [];
+  const visited = empty ? recent.products.slice(0, 2) : [];
+  const defaults = empty && !history.length && !visited.length && !recent.loading ? defaultTerms : [];
   const lookup = !composing && open && term.length>1;
   const current=response?.term===term ? response : undefined;
   const answer=current?.answer;
-  const visible=!!(!composing && open && (lookup || history.length));
-  const options: {text:string; href:string; kind:string; item?:SearchAnswer["products"][number]}[]=[
-    ...history.map(text=>({text,href:results(text),kind:"history"})),
-    ...(answer?.correction?[{text:answer.correction,href:results(answer.correction),kind:"suggestion"}]:[]),
-    ...(answer?.products??[]).map(item=>({text:item.name,href:"/produto/"+item.slug,kind:"product",item})),
-    ...(lookup?[{text:term,href:results(term),kind:"results"}]:[])
+  const visible = !composing && (lookup || empty);
+  const options: Option[]=[
+    ...history.map((text): Option => ({text,href:results(text),kind:"history"})),
+    ...visited.map(({ suggestion: item }): Option => ({text:item.name,href:"/produto/"+item.slug,kind:"recent",item})),
+    ...defaults.map((text): Option => ({text,href:results(text),kind:"default"})),
+    ...(lookup&&answer?.correction?[{text:answer.correction,href:results(answer.correction),kind:"suggestion" as const}]:[]),
+    ...(lookup ? answer?.products ?? [] : []).map((item): Option => ({text:item.name,href:"/produto/"+item.slug,kind:"product",item})),
+    ...(lookup?[{text:term,href:results(term),kind:"results" as const}]:[])
   ];
-  const focus=options.findIndex(option=>option.href===active);
+  const focus=options.findIndex(option=>optionKey(option)===active);
+  function saveHistory(terms: string[]) {
+    saveStore(key, terms.length ? JSON.stringify(terms) : null);
+    window.dispatchEvent(new Event(historyChange));
+  }
   function remember(value:string) {
     const clean=value.trim().slice(0,120);
-    if(scope && clean) saveStore(key,JSON.stringify([clean,...historyTerms(key).filter(x=>x!==clean)].slice(0,6)));
+    if(scope && clean) saveHistory([clean,...historyTerms(readStore(key)).filter(x=>x!==clean)].slice(0,6));
+  }
+  function forget(value?: string) {
+    if (!scope) return;
+    input.current?.focus({ preventScroll: true });
+    mark(undefined);
+    saveHistory(value === undefined ? [] : historyTerms(readStore(key)).filter(term => term !== value));
   }
   function reset(value:string) {change(value);show(true);mark(undefined);}
   function close(){ show(false); mark(undefined); }
@@ -145,12 +187,34 @@ export function StoreSearch() {
     if(focus<0)panel.current.scrollTop=0;
     else revealSelection(panel.current);
   },[visible,term,focus,current]);
-  function select(href:string,value:string) {
-    remember(value);close();input.current?.blur();
+  function select(href:string,value:string,form: HTMLFormElement | null) {
+    remember(value);close();form?.querySelector<HTMLInputElement>('input[name="q"]')?.blur();
     if(href.startsWith("/categoria/")) {
       try {sessionStorage.setItem("rg:submitted",href);}catch{}
     }
     router.push(href);
+  }
+  function renderOption(item: Option, i: number) {
+    const { kind, href, text } = item;
+    return <a key={optionKey(item)} href={href} role="option" aria-selected={i===focus} id={"rg-result-"+i}
+      className={kind === "history" ? styles.historyOption : kind === "results" ? styles.resultsOption : undefined}
+      title={kind === "history" ? text : undefined} tabIndex={-1}
+      onClick={e=>{
+        if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();
+        select(href, kind === "recent" ? "" : kind === "product" ? term : text, e.currentTarget.closest("form"));
+      }}>
+      {item.item ? <>
+        {item.item.photo && (kind === "recent" ?
+          <OptimizedProductImage width={46} height={46} sizes="64px" alt="" src={item.item.photo}/> :
+          <img width={46} height={46} alt="" src={item.item.photo}/>)}
+        <span>{text}<small>{[item.item.brand, item.item.pieces ? item.item.pieces+" un. por embalagem" : ""].filter(Boolean).join(" · ")}</small></span>
+      </> : kind === "results" ? "Buscar no catálogo" : <>
+        {kind === "history" ? <Clock3 size={15} aria-hidden/> : <Search size={15} aria-hidden/>}
+        <span>{text}</span>
+      </>}
+      {kind !== "history" && <ArrowRight size={16} aria-hidden/>}
+    </a>;
   }
   return <form className={styles.search} action="/categoria/all" role="search"
     onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))close()}}
@@ -160,15 +224,17 @@ export function StoreSearch() {
       if(e.target!==input.current)return;
       if(e.key==="ArrowDown"||e.key==="ArrowUp"){
         e.preventDefault();show(true);
-        if(!visible)return;
+        if(!visible || !options.length)return;
         const next=focus<0?(e.key==="ArrowDown"?0:options.length-1):(focus+(e.key==="ArrowDown"?1:-1)+options.length)%options.length;
-        mark(options[next].href);
+        mark(optionKey(options[next]));
       }
     }}
     onSubmit={e=>{e.preventDefault();if(composing)return;
-      const item=visible?options[focus]:null;
-      if(item)select(item.href,item.kind==="product"?term:item.text);
-      else select(term?results(term):"/categoria/all",term);
+      const selected=visible && focus >= 0 ? panel.current?.querySelector<HTMLAnchorElement>('[aria-selected="true"]') : null;
+      // Use the same link activation for keyboard and pointer, including the
+      // storefront's existing product return link and scroll restoration.
+      if(selected)selected.click();
+      else select(term?results(term):"/categoria/all",term,e.currentTarget);
     }}>
     <Search size={18} aria-hidden="true"/>
     <input name="q" id="home-search-input" aria-label="Buscar por produto, marca ou código" placeholder="Buscar sérum, batom, perfume, pincel..." autoComplete="off" maxLength={120}
@@ -179,19 +245,29 @@ export function StoreSearch() {
     {query && <button type="button" aria-label="Limpar busca" className={styles.clear} onClick={()=>{reset("");input.current?.focus();}}><X size={16}/></button>}
     {term?<button type="submit" className={styles.go}>Buscar</button>:<Link className={styles.go} href="/categoria/all">Ver catálogo <ArrowRight size={15}/></Link>}
     <div hidden={!visible} ref={panel} className={styles.options} onMouseDown={e=>e.preventDefault()}>
-      {history.length>0?<div>Buscas recentes <button type="button" onClick={()=>{saveStore(key,null);input.current?.focus();close()}}>Limpar histórico</button></div>:
-      <div role="status">{!current?"Buscando…":current.failed?"Busca indisponível":answer?.correction?"Você quis dizer…":answer?.products.length?"Produtos encontrados":"Nenhum produto encontrado. Tente outro nome ou código."}
+      {history.length>0 && <div className={styles.menuHeading}>Buscas recentes <button type="button" onClick={()=>forget()}>Limpar histórico</button></div>}
+      {lookup && <div className={styles.menuHeading} role="status">{!current?"Buscando…":current.failed?"Busca indisponível":answer?.correction?"Você quis dizer…":answer?.products.length?"Produtos encontrados":"Nenhum produto encontrado. Tente outro nome ou código."}
       {current?.failed&&<button type="button" onClick={()=>{input.current?.focus();update(undefined);refresh(v=>v+1);}}>Tentar novamente</button>}</div>}
+      {empty && !history.length && recent.loading && <div className={styles.menuHeading} role="status">Carregando produtos…</div>}
       <div role="listbox" aria-label="Sugestões de busca" id="rg-choices">
-      {options.map((item,i)=><a key={item.kind+item.href} href={item.href} role="option" aria-selected={i===focus} id={"rg-result-"+i}
-        onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();select(item.href,item.kind==="product"?term:item.text)}}>
-        {item.item ? <>
-          {item.item.photo&&<img width={46} height={46} alt="" src={item.item.photo}/>}
-          <span>{item.text}<small>{item.item.brand}{item.item.pieces ? " · "+item.item.pieces+" un. por embalagem":""}</small></span>
-        </>:item.kind==="results"?"Buscar no catálogo":<><Clock3 size={15}/>{item.text}</>}
-        <ArrowRight size={16}/>
-      </a>)}
+        {history.length > 0 && <div role="group" aria-label="Buscas recentes">
+          {options.slice(0, history.length).map(renderOption)}
+        </div>}
+        {visited.length > 0 && <div role="group" aria-labelledby="rg-recent-search">
+          <div className={styles.menuHeading} id="rg-recent-search">Vistos recentemente</div>
+          {options.slice(history.length).map((item,i) => renderOption(item, i + history.length))}
+        </div>}
+        {defaults.length > 0 && <div role="group" aria-labelledby="rg-default-search">
+          <div className={styles.menuHeading} id="rg-default-search">Sugestões de busca</div>
+          {options.map(renderOption)}
+        </div>}
+        {lookup && options.map(renderOption)}
       </div>
+      {history.length > 0 && <div className={styles.historyActions} role="group" aria-label="Remover buscas recentes">
+        {history.map(value => <button key={value} type="button" aria-label={"Remover busca " + value} onClick={()=>forget(value)}>
+          <X size={16} aria-hidden/>
+        </button>)}
+      </div>}
     </div>
   </form>;
 }

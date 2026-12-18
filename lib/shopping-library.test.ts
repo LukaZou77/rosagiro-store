@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assess, combineCart, emptyLibrary, mergeRows, parseLibrary, readyWatches, remember, validPacks, validSlug } from "./shopping-library";
+import { assess, combineCart, emptyLibrary, mergeRows, parseLibrary, pickProduct, readyWatches, remember, validPacks, validSlug } from "./shopping-library";
 import { library, localOnly, update } from "./shopping-library-client";
 import { MAX_WHOLESALE_LINE_QUANTITY } from "./wholesale-order";
 
@@ -71,4 +71,18 @@ test("cart aggregation preserves existing unrelated lines and never truncates in
   const other = { slug: "outro", quantity: 2 };
   assert.deepEqual(combineCart([line, other], [line]), [{ ...line, quantity: 12 }, other]);
   assert.throws(() => combineCart([line], [{ ...line, quantity: MAX_WHOLESALE_LINE_QUANTITY }]));
+});
+
+test("list picker keeps only the verified reference snapshot and rejects unavailable or changed offers", () => {
+  const live = { ...quote, photo: "/catalog/verified.jpg", brand: "Marca" };
+  assert.deepEqual(pickProduct(quote, live), row);
+  assert.equal(pickProduct(quote), null);
+  for (const change of [
+    { id: "different" }, { slug: "outra-cor" }, { sku: null }, { price: 1341 }, { pieces: 3 },
+    { limit: 5 }, { reason: "Sob consulta." }, { requiresReference: true }
+  ]) assert.equal(pickProduct(quote, { ...live, ...change }), null);
+  for (const change of [{ id: "" }, { price: 0 }, { pieces: 0 }, { slug: "../admin" }]) {
+    const invalid = { ...quote, ...change };
+    assert.equal(pickProduct(invalid, invalid), null);
+  }
 });

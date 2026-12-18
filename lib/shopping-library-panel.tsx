@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
+import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { Bell, Check, FolderHeart, ListPlus, Minus, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
 import { useCustomerSession } from "@/components/CustomerSession";
@@ -12,8 +12,8 @@ import { trackShoppingStage } from "./shopping-journey-client";
 import { money } from "./money";
 import type { CartSummary } from "./cart-summary";
 import { MAX_WHOLESALE_LINE_QUANTITY, MAX_WHOLESALE_ORDER_TOTAL_CENTS } from "./wholesale-order";
-import { assess, combineCart, mergeRows, remember, validPacks, type CartItem, type Watch, type Product, type Plan, type Item, type Quote, type Saved } from "./shopping-library";
-import { getOrders, getQuotes, library, listen, localOnly, update, url, type Screen } from "./shopping-library-client";
+import { assess, combineCart, mergeRows, pickProduct, remember, sameProduct, validPacks, type CartItem, type Watch, type Product, type Plan, type Item, type Quote, type Saved } from "./shopping-library";
+import { getOrders, getQuotes, library, listen, localOnly, requestData, update, url, type Screen } from "./shopping-library-client";
 import s from "@/components/ShoppingLibrary.module.css";
 
 const tabs = [
@@ -24,7 +24,8 @@ type Props = {
   scope: string; initial: Screen; opener: HTMLElement | null; ready: Watch[]; checking: boolean; failed: boolean;
   close: () => void; refresh: () => void; resume: (scope: string, view: Screen) => void;
 };
-type Go = (screen: Screen) => void;
+type PanelScreen = Screen | { kind: "pick"; key: string };
+type Go = (screen: PanelScreen) => void;
 const hint = "O aviso aparece só neste navegador, ao visitar o site com este perfil. Não enviamos mensagens. A disponibilidade pode mudar.";
 const retry = "Não foi possível conferir os dados. Verifique a conexão e tente de novo.";
 
@@ -50,15 +51,49 @@ function ItemName({ item }: { item: Item }) {
   return <a className={s.name} href={url(item)}>{item.name || item.slug}{item.code && <small>{item.code}</small>}</a>;
 }
 
-function Amount({ row, text, set, pieces }: { row: Item; text: string; set: (text: string) => void; pieces: number }) {
-  const valid = validPacks(text, pieces);
+function Photo({ photo }: { photo?: string }) {
+  return photo ? <OptimizedProductImage src={photo} width={64} height={64} sizes="64px" alt="" className={s.photo}/> : null;
+}
+
+function Amount({ row, text, set, pieces, max = Math.floor(MAX_WHOLESALE_LINE_QUANTITY / Math.max(1, pieces)) }: {
+  row: Item; text: string; set: (text: string) => void; pieces: number; max?: number;
+}) {
+  const before = useRef(text);
+  const valid = validPacks(text, pieces) && Number(text) <= max;
+  const step = (delta: number) => {
+    const value = /^\d+$/.test(text) ? Number(text) + delta : Number(before.current);
+    set(String(Math.min(max, Math.max(1, value || 1))));
+  };
   return <div className={s.amount}>
-    <button type="button" aria-label={"Diminuir embalagens de " + row.name} disabled={!valid || Number(text) <= 1}
-      onClick={() => set(String(Number(text) - 1))}><Minus size={15}/></button>
+    <button type="button" aria-label={"Diminuir embalagens de " + row.name} disabled={Number(text) <= 1}
+      onClick={() => step(-1)}><Minus size={15}/></button>
     <input aria-invalid={!valid} aria-label={"Embalagens de " + row.name} inputMode="numeric" value={text}
+      role="spinbutton" aria-valuemin={1} aria-valuemax={max} aria-valuenow={valid ? Number(text) : undefined}
+      autoComplete="off" enterKeyHint="done"
+      onFocus={event => { before.current = text; event.currentTarget.select(); }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        const { key, currentTarget } = event;
+        if (!["ArrowUp", "ArrowDown", "Escape", "Enter"].includes(key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (key === "ArrowUp" || key === "ArrowDown") step(key === "ArrowUp" ? 1 : -1);
+        else if (key === "Enter" && !valid) currentTarget.select();
+        else {
+          if (key === "Escape") set(before.current);
+          currentTarget.blur();
+        }
+      }}
       onChange={event => set(event.target.value)}/>
-    <button type="button" aria-label={"Aumentar embalagens de " + row.name} disabled={!valid || !validPacks(String(Number(text) + 1), pieces)}
-      onClick={() => set(String(Number(text) + 1))}><Plus size={15}/></button>
+    <button type="button" aria-label={"Aumentar embalagens de " + row.name} disabled={Number(text) >= max}
+      onClick={() => step(1)}><Plus size={15}/></button>
+  </div>;
+}
+
+function LineTotal({ cents, quantity }: { cents: number; quantity: number }) {
+  return <div className={s.lineTotal}>
+    <strong>{money(cents)}</strong>
+    <small>{quantity} {quantity === 1 ? "unidade" : "unidades"}</small>
   </div>;
 }
 
@@ -130,19 +165,90 @@ function NameForm({ scope, rows, rename, single, done }: { scope: string; rows: 
   </form>;
 }
 
-function PlanSubtotal({ rows }: { rows: Saved[] }) {
-  // Keyed by the list of slugs. Quantity edits reuse the quote until review.
-  const [items] = useState(() => rows.map(({ slug }) => ({ slug })));
-  const load = useCallback((signal: AbortSignal) => getQuotes(items, signal), [items]);
-  return <Remote load={load}>{quotes => {
-    const checks = rows.map(row => assess(row, quotes.find(q => q.slug === row.slug), 0, String(row.packs)));
-    const available = checks.filter(check => !check.reason && !check.error);
-    return <div aria-live="polite">
-      <strong>Subtotal dos itens disponíveis · {money(available.reduce((sum, check) => sum + check.cents, 0))}</strong>
-      {available.length < rows.length && <small>Itens indisponíveis ou acima do limite ficaram fora do subtotal.</small>}
-      {available.some(check => check.changed) && <small className={s.warning}>Preço ou embalagem alterados. Confira os valores atuais na revisão.</small>}
-    </div>;
-  }}</Remote>;
+type Matches = { products: Quote[]; next: number | null };
+
+function PickerResults({ query, plan, busy, add }: {
+  query: string; plan: Plan; busy: string; add: (item: Quote) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (query) await new Promise<void>(resolve => window.setTimeout(resolve, 250));
+    signal.throwIfAborted();
+    return requestData<Matches>({ action: "search", query, offset }, signal);
+  }, [query, offset]);
+  return <Remote key={offset} load={load}>{({ products, next }) => <>
+    {!products.length && <p role="status">Nenhum produto encontrado.</p>}
+    {products.map(item => {
+      const saved = plan.rows.some(row => row.slug === item.slug);
+      return <button type="button" key={item.slug} className={s.option}
+        aria-label={(saved ? "Na lista, " : item.reason ? item.reason + " " : "Adicionar ") + item.name}
+        disabled={!!busy || saved || !!item.reason} onClick={() => add(item)}>
+        <Photo photo={item.photo}/>
+        <span>
+          <small>{[item.brand, item.code].filter(Boolean).join(" · ")}</small>
+          {item.name}
+          <small>{item.reason || money(item.price) + " / " + item.pieces + " un."}</small>
+        </span>
+        {saved ? <Check size={18}/> : !item.reason && (busy === item.slug ? "…" : <Plus size={18}/>)}
+      </button>;
+    })}
+    {(offset > 0 || next !== null) && <div className={s.actions}>
+      {offset > 0 && <button onClick={() => setOffset(Math.max(0, offset - 12))}>Anterior</button>}
+      {next !== null && <button onClick={() => setOffset(next)}>Próxima</button>}
+    </div>}
+  </>}</Remote>;
+}
+
+function Picker({ scope, plan, done }: { scope: string; plan: Plan; done: () => void }) {
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState("");
+  const [revision, refresh] = useState(0);
+  const pending = useRef<AbortController | null>(null);
+  const term = query.trim();
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  async function add(item: Quote) {
+    if (pending.current) return;
+    const ctrl = new AbortController();
+    pending.current = ctrl;
+    setBusy(item.slug);
+    setMessage("Conferindo disponibilidade…");
+    try {
+      const [fresh] = await getQuotes([item], ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const picked = pickProduct(item, fresh);
+      if (!picked) {
+        setMessage("O produto mudou. Confira os dados atualizados antes de adicionar.");
+        refresh(n => n + 1);
+        return;
+      }
+      const { plans } = library(scope);
+      const target = plans.find(p => p.key === plan.key);
+      if (!target) return;
+      if (target.rows.some(row => row.slug === item.slug)) return setMessage("Este produto já está na lista.");
+      update(scope, { plans: plans.map(p => p === target ? { ...p, rows: [...p.rows, picked] } : p) });
+      setMessage("Adicionado à lista · " + (picked.code || picked.name));
+    } catch {
+      if (!ctrl.signal.aborted) setMessage(retry);
+    } finally {
+      if (!ctrl.signal.aborted) {
+        pending.current = null;
+        setBusy("");
+      }
+    }
+  }
+  return <div className={s.picker}>
+    <label>Buscar no catálogo
+      <input type="search" maxLength={120} autoComplete="off" placeholder="Produto, marca ou código"
+        value={query} aria-controls="rg-list-options" onChange={event => { setQuery(event.target.value); setMessage(""); }}/>
+    </label>
+    <small role="status">{message || plan.name + " · " + plan.rows.length + (plan.rows.length === 1 ? " item" : " itens")}</small>
+    <div className={s.options} id="rg-list-options" key={term}>
+      {term && (term.length < 2 || !/[\p{L}\p{N}]/u.test(term)) ? <p>Digite pelo menos duas letras ou números.</p>
+        : <PickerResults key={revision} query={term} plan={plan} busy={busy} add={add}/>}
+    </div>
+    <button className={s.primary} disabled={!!busy} onClick={done}>Concluir</button>
+  </div>;
 }
 
 function PlanView({ scope, plan, go }: { scope: string; plan: Plan; go: Go }) {
@@ -150,7 +256,21 @@ function PlanView({ scope, plan, go }: { scope: string; plan: Plan; go: Go }) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const saveRows = (rows: Saved[]) => update(scope, { plans: library(scope).plans.map(p => p.key === plan.key ? { ...p, rows } : p) });
   const invalid = plan.rows.some(row => !validPacks(draft[row.slug] ?? String(row.packs), row.pieces));
-  const slugs = plan.rows.map(row => row.slug).join("|");
+  // Never replace the saved comparison prices with refreshed quotes. Fetch once per set of slugs.
+  const slugs = JSON.stringify(plan.rows.map(({ slug }) => ({ slug })));
+  const [revision, refresh] = useState(0);
+  const [result, setResult] = useState<{ slugs: string; quotes?: Quote[] }>();
+  const quotes = result?.slugs === slugs ? result.quotes : undefined;
+  useEffect(() => {
+    if (slugs === "[]") return;
+    const ctrl = new AbortController();
+    getQuotes(JSON.parse(slugs), ctrl.signal).then(quotes => {
+      if (!ctrl.signal.aborted) setResult({ slugs, quotes });
+    }).catch(() => {
+      if (!ctrl.signal.aborted) setResult({ slugs });
+    });
+    return () => ctrl.abort();
+  }, [slugs, revision]);
   if (editing) return <div className={s.stack}>
     {editing === "rename" ? <NameForm scope={scope} rows={[]} rename={plan} done={() => setEditing(null)}/> : <>
       <strong>Excluir “{plan.name}”?</strong>
@@ -158,38 +278,59 @@ function PlanView({ scope, plan, go }: { scope: string; plan: Plan; go: Go }) {
     </>}
     <button onClick={() => setEditing(null)}>Cancelar</button>
   </div>;
+  const lines = plan.rows.map(row => {
+    const text = draft[row.slug] ?? String(row.packs);
+    const live = quotes?.find(q => q.slug === row.slug);
+    return { row, text, live, ...assess(row, live, 0, text) };
+  });
+  const available = lines.filter(line => !line.reason && !line.error);
   return <>
     <div className={s.actions}>
       <button onClick={() => setEditing("rename")}>Renomear</button>
       <button onClick={() => setEditing("delete")}><Trash2 size={16}/>Excluir lista</button>
     </div>
-    {!plan.rows.length && <p>Use “Salvar em lista” no produto ou no carrinho para adicionar itens.</p>}
-    {plan.rows.map(row => {
-      const text = draft[row.slug] ?? String(row.packs);
-      return <div className={s.row} key={row.slug}>
-        <div><ItemName item={row}/>
-          <small>{row.pieces ? row.pieces + " un. por embalagem" : "Embalagem sob consulta"}{row.price ? " · " + money(row.price) + " ao salvar" : ""}</small>
-        </div>
-        <div className={s.actions}>
-          <Amount row={row} text={text} pieces={row.pieces} set={value => {
-            if (!validPacks(value, row.pieces)) {
-              setDraft({ ...draft, [row.slug]: value });
-              return;
-            }
-            // Valid edits already live in the shared list. Don't mask later edits from another tab.
+    {!plan.rows.length && <p>Busque um produto para começar sua lista.</p>}
+    {lines.map(({ row, text, live, price, pieces, reason, error, changed, cents, quantity, limit }) =>
+      <div className={s.productRow} key={row.slug}>
+        <div className={s.choice}>
+          <Photo photo={sameProduct(row, live) ? live?.photo : undefined}/>
+          <div>
+            <ItemName item={row}/>
+            {quotes && (reason ? <small>{reason}</small> : <>
+              {changed && <small className={s.warning}>Ao salvar · {row.price ? money(row.price) : "Sob consulta"} / {row.pieces} un.</small>}
+              <small>{money(price)} por embalagem de {pieces} un.</small>
+            </>)}
+          </div>
+          <button aria-label={"Remover " + row.name} onClick={() => {
             const next = { ...draft };
             delete next[row.slug];
             setDraft(next);
-            saveRows(plan.rows.map(r => r.slug === row.slug ? { ...r, packs: Number(value) } : r));
-          }}/>
-          <button aria-label={"Remover " + row.name} onClick={() => saveRows(plan.rows.filter(r => r.slug !== row.slug))}><Trash2 size={16}/></button>
+            saveRows(plan.rows.filter(r => r.slug !== row.slug));
+          }}><Trash2 size={16}/></button>
         </div>
-        {!validPacks(text, row.pieces) && <small role="alert">Quantidade inválida. Mantivemos {row.packs} embalagem(ns).</small>}
-      </div>;
-    })}
-    {!!plan.rows.length && !invalid && <PlanSubtotal key={slugs} rows={plan.rows}/>}
+        <div className={s.adjust}>
+          <Amount row={row} text={text} pieces={row.pieces} max={!reason ? limit : undefined} set={value => {
+            const next = { ...draft };
+            if (!validPacks(value, row.pieces)) next[row.slug] = value;
+            else {
+              delete next[row.slug];
+              saveRows(plan.rows.map(r => r.slug === row.slug ? { ...r, packs: Number(value) } : r));
+            }
+            setDraft(next);
+          }}/>
+          {!reason && !error && <LineTotal cents={cents} quantity={quantity}/>}
+        </div>
+        {!validPacks(text, row.pieces) ? <small role="alert">Quantidade inválida. Mantivemos {row.packs} embalagem(ns).</small>
+          : !reason && error && <small role="alert">{error}</small>}
+      </div>)}
+    {!!plan.rows.length && !invalid && (quotes ? <div aria-live="polite">
+      <strong>Subtotal dos itens disponíveis · {money(available.reduce((sum, check) => sum + check.cents, 0))}</strong>
+      {available.length < plan.rows.length && <small>Itens indisponíveis ou acima do limite ficaram fora do subtotal.</small>}
+      {available.some(check => check.changed) && <small className={s.warning}>Preço ou embalagem alterados. Confira os valores atuais na revisão.</small>}
+    </div> : result?.slugs === slugs ? <p role="alert">{retry} <button onClick={() => { setResult(undefined); refresh(n => n + 1); }}>Tentar novamente</button></p>
+      : <p role="status">Consultando… <progress /></p>)}
     <div className={s.actions}>
-      <Link href="/categoria/all">Adicionar produtos</Link>
+      <button onClick={() => go({ kind: "pick", key: plan.key })}><Plus size={16}/>Adicionar produtos</button>
       <button disabled={!plan.rows.length || invalid} className={s.primary}
         onClick={() => go({ kind: "review", rows: plan.rows, name: plan.name })}>Revisar e adicionar</button>
     </div>
@@ -284,7 +425,7 @@ function Save({ scope, screen, done }: { scope: string; screen: Screen; done: (k
       const line = lines?.find(row => row.slug === q.slug);
       return {
         slug: q.slug, price: q.price, pieces: q.pieces, id: q.id, sku: q.sku, name: q.name || item?.name || q.slug,
-        code: choice?.code || item?.code || "", packs: line ? line.quantity / q.pieces : 1
+        code: choice?.code || item?.code || q.code || "", packs: line ? line.quantity / q.pieces : 1
       };
     });
     const ok = rows.length > 0 && rows.length === (lines?.length ?? 1) && !quotes.some(q => q.requiresReference) &&
@@ -473,23 +614,33 @@ function Review({ scope, initial, quotes, close, resume }: {
   return <>
     <strong>{initial.name}</strong>
     <p>Escolha as embalagens a acrescentar ao carrinho.</p>
-    {entries.map(({ original: row, text, existing, changed, selected, reason, error, price, pieces, limit, live }) =>
-      <div className={s.row} key={row.slug}>
+    {entries.map(({ original: row, text, existing, changed, selected, reason, error, price, pieces, limit, live, cents, quantity }) =>
+      <div className={s.productRow} key={row.slug}>
         <div className={s.choice}>
           <input type="checkbox" disabled={busy || !!reason} checked={selected} aria-label={"Selecionar " + row.name}
             onChange={() => setExcluded(selected ? [...excluded, row.slug] : excluded.filter(slug => slug !== row.slug))}/>
+          <Photo photo={sameProduct(row, live) ? live?.photo : undefined}/>
           <div>
             <ItemName item={row}/>
             {reason ? <small>{reason}</small> : <>
               {changed && <small className={s.warning}>Antes · {row.price ? money(row.price) : "Preço sob consulta"}{row.pieces ? " / " + row.pieces + " un." : ""}</small>}
               <strong>{changed && "Agora · "}{money(price)} / {pieces} un.</strong>
-              <small>No carrinho · {existing / pieces} {existing === pieces ? "embalagem" : "embalagens"}{live?.limit !== MAX_WHOLESALE_LINE_QUANTITY ? " · Até mais " + limit : ""}</small>
+              {live?.limit !== MAX_WHOLESALE_LINE_QUANTITY && <small>Até mais {limit} {limit === 1 ? "embalagem" : "embalagens"}</small>}
             </>}
           </div>
         </div>
-        {!reason && selected && !busy && <Amount row={row} text={text} pieces={pieces} set={value => setValues({ ...values, [row.slug]: value })}/>}
-        {selected && error && <small role="alert">{error}</small>}
+        {selected && <>
+          <div className={s.adjust}>
+            {!busy && <Amount row={row} text={text} pieces={pieces} max={limit} set={value => setValues({ ...values, [row.slug]: value })}/>}
+            {!error && <LineTotal cents={cents} quantity={quantity}/>}
+          </div>
+          {error ? <small role="alert">{error}</small> : <small className={s.merge}>
+            No carrinho · {existing / pieces} + {Number(text)} = {(existing + quantity) / pieces} {existing + quantity === pieces ? "embalagem" : "embalagens"} · {existing + quantity} un.
+          </small>}
+        </>}
       </div>)}
+    {!selected.length && <p role="status">{entries.some(entry => !entry.reason)
+      ? "Selecione um produto disponível." : "Nenhum produto disponível para adicionar."}</p>}
     {valid && <div aria-live="polite">
       <strong>A acrescentar · {additions.reduce((sum, line) => sum + line.quantity, 0)} un. · {money(total)}</strong>
       {preview ? <ReviewTotals summary={preview} previous={previous}/> : review.error
@@ -528,18 +679,20 @@ function ReviewLoader(props: Props & { screen: ReviewScreen }) {
 export default function LibraryPanel(props: Props) {
   const { scope, opener, close, ready, refresh, checking, failed } = props;
   const data = useSyncExternalStore(listen, () => library(scope));
-  const [screen, setScreen] = useState(props.initial);
+  const [screen, setScreen] = useState<PanelScreen>(props.initial);
   const [active, choose] = useState("");
   const [feedback, setFeedback] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const tab = screen.kind === "tab" ? screen.tab : null;
-  const go = (view: Screen) => {
+  const pickedPlan = screen.kind === "pick" && data.plans.find(plan => plan.key === screen.key);
+  const go = (view: PanelScreen) => {
+    if (view.kind === "pick") choose(view.key);
     setFeedback("");
     setScreen(view);
     if (view.kind === "tab" && view.tab === "watches") refresh();
   };
-  const heading = screen.kind === "review" ? "Revisar e adicionar" : screen.kind === "save" ? "Salvar em lista"
+  const heading = screen.kind === "pick" ? "Adicionar produtos" : screen.kind === "review" ? "Revisar e adicionar" : screen.kind === "save" ? "Salvar em lista"
     : screen.kind === "cart" ? "Salvar carrinho em lista" : screen.kind === "watch" ? "Aviso de disponibilidade"
     : screen.kind === "item" ? "Opções do produto" : "Minhas compras";
   useLayoutEffect(() => {
@@ -548,7 +701,8 @@ export default function LibraryPanel(props: Props) {
     return () => closeStoreDialog(node, opener);
   }, [opener]);
   useLayoutEffect(() => {
-    title.current?.focus({ preventScroll: true });
+    const search = screen.kind === "pick" && dialog.current?.querySelector<HTMLInputElement>('input[type="search"]');
+    (search || title.current)?.focus({ preventScroll: true });
     dialog.current?.scrollTo(0, 0);
   }, [screen]);
   return <dialog className={s.dialog} ref={dialog} aria-labelledby="rg-library-heading" onKeyDown={trapStoreDialogFocus}
@@ -566,6 +720,9 @@ export default function LibraryPanel(props: Props) {
       {localOnly(scope) ? <p role="alert">Armazenamento indisponível. Alterações só nesta sessão.</p>
         : tab && tab !== "orders" && <small>Salvo neste navegador, neste perfil.</small>}
       {feedback && <p role="status"><Check size={16}/>{feedback}</p>}
+      {screen.kind === "pick" && (pickedPlan
+        ? <Picker scope={scope} plan={pickedPlan} done={() => go({ kind: "tab", tab: "plans" })}/>
+        : <p role="alert">Esta lista não está mais disponível.</p>)}
       {tab === "plans" && <Plans scope={scope} active={active} choose={choose} go={go}/>}
       {tab === "orders" && <Orders scope={scope} go={go} resume={props.resume}/>}
       {tab === "watches" && <>

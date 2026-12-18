@@ -1,47 +1,90 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { boxParent, hasReferenceBoxes, resolveBox } from "@/lib/catalog-boxes";
+import { boxParent, hasReferenceBoxes, referenceBoxes, resolveBox } from "@/lib/catalog-boxes";
 import { isProductStockConsultationRequired } from "@/lib/source-catalog-product";
-import { productDisplayName } from "@/lib/display-text";
+import { storefrontPhoto } from "@/lib/consultation-photos";
+import type { Prisma } from "@/src/generated/prisma/client";
+import { productDisplayName, publicBrandName } from "@/lib/display-text";
 import { productWholesalePackagePieces, productWholesalePackagePriceCents, productWholesaleOrderQuantityLimit } from "@/lib/product-wholesale";
 import { orderAccessCookieName, sameOriginRequest, verifyOrderAccessGrant } from "@/lib/order-access-core";
+import type { CatalogCodeMatches } from "@/lib/catalog-code-search";
 import { validSlug, type Quote, type Purchase } from "@/lib/shopping-library";
 
 function reply(data: object, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
+const productSelect = {
+  id: true, slug: true, name: true, mpn: true, active: true, priceCents: true, compareAtPriceCents: true,
+  baseBoxPriceCents: true, baseBoxPieces: true, wholesalePackage: true, descriptionPt: true,
+  promotionEnabled: true, promotionPackagePriceCents: true, image: true, stockStatus: true,
+  inventory: { select: { quantity: true } }, brand: { select: { name: true } },
+  skus: {
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, active: true, code: true, image: true, priceCents: true, quantity: true }
+  }
+} satisfies Prisma.ProductSelect;
+type Parent = Prisma.ProductGetPayload<{ select: typeof productSelect }>;
+
+function quote(slug: string, parent?: Parent): Quote {
+  const resolved = resolveBox(slug, parent);
+  if (!resolved) return {
+    slug, id: "", sku: null, name: "", price: 0, pieces: 0, limit: 0, reason: "Produto indisponível."
+  };
+  const { product, sku } = resolved;
+  const missingChoice = !sku && hasReferenceBoxes(product.slug);
+  const held = missingChoice || isProductStockConsultationRequired(product);
+  const pieces = !held && productWholesalePackagePieces(product) || 0;
+  const price = !held && productWholesalePackagePriceCents(product) || 0;
+  const limit = held ? 0 : productWholesaleOrderQuantityLimit(product);
+  const reason = missingChoice ? "Escolha a referência na página do produto."
+    : !price || !pieces ? "Sob consulta."
+    : limit < pieces ? "Sem embalagem completa disponível." : "";
+  return {
+    slug, id: product.id, sku: sku?.id ?? null, name: productDisplayName(product.name, product.brand.name),
+    photo: storefrontPhoto(product, product.image), brand: publicBrandName(product.brand.name),
+    code: sku?.code || product.mpn || "", price, pieces, limit, reason, requiresReference: missingChoice
+  };
+}
+
 async function currentProducts(slugs: string[]) {
   const products = await prisma.product.findMany({
     where: { slug: { in: [...new Set(slugs.map(boxParent))] }, active: true, deletedAt: null },
-    select: {
-      id: true, slug: true, name: true, active: true, priceCents: true, compareAtPriceCents: true,
-      baseBoxPriceCents: true, baseBoxPieces: true, wholesalePackage: true, descriptionPt: true,
-      promotionEnabled: true, promotionPackagePriceCents: true, image: true, stockStatus: true,
-      inventory: { select: { quantity: true } }, brand: { select: { name: true } },
-      skus: {
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        select: { id: true, name: true, active: true, code: true, image: true, priceCents: true, quantity: true }
-      }
-    }
+    select: productSelect
   });
   const parents = new Map(products.map(product => [product.slug, product]));
-  return slugs.map<Quote>(slug => {
-    const resolved = resolveBox(slug, parents.get(boxParent(slug)));
-    if (!resolved) return {
-      slug, id: "", sku: null, name: "", price: 0, pieces: 0, limit: 0, reason: "Produto indisponível."
-    };
-    const { product, sku } = resolved;
-    const missingChoice = !sku && hasReferenceBoxes(product.slug);
-    const held = missingChoice || isProductStockConsultationRequired(product);
-    const pieces = !held && productWholesalePackagePieces(product) || 0;
-    const price = !held && productWholesalePackagePriceCents(product) || 0;
-    const limit = held ? 0 : productWholesaleOrderQuantityLimit(product);
-    const reason = missingChoice ? "Escolha a referência na página do produto."
-      : !price || !pieces ? "Sob consulta."
-      : limit < pieces ? "Sem embalagem completa disponível." : "";
-    return { slug, id: product.id, sku: sku?.id ?? null, name: productDisplayName(product.name, product.brand.name), price, pieces, limit, reason, requiresReference: missingChoice };
+  return slugs.map(slug => quote(slug, parents.get(boxParent(slug))));
+}
+
+async function searchProducts(query: string, offset: number) {
+  const pageSize = 12;
+  const { getStoreMatches } = await import("@/lib/store-search-server");
+  const matches: CatalogCodeMatches = query ? await getStoreMatches(query) : new Map();
+  const codes = [...matches].filter(([, match]) => match.rank < 3).map(([id]) => id);
+  // The regular catalog matcher treats numbers as exact codes. Also support
+  // complete titles containing digits and reference codes containing a slash.
+  const filter: Prisma.ProductWhereInput = !query ? {} : matches.size
+    ? { id: { in: codes.length ? codes : [...matches.keys()] } }
+    : { OR: [
+      { name: { contains: query, mode: "insensitive" } },
+      { skus: { some: { active: true, code: { equals: query, mode: "insensitive" } } } }
+    ] };
+  const rows = await prisma.product.findMany({
+    where: { ...filter, active: true, deletedAt: null }, select: productSelect,
+    orderBy: [{ featuredRank: "asc" }, { slug: "asc" }], skip: offset, take: pageSize + 1
   });
+  const products = rows.slice(0, pageSize).flatMap(parent => {
+    const boxes = referenceBoxes(parent);
+    if (!boxes) return [quote(parent.slug, parent)];
+    const matched = matches.get(parent.id)?.codes ?? [query];
+    const targetsSku = parent.skus.some(sku => matched.some(code => code.toLowerCase() === sku.code.toLowerCase()));
+    const exact = boxes.available.filter(option => matched.some(code =>
+      code.toLowerCase() === option.sku.code.toLowerCase()));
+    // An unavailable exact SKU must never turn into a shelf of sibling options.
+    const options = targetsSku || exact.length ? exact : boxes.available;
+    return options.length ? options.map(option => quote(option.key, parent)) : [quote(parent.slug, parent)];
+  });
+  return { products, next: rows.length > pageSize ? offset + pageSize : null };
 }
 
 // Customer identification is self-reported. Use it only to narrow the scope:
@@ -104,6 +147,12 @@ export async function POST(request: NextRequest) {
   } catch { return reply({}, 400); }
 
   try {
+    if (data?.action === "search") {
+      const { query, offset = 0 } = data;
+      if (typeof query !== "string" || query.length > 120 || (query.trim() && !/[\p{L}\p{N}]/u.test(query)) ||
+          !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return reply({}, 400);
+      return reply(await searchProducts(query.trim(), offset));
+    }
     if (data?.action === "orders" && typeof data.customerId === "string" && /^[a-z0-9_-]{1,128}$/i.test(data.customerId)) {
       if (data.orderNumber !== undefined && (typeof data.orderNumber !== "string" || !/^[a-z0-9-]{3,80}$/i.test(data.orderNumber))) {
         return reply({}, 400);

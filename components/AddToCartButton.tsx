@@ -3,13 +3,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import { recordPackages, notifyQuickPurchaseOpen, readCart, sameCartLine, useLineQuantity, writeCart } from "./CartCount";
-import { useCustomerSession } from "./CustomerSession";
+import { useCustomerSession, type CustomerSession } from "./CustomerSession";
 import { trackProductEvent } from "./ProductAnalyticsTracker";
 import { useContinuous } from "./ShopScope";
 import type { CartSummary } from "@/lib/cart-summary";
 import { addWholesalePackageQuantity } from "@/lib/wholesale-order";
 import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import { money } from "@/lib/money";
+import { continuousEnabled } from "@/lib/shop-preferences";
 import styles from "./Purchasing.module.css";
 
 const pending = new Set<string>();
@@ -25,7 +26,7 @@ export function AddToCartButton({
   reference?: { slug: string; skuId: string | null; code: string };
   analyticsItem?: { name?: string; brand?: string; category?: string; priceCents?: number };
 }) {
-  const { requireCustomerSession } = useCustomerSession();
+  const { customer, requireCustomerSession } = useCustomerSession();
   const { enabled } = useContinuous();
   const count = useLineQuantity(slug);
   const [feedback, setFeedback] = useState("");
@@ -35,6 +36,7 @@ export function AddToCartButton({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const live = useRef<AbortController | null>(null);
   const target = useRef<HTMLButtonElement>(null);
+  const decreaseButton = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef(false);
   const step = enabled && !disabled && !wide && !reference && count > 0 && count % quantity === 0;
 
@@ -49,7 +51,7 @@ export function AddToCartButton({
     }
   },[step, busy]);
 
-  async function adjust(action: Adjustment) {
+  async function adjust(action: Adjustment, trigger: HTMLButtonElement, session: CustomerSession | null) {
     if (pending.has(slug) || disabled) return;
     setRetry(null);
     const { delta, from } = action;
@@ -67,7 +69,6 @@ export function AddToCartButton({
     const controller = new AbortController();
     pending.add(slug);live.current=controller;
     setBusy(true);setError("");setFeedback("");
-    const trigger = document.activeElement;
     const timeout = setTimeout(()=>controller.abort(),10000);
     try {
       if (delta>0) {
@@ -91,13 +92,16 @@ export function AddToCartButton({
       if ((line?.quantity??0)!==current) {setError(changedMessage);return;}
       if(line)line.quantity=next;
       else latest.push({slug,quantity:next});
-      moveFocus.current = (current===0||next===0) && document.activeElement===trigger && trigger===target.current;
+      const openDrawer = delta > 0 && !continuousEnabled(session ? "customer:" + session.id : "guest");
+      moveFocus.current = !openDrawer && document.activeElement === trigger && (
+        (current === 0 && trigger === target.current) || (next === 0 && trigger === decreaseButton.current)
+      );
       writeCart(latest);
       if (delta>0) {
         setFeedback(confirmationLabel);
         if(timer.current) clearTimeout(timer.current);
         timer.current=setTimeout(()=>setFeedback(""),950);
-        if (!enabled) {moveFocus.current=false; notifyQuickPurchaseOpen();}
+        if (openDrawer) notifyQuickPurchaseOpen();
         try {
           trackShoppingStage("cart_add");
           trackProductEvent({type:"ADD_TO_CART",slug:reference?.slug??slug,skuId:reference?.skuId??null,quantity,item:analyticsItem});
@@ -117,15 +121,17 @@ export function AddToCartButton({
   }
   function run(button: HTMLButtonElement, adjustment: Adjustment) {
     if(busy || disabled)return;
-    const action=()=>{ void adjust(adjustment); };
-    if(adjustment.delta<0 || requireCustomerSession({intent:"add_to_cart",onSuccess:action,trigger:button}))action();
+    const action = (session: CustomerSession | null) => { void adjust(adjustment, button, session); };
+    if (adjustment.delta < 0 || requireCustomerSession({ intent: "add_to_cart", onSuccess: action, trigger: button })) {
+      action(customer);
+    }
   }
   const change = (delta: -1 | 1): Adjustment => ({ delta, slug, pieces: quantity, from: count });
   const stale = retry && (retry.slug !== slug || retry.pieces !== quantity || retry.from !== count);
   const name=reference?.code||analyticsItem?.name||slug;
   return <>
     {step ? <div className={styles.step} role="group" aria-label={"Quantidade de "+name} aria-busy={busy}>
-      <button type="button" aria-label={"Diminuir "+name} disabled={busy} onClick={e=>run(e.currentTarget,change(-1))}><Minus size={16}/></button>
+      <button type="button" ref={decreaseButton} aria-label={"Diminuir "+name} disabled={busy} onClick={e=>run(e.currentTarget,change(-1))}><Minus size={16}/></button>
       <span aria-live="polite">{feedback&&<Check aria-hidden size={13}/>}{count/quantity} emb.</span>
       <button type="button" ref={target} aria-label={"Aumentar "+name} aria-disabled={busy} onClick={e=>run(e.currentTarget,change(1))}><Plus size={16}/></button>
     </div> :

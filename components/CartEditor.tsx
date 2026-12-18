@@ -281,13 +281,9 @@ function Editor({ cart, summary, refresh, close, scope, confirm, suggestions }: 
       {collapse && <button className={styles.more} type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
         {expanded ? "Mostrar menos" : "Ver mais " + (lines.length - 3) + (lines.length === 4 ? " produto" : " produtos")}
       </button>}
-      <button type="button" className={styles.more} onClick={() => {
-        const current = readCart();
-        close?.();
-        const save = () => window.dispatchEvent(new CustomEvent("rg:save-list", { detail: { lines: current } }));
-        if (close) requestAnimationFrame(save);
-        else save();
-      }}><ListPlus size={17} aria-hidden />Salvar pedido como lista</button>
+      {!close && <button type="button" className={styles.saveList} onClick={() =>
+        window.dispatchEvent(new CustomEvent("rg:save-list", { detail: { lines: readCart() } }))
+      }><ListPlus size={17} aria-hidden />Salvar pedido como lista</button>}
     </>}
     {later.length > 0 && <details open ref={held} className={styles.saved}>
       <summary>Guardados para depois ({later.length})</summary>

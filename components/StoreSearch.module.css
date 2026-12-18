@@ -8,13 +8,23 @@
 .clear,.options button{background:none;color:#812441;border:0;min-height:36px;padding:4px}
 .options{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);background:white;border:1px solid #e8dad9;position:absolute;z-index:20;top:var(--offset,calc(100% + 7px));inset-inline:0;border-radius:16px;box-shadow:0 12px 40px #43112820;overflow-y:auto;max-height:min(434px,var(--space,46vh));overscroll-behavior:contain;text-align:left}
 .options[data-above=true]{top:auto;bottom:var(--offset,calc(100% + 7px))}
-.options>div:first-child,.options a{display:flex;gap:10px;align-items:center;padding:11px 14px;font-size:14px;line-height:1.34}
-.options>div:first-child{font-size:13px;justify-content:space-between}
+.options{--history-header:48px;--history-row:44px}
+.menuHeading,.options a{display:flex;gap:10px;align-items:center;padding:11px 14px;font-size:14px;line-height:1.34}
+.menuHeading{font-size:13px;font-weight:650;justify-content:space-between;color:#685b60}
+.options>.menuHeading:first-child:has(button){min-height:var(--history-header);padding-block:2px}
 .options a{overflow-wrap:anywhere;font-weight:650;color:#2b2024;min-height:44px}
-.options a:last-child{border-top:1px solid #eee7e5;color:#852442}
+.options .resultsOption{border-top:1px solid #eee7e5;color:#852442}
 .options a:hover,.options a[aria-selected=true]{background:#faf1f1}
 .options a svg:last-child{margin-left:auto;flex:none}
+.options a svg:first-child{flex:none}
 .options small{display:block;margin-top:4px;color:#685b60;font-weight:400}
-.options img{object-fit:cover;border-radius:8px;flex:none}
+.options img{width:46px;height:46px;object-fit:cover;border-radius:8px;flex:none}
+.options .historyOption{height:var(--history-row);padding-inline-end:50px}
+.historyOption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Keep removal controls beside their terms while the listbox owns only options. */
+.historyActions{position:absolute;inset-block-start:var(--history-header);inset-inline-end:0;display:grid}
+.historyActions button{display:grid;place-items:center;width:44px;height:var(--history-row);padding:0;border-radius:8px}
+.options button:hover{background:#faf1f1}
+.options button:focus-visible{outline:2px solid #892544;outline-offset:-3px}
 @media(max-width:680px){.search{gap:6px;padding:5px 5px 5px 10px;border-radius:12px}.search input{height:40px}.search .go{height:40px;padding:0 10px;font-size:13px;gap:4px}.search input::placeholder{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.search,.search .go{transition:none!important;transform:none!important}}

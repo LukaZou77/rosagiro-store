@@ -1,0 +1,21 @@
+.shelf {
+  border-top: 1px solid var(--line);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.retry {
+  min-height: 44px;
+  background: none;
+  border: 0;
+  color: var(--rg-wine);
+  font: inherit;
+  text-decoration: underline;
+}

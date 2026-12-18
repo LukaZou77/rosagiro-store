@@ -161,7 +161,9 @@ export function QuickPurchaseDrawer() {
                     : `Faltam ${money(summary.remainingToMinimumCents)} para o pedido mínimo.`}</p>
                 </section>
             ) : null}
-            {drawerOpen && <div className={styles.switch}><ContinuousSwitch /></div>}
+            {drawerOpen && <div className={styles.switch}>
+              <ContinuousSwitch saveCart={summary?.lines.length ? closeDrawer : undefined} />
+            </div>}
             {drawerOpen && <CartEditor cart={cart} summary={summary} refresh={refresh} close={closeDrawer} suggestions={plans} />}
             {summary && <>
                 {summary.minimumReached && !loading && <CartCompletionRecommendations

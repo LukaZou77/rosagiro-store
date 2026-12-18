@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
+import { inheritGuestContinuousPreference } from "@/lib/shop-preferences";
 import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import { postStoreJson } from "@/lib/store-request";
 
@@ -156,6 +157,7 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
         return;
       }
 
+      if (!customer) inheritGuestContinuousPreference(result.customer.id);
       writeStoredCustomer(result.customer);
       if (!customer && action.intent === "add_to_cart") {
         window.dispatchEvent(new CustomEvent("rg:identified", { detail: "customer:" + result.customer.id }));

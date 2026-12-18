@@ -1,9 +1,11 @@
 import { ArrowRight, ArrowDownNarrowWide, ClipboardList, Package, ShoppingBag, Tags, Truck } from "lucide-react";
 import { HomeShowcase } from "@/components/HomeShowcase";
+import { HomeRecentProvider, HomeRecentShelf } from "@/components/HomeRecent";
 import { StoreSearch } from "@/components/StoreSearch";
 import { ContinuousSwitch } from "@/components/StoreEnhancements";
 import { ShoppingEntry } from "@/components/ShoppingLibrary";
 import { shouldDisplayProductBrand } from "@/lib/display-text";
+import { loadHomeRecent } from "./recent-products";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IntentLink } from "@/components/IntentLink";
@@ -60,6 +62,7 @@ export default async function HomePage() {
 
   return (
     <StoreShell categories={categories}>
+      <HomeRecentProvider loadRecent={loadHomeRecent}>
       <section className="hero promo-hero">
         <div className="hero-copy">
           <p className="eyebrow">{siteConfig.hero.eyebrow}</p>
@@ -155,6 +158,8 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
+
+      <HomeRecentShelf />
 
       <section className="home-trust-section" aria-label="Loja confiável">
         <StoreTrustSignals
@@ -263,6 +268,7 @@ export default async function HomePage() {
         </div>
       </section>
 
+      </HomeRecentProvider>
     </StoreShell>
   );
 }

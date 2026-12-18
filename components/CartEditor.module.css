@@ -41,7 +41,10 @@
 .drawer :global(.quick-minimum)[data-reached="true"] { background: #eff8f3; border-color: #d2e6de; }
 .drawer :global(.quick-minimum)[data-reached="true"] p { color: #135e4e; }
 .drawer :global(.quick-minimum)[data-reached="true"] :global(.minimum-order-meter) span { background: #176753; }
-.drawer .switch > div { margin: 0; min-height: 44px; border-top: 0; }
+.drawer .switch > div { margin: 0; min-height: 44px; border: 0; gap: 6px; flex-wrap: wrap; }
+.drawer .switch button { min-height: 44px; min-width: 44px; justify-content: center; }
+.drawer .switch button:first-child { margin-right: auto; }
+.drawer .switch button:focus-visible { outline: 2px solid var(--promo-deep); outline-offset: -2px; }
 .drawer .editor { margin-block: 0 8px; gap: 8px; }
 .drawer .editor > .bar { border-bottom: 1px solid var(--line); font-size: .82rem; }
 .drawer .editor > .bar span { color: var(--muted); }
@@ -105,7 +108,7 @@
 }
 .bar b, .bar strong, .bottom strong, .plans h3 { color: var(--promo-deep); }
 .bar > button:not(:global(.button)), .actions > button, .notice button, .batch button,
-.more, .choices button, .row strong button {
+.more, .saveList, .choices button, .row strong button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -211,6 +214,18 @@
 .product img { flex: none; border-radius: 8px; object-fit: cover; }
 .product small { display: block; color: var(--muted); margin-top: 4px; font-size: .8rem; }
 .plans h3 { margin: 0; font-size: 1rem; line-height: 1.35; }
+.saveList { justify-self: end; }
+.drawer .plans {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 0;
+}
+.drawer .plans h3 { color: var(--ink); }
+.drawer .plans .bar { padding-top: 10px; border-top: 1px solid var(--line); }
+.drawer .row.row { padding-block: 6px 10px; row-gap: 2px; }
+.drawer .editor > .bar { margin-top: -4px; }
+.drawer :global(.quick-drawer-body) { row-gap: 4px; }
 .choices { gap: 6px; }
 .choices button { flex: 1 1 82px; padding: 4px; font-size: .8rem; }
 .plans .bar > span { display: grid; gap: 2px; }

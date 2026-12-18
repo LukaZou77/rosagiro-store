@@ -6,7 +6,7 @@ import { Bell, BookmarkPlus, ClipboardList, Clock3, Copy, Ellipsis, Heart, ListP
 import { useShopScope } from "./ShopScope";
 import { readCart, useLineQuantity } from "./CartCount";
 import { emptyLibrary, remember, readyWatches, type Product, type Watch, type CartItem } from "@/lib/shopping-library";
-import { getQuotes, library, listen, show, update, url, type Screen } from "@/lib/shopping-library-client";
+import { getQuotes, library, listen, markSelectionEntry, show, update, url, type Screen } from "@/lib/shopping-library-client";
 import styles from "./ShoppingLibrary.module.css";
 
 const empty = () => emptyLibrary;
@@ -30,13 +30,7 @@ export function ShoppingEntry({ selection, recent, inline }: { selection?: boole
         window.scrollTo({ top: 0, behavior: "instant" });
         router.replace(target);
       } else {
-        try {
-          sessionStorage.setItem("rg:selection-entry", String(history.length));
-          // The header starts a new visit. Only the detail back link should
-          // restore the old position in a selection.
-          const prior = JSON.parse(sessionStorage.getItem("rg:from-results") || "null");
-          if (prior?.href?.startsWith("/minha-selecao")) sessionStorage.removeItem("rg:from-results");
-        } catch {}
+        markSelectionEntry();
         router.push(target);
       }
     }}>

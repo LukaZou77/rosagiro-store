@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, ChevronLeft, Clock3, Heart, Trash2, X } from "lucide-react";
 import { useShopScope } from "@/components/ShopScope";
 import { emptyLibrary, type Item } from "@/lib/shopping-library";
-import { library, listen, localOnly, update } from "@/lib/shopping-library-client";
+import { canReturnFromSelection, library, listen, localOnly, update } from "@/lib/shopping-library-client";
 import s from "./selection.module.css";
 
 type Tab = "favorites" | "recent";
@@ -51,10 +51,7 @@ export function Selection({ tab, loadCardsAction }: { tab: Tab } & Loader) {
 function Back() {
   const router = useRouter();
   return <button type="button" onClick={() => {
-    try {
-      const depth = Number(sessionStorage.getItem("rg:selection-entry"));
-      if (depth > 0 && history.length === depth + 1) return router.back();
-    } catch {}
+    if (canReturnFromSelection()) return router.back();
     router.replace("/categoria/all");
   }}><ChevronLeft size={17} aria-hidden/>Voltar</button>;
 }

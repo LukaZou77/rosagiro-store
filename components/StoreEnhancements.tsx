@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Folder, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Folder, ListPlus, ShoppingBag, Trash2 } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { notifyQuickPurchaseOpen, readCart, useCart, type CartLine } from "./CartCount";
 import { useContinuous, useShopScope } from "./ShopScope";
@@ -13,16 +13,21 @@ import { cartScope, pendingReminder, readReminder, rememberCart, saveReminder, s
 import { money } from "@/lib/money";
 import styles from "./Purchasing.module.css";
 
-export function ContinuousSwitch(){
+export function ContinuousSwitch({ saveCart }: { saveCart?: () => void } = {}){
   const {enabled,toggle}=useContinuous();
   return <div className={styles.mode}>
     <button type="button" role="switch" aria-checked={enabled} onClick={toggle}><i aria-hidden/> Compra contínua</button>
     <span>{enabled?"Adicione e ajuste as quantidades sem abrir o carrinho.":"O carrinho abre após cada adição."}</span>
-    <button type="button" onClick={e=>{
+    <button type="button" aria-label="Minhas listas" title="Minhas listas" onClick={e=>{
       const dialog=e.currentTarget.closest("dialog");
       if(dialog)dialog.querySelector<HTMLButtonElement>("header button")?.click();
       show({kind:"tab",tab:"plans"});
-    }}><Folder size={16}/> Minhas listas</button>
+    }}><Folder size={16} aria-hidden/>{!saveCart && "Minhas listas"}</button>
+    {saveCart && <button type="button" aria-label="Salvar pedido como lista" onClick={() => {
+      const lines = readCart();
+      saveCart();
+      requestAnimationFrame(() => show({kind:"cart", lines}));
+    }}><ListPlus size={17} aria-hidden/>Salvar lista</button>}
   </div>;
 }
 

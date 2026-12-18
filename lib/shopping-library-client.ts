@@ -8,6 +8,27 @@ export function show(screen: Screen) {
   window.dispatchEvent(new CustomEvent("rg:library", { detail: screen }));
 }
 
+// history.length includes the forward stack. Opening a selection after
+// going back replaces those entries, so prefer the actual referring entry.
+export function markSelectionEntry() {
+  try {
+    sessionStorage.setItem("rg:selection-entry", String(history.length));
+    sessionStorage.setItem("rg:selection-key", window.navigation?.currentEntry?.key ?? "");
+    const prior = JSON.parse(sessionStorage.getItem("rg:from-results") || "null");
+    if (prior?.href?.startsWith("/minha-selecao")) sessionStorage.removeItem("rg:from-results");
+  } catch {}
+}
+
+export function canReturnFromSelection() {
+  try {
+    const key = sessionStorage.getItem("rg:selection-key");
+    const nav = window.navigation;
+    if (key && nav?.currentEntry) return nav.entries()[nav.currentEntry.index - 1]?.key === key;
+    const depth = Number(sessionStorage.getItem("rg:selection-entry"));
+    return depth > 0 && history.length === depth + 1;
+  } catch { return false; }
+}
+
 const snapshots = new Map<string, Library>();
 const temporary = new Set<string>();
 const listeners = new Set<() => void>();

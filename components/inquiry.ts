@@ -19,11 +19,12 @@ export function productInquiry(href: string, data: { rgInquiry?: string; rgCode?
   const link = original.match(/https?:\/\/[^\s]+\/produto\/[^\s]+/)?.[0];
   // Selection-dependent and unpriced products retain the server's exact question.
   const message = pack && link
-    ? ["Olá! Tenho interesse em " + name + ".", reference, "Embalagem: " + pack,
-      "Podem confirmar a disponibilidade e a validade do lote?", link].filter(Boolean).join("\n")
+    ? ["Olá! Gostaria de consultar 1 embalagem de " + name + ".", reference, "Embalagem: " + pack,
+      "Podem confirmar a disponibilidade e a validade do lote?",
+      "Sei que o frete é à parte. Quanto fica para o meu CEP?", link].filter(Boolean).join("\n")
     : original + (reference && code && !original.includes(code) ? "\n" + reference : "");
   return { base: url.origin + url.pathname, message, title: name,
-    detail: [reference, pack ? "Embalagem · " + pack : ""].filter(Boolean).join(" · ") };
+    detail: [reference, pack ? "1 embalagem · " + pack : ""].filter(Boolean).join(" · ") };
 }
 
 export function inquiryDelivery(base: string, draft: string) {

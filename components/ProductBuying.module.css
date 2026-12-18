@@ -100,17 +100,21 @@
 
   .mobilePurchaseBar {
     position: fixed;
-    inset: auto 12px calc(74px + env(safe-area-inset-bottom));
+    /* Sit flush with the 48px tab targets, 2 × 3px padding and top rule. */
+    inset: auto 0 calc(55px + env(safe-area-inset-bottom));
     z-index: 84;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
-    border: 1px solid rgba(var(--promo-deep-rgb), 0.18);
-    border-radius: 8px;
-    background: var(--surface);
-    box-shadow: 0 14px 34px rgba(var(--ink-rgb), 0.14);
+    padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line);
+    background: #fff;
+    box-shadow: 0 -4px 16px rgba(var(--ink-rgb), .05);
+  }
+
+  .mobilePurchaseBar > :is([role="alert"], [role="status"]) {
+    grid-column: 1 / -1;
   }
 
   .mobilePackagePrice {
@@ -170,6 +174,18 @@
   .purchaseActions :global(.button) {
     min-height: 50px;
   }
+}
+
+/* On tall handsets leave room for the complete pack breakdown above the dock. */
+@media (max-width: 679px) and (min-height: 900px) {
+  :global(.product-detail):has(.mobilePurchaseBar) { row-gap: 4px; }
+  :global(.product-info):has(.mobilePurchaseBar) :global(.rg-detail-heading) { margin-bottom: 0; }
+  :global(.product-info .purchase-panel):has(.mobilePurchaseBar) {
+    padding-top: 8px;
+    row-gap: 6px;
+  }
+  .mobilePurchaseBar { padding-block: 6px; }
+  .mobilePurchaseBar :global(.button) { min-height: 46px; }
 }
 
 @supports (font-size: 1cqi) {

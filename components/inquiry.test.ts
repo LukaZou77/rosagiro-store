@@ -11,6 +11,9 @@ const data = { rgInquiry: "Amostra", rgCode: "A-12" };
 test("priced inquiry uses the current package and exact product URL", () => {
   const draft = productInquiry(href, { ...data, rgPack: "1 unidades · R$ 12,50" });
   assert.equal(draft?.base, base);
+  assert.match(draft!.message, /consultar 1 embalagem de Amostra/);
+  assert.match(draft!.message, /frete é à parte/);
+  assert.equal(draft?.detail, "Ref. A-12 · 1 embalagem · 1 unidade · R$ 12,50");
   assert.ok(draft?.message.includes("Ref. A-12\nEmbalagem: 1 unidade · R$ 12,50"));
   assert.ok(draft?.message.endsWith(link));
 });

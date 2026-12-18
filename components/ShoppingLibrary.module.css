@@ -188,3 +188,66 @@
 @media(prefers-reduced-motion:reduce) {
   .dialog,.dialog button,.tools button,.detail button,.entry { animation: none; transition: none; transform: none !important }
 }
+
+.productRow, .picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.productRow {
+  background: #fff;
+  border: 1px solid #eee3e3;
+  padding: 14px;
+  border-radius: 15px;
+}
+.productRow .choice { gap: 12px }
+.productRow .choice > div { flex: 1 }
+.productRow .choice button { padding: 0 }
+.photo {
+  display: block;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  background: white;
+  border-radius: 9px;
+}
+.adjust {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lineTotal { text-align: right; font-variant-numeric: tabular-nums; margin-left: auto }
+.lineTotal strong { display: block; color: #792540; font-size: 17px; line-height: 1.3 }
+.dialog .merge { border-top: 1px solid #f1e8ea; padding-top: 8px; font-variant-numeric: tabular-nums }
+.picker label { font-weight: 650; font-size: 14px }
+.picker input { display: block; width: 100%; margin-top: 5px }
+.options {
+  display: flex;
+  flex-direction: column;
+  max-height: min(43dvh, 405px);
+  overflow-y: auto;
+  gap: 6px;
+  overscroll-behavior: contain;
+  padding: 5px;
+}
+/* Only the results viewport is constrained. Each option must fit its full
+   title, photo and package terms, even when the title wraps on narrow phones. */
+.options > * { flex: none }
+.dialog .option { height: auto; white-space: normal; gap: 12px; justify-content: start; color: #392a2f; padding: 10px; text-align: left; line-height: 1.4 }
+.dialog .option:disabled { opacity: 1; background: #f8f4f4; color: #685a60 }
+.option > span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.option small { font-weight: 450 }
+.option svg { color: #842443 }
+.option:disabled svg { color: #176753 }
+@media(max-width: 480px) {
+  .productRow { padding: 10px }
+  .productRow .choice, .dialog .option { gap: 8px }
+  .photo { width: 52px; height: 52px }
+  .productRow .name { font-size: 14px }
+  .lineTotal strong { font-size: 16px }
+  .dialog .productRow .amount input:not([type=checkbox]) { width: 58px }
+  .dialog .option { padding: 8px }
+}

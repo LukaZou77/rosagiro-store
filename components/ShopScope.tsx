@@ -1,7 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { continuousEnabled, saveContinuousPreference } from "@/lib/shop-preferences";
 import { useCustomerSession } from "./CustomerSession";
+
+export { readStore, saveStore } from "@/lib/shop-preferences";
 
 const subscribe = () => () => {};
 export function useShopScope() {
@@ -10,18 +13,6 @@ export function useShopScope() {
   return !hydrated ? null : customer ? "customer:" + customer.id : "guest";
 }
 
-const volatile = new Map<string, string | null>();
-export function readStore(key: string) {
-  if (volatile.has(key)) return volatile.get(key) ?? null;
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-export function saveStore(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-    volatile.delete(key);
-  } catch { volatile.set(key, value); }
-}
 const switchEvent = "rg:continuous";
 function watchSwitch(refresh: () => void) {
   window.addEventListener(switchEvent, refresh);
@@ -33,11 +24,10 @@ function watchSwitch(refresh: () => void) {
 }
 export function useContinuous() {
   const scope = useShopScope();
-  const key = "rg:continuous:" + scope;
-  const enabled = useSyncExternalStore(watchSwitch, () => readStore(key) !== "off", () => true);
+  const enabled = useSyncExternalStore(watchSwitch, () => !scope || continuousEnabled(scope), () => true);
   return { enabled, toggle() {
     if (!scope) return;
-    saveStore(key, enabled ? "off" : "on");
+    saveContinuousPreference(scope, continuousEnabled(scope) ? "off" : "on");
     window.dispatchEvent(new Event(switchEvent));
   }};
 }
