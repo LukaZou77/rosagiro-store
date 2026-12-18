@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { requiresCatalogConfirmation } from "./catalog-review";
 import consultationCopy from "./reviewed-consultation-search.json";
 import data from "./reviewed-search-data.json";
+import catalogSkus from "./reviewed-catalog-skus.json";
 import packs from "./reviewed-pack-copy.json";
 
 type Identity = { name: string; mpn: string | null; image: string };
@@ -64,12 +65,33 @@ export function reviewedSearchMetadata(product: CatalogProduct, title: string, d
   return current;
 }
 
+type CatalogListing = {
+  sku: string; name: string; brand: string; image: string; unit: number;
+  qty: number; total: number; status: string; codes: string[];
+};
+const catalogListings = new Map<string, CatalogListing>(Object.entries(catalogSkus));
+
+// One sellable package can contain several shades. Never select a child code for the whole package.
+function catalogPackageSku(product: CatalogProduct, pieces: number, price: number) {
+  const listing = catalogListings.get(product.slug);
+  if (!listing || !product.active || product.promotionEnabled || product.mpn || product.gtin
+    || product.name !== listing.name || product.brand.slug !== listing.brand || product.image !== listing.image
+    || product.stockStatus !== listing.status || product.priceCents !== listing.unit
+    || product.baseBoxPieces !== pieces || pieces !== listing.qty
+    || product.baseBoxPriceCents !== price || price !== listing.total) return undefined;
+  const codes = product.skus.filter(sku => sku.active).map(sku => sku.code).sort();
+  if (codes.length === listing.codes.length && codes.every((code, i) => code === listing.codes[i])) {
+    return listing.sku;
+  }
+}
+
 // An internal SKU can identify one verified listing, never an MPN, GTIN or group of variants.
 export function reviewedMerchantSku(product: CatalogProduct, pieces: number, price: number) {
   const pack = matchedPack(product);
   if (pack && pack.qty === pieces && pack.total === price) return pack.code;
   const item = skus.get(product.slug);
-  if (!item || !product.active || product.promotionEnabled || product.mpn || product.skus.length !== 1
+  if (!item) return catalogPackageSku(product, pieces, price);
+  if (!product.active || product.promotionEnabled || product.mpn || product.skus.length !== 1
     || item.qty !== pieces || item.total !== price || item.name !== product.name || item.image !== product.image
     || product.stockStatus !== "Em estoque" || product.priceCents * pieces !== price) return undefined;
   const [sku] = product.skus;
