@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { PackageCheck } from "lucide-react";
+import { PackageCheck, ZoomIn, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { isSourceBoardImage, OptimizedProductImage } from "@/components/OptimizedProductImage";
 import {
   canUseGalleryHoverPointer,
@@ -33,6 +33,8 @@ export function ProductGallery({ images, productName }: ProductGalleryProps) {
 
 function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarouselProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const skipTap = useRef(false);
   const [isZooming, setIsZooming] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -176,6 +178,10 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
   }
 
   function openLightbox() {
+    if (skipTap.current) {
+      skipTap.current = false;
+      return;
+    }
     if (!activeImage) return;
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
       lastFocusedRef.current = document.activeElement;
@@ -194,6 +200,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
 
   function handleMainKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Enter" || event.key === " ") {
+      skipTap.current = false;
       event.preventDefault();
       openLightbox();
       return;
@@ -263,11 +270,43 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
 
   return (
     <div
+      role="group"
       aria-label={`Galeria de imagens de ${productName}`}
+      onTouchStart={(event) => {
+        skipTap.current = false;
+        const touch = event.touches[0];
+        swipe.current = hasCarousel && event.touches.length === 1 &&
+          (event.target as Element).closest(".product-gallery-main, .product-lightbox-stage") &&
+          !(event.target as Element).closest("button") ? { x: touch.clientX, y: touch.clientY } : null;
+      }}
+      onTouchCancel={() => { swipe.current = null; }}
+      onTouchEnd={(event) => {
+        const origin = swipe.current;
+        swipe.current = null;
+        const end = event.changedTouches[0];
+        if (!origin || !end || event.touches.length) return;
+        const dx = end.clientX - origin.x;
+        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(end.clientY - origin.y) * 1.5) {
+          skipTap.current = true;
+          moveImage(dx < 0 ? 1 : -1);
+        }
+      }}
       className={`product-gallery ${hasCarousel ? "has-carousel" : "single-image"}`}
     >
+      <span className="rg-visually-hidden" role="status">Imagem {activeIndex + 1} de {gallery.length}</span>
       {hasCarousel ? (
-        <div className="product-gallery-thumbs" aria-label="Imagens do produto">
+        <div className="product-gallery-thumbs"
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+            const current = buttons.indexOf(event.target as HTMLButtonElement);
+            const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+            const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 :
+              (current + step + buttons.length) % buttons.length;
+            buttons[next]?.focus();
+            selectImage(next);
+          }} aria-label="Imagens do produto">
           {gallery.map((image, index) => (
             <button
               aria-label={
@@ -294,7 +333,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
             onClick={() => moveImage(-1)}
             type="button"
           >
-            <span aria-hidden="true">&lsaquo;</span>
+            <ChevronLeft aria-hidden size={21} />
           </button>
         ) : null}
         <div
@@ -312,6 +351,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
         >
           <OptimizedProductImage
             alt={productName}
+            key={activeImage}
             className="product-gallery-image"
             draggable={false}
             fill
@@ -319,7 +359,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
             sizes="(min-width: 1280px) 48vw, (min-width: 960px) 698px, 100vw"
             src={activeImage}
           />
-          {!activeIsBoardImage ? <span className="product-gallery-zoom-hint">Ver maior</span> : null}
+          {!activeIsBoardImage ? <span className="product-gallery-zoom-hint"><ZoomIn size={18} aria-hidden /></span> : null}
           {hasCarousel && !activeIsBoardImage ? <span className="product-gallery-count">{activeIndex + 1}/{gallery.length}</span> : null}
         </div>
         {activeIsBoardImage ? (
@@ -343,7 +383,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
             onClick={() => moveImage(1)}
             type="button"
           >
-            <span aria-hidden="true">&rsaquo;</span>
+            <ChevronRight aria-hidden size={21} />
           </button>
         ) : null}
       </div>
@@ -360,7 +400,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
               <div>
                 <strong>{productName}</strong>
                 {activeIsPackageImage ? <span>Embalagem fechada do fabricante</span> : null}
-                {hasCarousel ? <span>Imagem {activeIndex + 1} de {gallery.length}</span> : null}
+                {hasCarousel ? <span role="status">Imagem {activeIndex + 1} de {gallery.length}</span> : null}
                 {activeIsBoardImage ? (
                   <a className="product-board-original-link" href={activeImage} rel="noreferrer" target="_blank">
                     Abrir imagem HD original
@@ -374,7 +414,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
                 ref={closeButtonRef}
                 type="button"
               >
-                <span aria-hidden="true">&times;</span>
+                <X aria-hidden size={21} />
               </button>
             </div>
             <div className="product-lightbox-stage">
@@ -385,11 +425,12 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
                   onClick={() => moveImage(-1)}
                   type="button"
                 >
-                  <span aria-hidden="true">&lsaquo;</span>
+                  <ChevronLeft aria-hidden size={21} />
                 </button>
               ) : null}
               <OptimizedProductImage
                 alt={productName}
+                key={activeImage}
                 className="product-lightbox-image"
                 draggable={false}
                 height={1200}
@@ -404,7 +445,7 @@ function ProductGalleryCarousel({ gallery, productName }: ProductGalleryCarousel
                   onClick={() => moveImage(1)}
                   type="button"
                 >
-                  <span aria-hidden="true">&rsaquo;</span>
+                  <ChevronRight aria-hidden size={21} />
                 </button>
               ) : null}
             </div>

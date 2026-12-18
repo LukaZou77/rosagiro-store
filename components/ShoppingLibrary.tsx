@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Bell, ClipboardList, Clock3, Copy, Ellipsis, Heart, ListPlus, Share2 } from "lucide-react";
+import { useShopScope } from "./ShopScope";
+import { readCart } from "./CartCount";
+import { emptyLibrary, remember, readyWatches, type Product, type Watch, type CartItem } from "@/lib/shopping-library";
+import { getQuotes, library, listen, show, update, url, type Screen } from "@/lib/shopping-library-client";
+import styles from "./ShoppingLibrary.module.css";
+
+const empty = () => emptyLibrary;
+function notice(message: string) {
+  window.dispatchEvent(new CustomEvent("rg:library-feedback", { detail: message }));
+}
+
+export function ShoppingEntry({ selection, recent, inline }: { selection?: boolean; recent?: boolean; inline?: boolean }) {
+  const scope = useShopScope();
+  const value = useSyncExternalStore(listen, () => library(scope), empty);
+  const label = recent ? "Vistos recentemente" : selection ? "Favoritos" : "Minhas compras";
+  const Icon = recent ? Clock3 : selection ? Heart : ClipboardList;
+  const count = selection ? value.favorites.length : 0;
+  return <button type="button" className={["rg-shopping-entry", selection && "rg-selection-entry", styles.entry, inline && styles.inline].filter(Boolean).join(" ")}
+    aria-label={label + (count ? " (" + count + ")" : "")} title={label} disabled={!scope}
+    onClick={() => show({ kind: "tab", tab: recent ? "recent" : selection ? "favorites" : "plans" })}>
+    <Icon size={19} aria-hidden /><span>{label}</span>{count ? <b>{count}</b> : null}
+  </button>;
+}
+
+export function ShoppingTools({ detail, placement, ...item }: Product & { detail?: boolean; placement?: "heading" | "body" }) {
+  const { slug, name, code, available, family, consultation } = item;
+  const heading = detail && placement === "heading";
+  const body = detail && placement === "body";
+  const scope = useShopScope();
+  const selected = useSyncExternalStore(listen, () => library(scope).favorites.some(row => row.slug === slug), () => false);
+  const watching = useSyncExternalStore(listen, () => library(scope).watches.some(row => row.slug === slug), () => false);
+  useEffect(() => {
+    if (!detail || heading || !scope) return;
+    const recent = library(scope).recent;
+    if (recent[0]?.slug !== slug) update(scope, { recent: remember(recent, { slug, name, code }).slice(0, 60) });
+  }, [detail, heading, scope, slug, name, code]);
+  const favorite = selected ? "Remover dos favoritos" : "Adicionar aos favoritos";
+  return <div className={heading ? styles.detail + " rg-tool-heading" : detail ? styles.detail : styles.tools}>
+    {detail && !body && code && <button type="button" title="Copiar código" aria-label={"Copiar código " + code}
+      onClick={async () => {
+        try { await navigator.clipboard.writeText(code); notice("Código copiado."); }
+        catch { show({ kind: "item", item }); }
+      }}><Copy size={16} aria-hidden />{!heading && "Copiar código · "}{code}</button>}
+    {!body && <button type="button" disabled={!scope} aria-pressed={selected} title={favorite} aria-label={favorite + " · " + name}
+      onClick={() => {
+        if (!scope) return;
+        const rows = library(scope).favorites;
+        update(scope, { favorites: selected ? rows.filter(row => row.slug !== slug) : remember(rows, { slug, name, code }) });
+        notice(selected ? "Produto removido dos favoritos." : "Produto salvo nos favoritos.");
+      }}><Heart size={18} fill={selected ? "currentColor" : "none"} aria-hidden />{detail && (selected ? "Favorito" : heading ? "Salvar" : "Favoritar")}</button>}
+    {heading ? null : detail ? <>
+      <button type="button" disabled={!scope} onClick={() => show({ kind: "save", item })}><ListPlus size={18} aria-hidden />Salvar em lista</button>
+      <button type="button" disabled={!scope} onClick={() => show({ kind: "item", item })}><Share2 size={17} aria-hidden />Compartilhar</button>
+      {(!available && !family || watching) && <button type="button" disabled={!scope} onClick={() => show({ kind: "watch", item })}>
+        <Bell size={17} aria-hidden />{watching ? "Aviso ativo" : consultation ? "Avise-me quando puder comprar pelo site" : "Avise-me quando disponível"}</button>}
+    </> : <button type="button" aria-label={"Mais opções · " + name} title="Salvar em lista ou compartilhar" disabled={!scope}
+      onClick={() => show({ kind: "item", item })}><Ellipsis size={18} aria-hidden /></button>}
+  </div>;
+}
+
+type Panel = typeof import("@/lib/shopping-library-panel").default;
+export function ShoppingLibrary() {
+  const scope = useShopScope();
+  const [panel, setPanel] = useState<{ Component: Panel; scope: string; screen: Screen; opener: HTMLElement | null } | null>(null);
+  const [message, setMessage] = useState("");
+  const [ready, setReady] = useState<{ scope: string; items: Watch[] }>();
+  const watches = useSyncExternalStore(listen, () => library(scope).watches, () => emptyLibrary.watches);
+  const pending = useRef(0);
+  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
+  const close = useCallback(() => setPanel(null), []);
+  const open = useCallback(async (screen: Screen, owner: string, opener: HTMLElement | null) => {
+    const id = ++pending.current;
+    setMessage("Abrindo…");
+    try {
+      const { default: Component } = await import("@/lib/shopping-library-panel");
+      if (pending.current === id) {
+        setMessage("");
+        setPanel({ Component, scope: owner, screen, opener });
+      }
+    } catch {
+      if (pending.current === id) setMessage("Confira a conexão e tente abrir novamente.");
+    }
+  }, []);
+  useEffect(() => {
+    if (!scope) return;
+    const handle = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (event.type === "rg:library-feedback") { setMessage(detail); return; }
+      const screen = event.type === "rg:review" ? {
+        kind: "review", restoreCart: JSON.stringify(readCart()), name: detail.title,
+        rows: detail.lines.map((line: CartItem & { packagePieces: number; packagePriceCents: number; name: string }) => ({
+          slug: line.slug, name: line.name, code: "", id: "", sku: null, pieces: line.packagePieces,
+          price: line.packagePriceCents, packs: line.quantity / line.packagePieces
+        }))
+      } : event.type === "rg:save-list" ? { kind: "cart", lines: detail.lines } : detail;
+      open(screen, scope,
+        document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    };
+    const names = ["rg:library", "rg:save-list", "rg:library-feedback", "rg:review"];
+    names.forEach(name => window.addEventListener(name, handle));
+    return () => names.forEach(name => window.removeEventListener(name, handle));
+  }, [scope, open]);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  useEffect(() => {
+    if (!scope || !watches.length) return;
+    let controller: AbortController | undefined;
+    async function check() {
+      if (!scope || document.hidden || controller) return;
+      controller = new AbortController();
+      const signal = controller.signal;
+      setChecking(true);
+      try {
+        const quotes = await getQuotes(watches, signal);
+        if (!signal.aborted) {
+          setReady({ scope, items: readyWatches(watches, quotes) });
+          setFailed(false);
+        }
+      } catch {
+        if (!signal.aborted) { setReady(undefined); setFailed(true); }
+      } finally {
+        if (!signal.aborted) setChecking(false);
+        controller = undefined;
+      }
+    }
+    void check();
+    const interval = window.setInterval(check, 180000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      controller?.abort();
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
+  }, [scope, watches, revision]);
+
+  const active = scope && panel?.scope === scope ? panel : null;
+  const items = ready && ready.scope === scope ? ready.items.filter(row => watches.includes(row)) : [];
+  return <>
+    <div className={styles.toast} role="status">{message}</div>
+    {!active && items.length > 0 && <div className={styles.alert} role="status">
+      <a href={url(items[0])}><Bell size={17} aria-hidden />Já dá para comprar pelo site · {items[0].name}</a>
+      <button type="button" onClick={() => show({ kind: "tab", tab: "watches" })}>Ver avisos ({items.length})</button>
+      <button type="button" aria-label="Dispensar aviso" onClick={() => setReady(undefined)}>×</button>
+    </div>}
+    {active && <active.Component key={active.scope} scope={active.scope} initial={active.screen} opener={active.opener}
+      ready={items} refresh={refresh} checking={checking} failed={failed} close={close}
+      resume={(owner, screen) => open(screen, owner, active.opener)} />}
+  </>;
+}

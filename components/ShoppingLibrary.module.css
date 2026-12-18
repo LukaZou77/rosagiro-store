@@ -1,0 +1,184 @@
+.entry, .tools button, .detail button, .dialog button, .alert button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px 12px;
+  border: 1px solid #eadcdf;
+  border-radius: 12px;
+  background: #fff;
+  color: #792540;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background-color .16s, transform .18s, border-color .16s;
+}
+.entry svg,.dialog svg,.detail svg { flex: none }
+.entry { position: relative; background: transparent; border-color: transparent; color: inherit }
+.entry.inline { border-color: #eadcdf; background: white; color: #792540 }
+.entry b { color: #fff; border-radius: 12px; background: #882747; font-size: 11px; padding: 2px 6px }
+.tools {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+}
+.tools button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: #fffffff5;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px #592c3814;
+}
+.detail,.actions,.tabs,.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.detail { margin: 12px 0 }
+.detail button { overflow-wrap: anywhere; max-width: 100% }
+.tools button[aria-pressed=true], .detail button[aria-pressed=true], .dialog button[aria-pressed=true] {
+  color: #82203e;
+  background: #fceef2;
+  border-color: #d9a1b3;
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: #fffcfa;
+  color: #31252a;
+  width: min(720px, calc(100% - 24px));
+  max-width: 100%;
+  max-height: min(88dvh, 860px);
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  box-shadow: 0 22px 86px #2e101d40;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  animation: appear .2s ease-out;
+}
+.dialog::backdrop { background: #22111a70 }
+:global(html):has(.dialog[open]) { overflow: hidden }
+.inner,.stack,.form,.form label {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 14px;
+  justify-items: stretch;
+}
+.inner { padding: 0 24px max(24px,env(safe-area-inset-bottom)) }
+.inner > * { min-width: 0 }
+.head,.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 18px 0 10px;
+  background: #fffcfa;
+}
+.head h2 { font-size: 23px; line-height: 1.22; margin: 0; color: #642039; letter-spacing: -.025em; outline: none }
+.head button { padding: 0 }
+.tabs { border-bottom: 1px solid #eee2e5; padding-bottom: 14px }
+.tabs button { padding-inline: 10px }
+.row {
+  border: 1px solid #eee3e3;
+  background: white;
+  padding: 14px;
+  border-radius: 15px;
+  flex-wrap: wrap;
+}
+.row > :first-child { flex: 1 1 220px; min-width: 0 }
+.row > .actions { flex-shrink: 0; max-width: 100% }
+.dialog p,.dialog small { margin: 0; color: #69595e }
+.dialog p[role=status] { display: flex; align-items: center; gap: 8px; color: #206044 }
+.dialog small { display: block; font-size: 13px }
+.dialog [role=alert],.dialog .warning { color: #963d26 }
+.dialog a,.alert a { font-size: 14px; color: #792540; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
+.dialog .name { display: block; color: #392a2f; font-size: 15px; text-decoration: none; margin-bottom: 4px }
+.dialog .name:hover { text-decoration: underline }
+.dialog .primary { background: #842443; color: white; border-color: #842443; min-height: 44px; padding: 10px 16px }
+.dialog .back { justify-self: start; min-height: 36px }
+.form label { gap: 5px; font-size: 14px; font-weight: 650 }
+.dialog input:not([type=checkbox]),.dialog select {
+  padding: 9px 12px;
+  min-height: 44px;
+  border: 1px solid #ddcbd1;
+  background: #fff;
+  color: #34292c;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+.amount { display: flex; align-items: center; gap: 4px }
+.amount button { padding: 0 }
+.dialog .amount input:not([type=checkbox]) { text-align: center; width: 68px; padding-inline: 4px }
+.dialog input[type=checkbox] { width: 20px; height: 20px; accent-color: #842443; margin: 0; flex: none }
+.choice { flex-wrap: nowrap }
+.choice > div { min-width: 0 }
+.dialog :disabled,.detail :disabled,.tools :disabled,.entry:disabled { opacity: .55; cursor: default }
+.dialog :is(button,input,a,select):focus-visible,.tools :focus-visible,.detail :focus-visible,.entry:focus-visible,.alert :focus-visible { outline: 3px solid #b15975; outline-offset: 2px }
+.dialog :is(button,input,a,select) { scroll-margin: 95px 0 12px }
+.toast,.alert {
+  position: fixed;
+  z-index: 120;
+  top: max(16px,env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  width: max-content;
+  background: #542133;
+  border-radius: 14px;
+  color: white;
+  font-size: 14px;
+  padding: 12px 18px;
+  box-shadow: 0 8px 24px #45243326;
+}
+.toast { pointer-events: none; z-index: 121 }
+.toast:empty { display:none }
+.alert { display: flex; align-items: center; gap: 8px; padding: 10px; background: #fff8f5 }
+.alert a { max-width: 36vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.alert button { padding-inline: 8px }
+@media (hover:hover) {
+  .tools button:enabled:hover,.detail button:enabled:hover,.dialog button:enabled:hover,.entry:enabled:hover,.alert button:hover { background: #f9e9ee; border-color: #d7aaba; color: #76233c }
+  .dialog .primary:enabled:hover { background: #691c35; color: white; border-color: #691c35 }
+}
+.tools button:enabled:active,.detail button:enabled:active,.dialog button:enabled:active,.entry:active { transform: scale(.97); transition-duration: .12s }
+@keyframes appear { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
+@media(max-width:760px) {
+  .entry:not(.inline) { width: 40px; padding: 0; flex: none }
+  .entry:not(.inline) span { display: none }
+  .entry:not(.inline) b { position: absolute; right: -4px; top: -2px }
+  .tools { right: 5px; top: 5px; gap: 4px }
+  .dialog { margin: auto 0 0; width: 100%; border-radius: 20px 20px 0 0; max-height: 91dvh }
+  .inner { padding-inline: 14px; gap: 12px }
+  .row { padding: 10px }
+  .tabs { gap: 5px }
+  .tabs button { font-size: 12px; padding: 7px }
+  .actions { gap: 6px }
+  .dialog select { width: 100% }
+  .head h2 { font-size: 20px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .dialog,.dialog button,.tools button,.detail button,.entry { animation: none; transition: none; transform: none !important }
+}

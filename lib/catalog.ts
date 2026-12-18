@@ -4,6 +4,7 @@ import { catalogReviewSlugs } from "@/lib/catalog-review";
 import { replacementForBarcode } from "@/lib/catalog-redirects";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import "server-only";
+import { getStoreMatches } from "./store-search-server";
 
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
@@ -17,7 +18,7 @@ import { customerDisplayText, isMissingBrand, isStorefrontBrand, productDisplayN
 import { productCanonicalAliases, verifiedProductCanonicalSlug } from "@/lib/product-canonical";
 import { type CatalogPriceRange } from "@/lib/catalog-price-range";
 import { catalogPriceOrderedIds, isCatalogPriceSort } from "@/lib/catalog-price-order";
-import { catalogCodeTerms, compareCatalogCodeMatches, findCatalogCodeMatches, promotionVariantSlugs, type CatalogCodeMatches } from "@/lib/catalog-code-search";
+import { catalogCodeTerms, compareCatalogCodeMatches, promotionVariantSlugs, type CatalogCodeMatches } from "@/lib/catalog-code-search";
 import { productPromotionPricing } from "@/lib/product-wholesale";
 
 export type CatalogProduct = {
@@ -134,7 +135,7 @@ type ProductListOptions = ProductQueryOptions & {
   skip?: number;
 };
 
-const getCatalogCodeMatches = cache((query: string) => findCatalogCodeMatches(prisma, query));
+const getCatalogCodeMatches = cache(getStoreMatches);
 
 function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCodeMatches): Prisma.ProductWhereInput {
   const { categorySlug, subcategory, brandName, stockFilter = "all", activeOnly = true } = options;
@@ -499,7 +500,7 @@ export async function getProductPage(options: ProductQueryOptions & {
   const codeMatches = await getCatalogCodeMatches(options.query?.trim() || "");
   const where = productWhere(options, codeMatches);
   const { priceRange, sort = "featured" } = options;
-  const compareRelevance = codeMatches.size
+  const compareRelevance = [...codeMatches.values()].some(match => match.rank < 3)
     ? (a: string, b: string) => compareCatalogCodeMatches(codeMatches, a, b)
     : undefined;
   if ((priceRange && priceRange !== "all") || isCatalogPriceSort(sort) || (sort === "featured" && compareRelevance)) {

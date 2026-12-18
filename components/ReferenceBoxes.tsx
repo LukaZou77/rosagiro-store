@@ -51,7 +51,7 @@ export function ReferenceBoxPicker({ product, boxes, phone, limit }: Props) {
               {total ? <strong>{money(total)} <small>/ {boxes.storeLot ? "lote" : "caixa"}</small></strong> : <small>Sob consulta</small>}
             </div>
             {total ? (
-              <AddToCartButton slug={key} reference={{ slug: product.slug, skuId: sku.id, code: sku.code }}
+              <AddToCartButton expectedPriceCents={total} slug={key} reference={{ slug: product.slug, skuId: sku.id, code: sku.code }}
                 quantity={boxes.units} quantityLimit={limit} label={boxes.storeLot ? "Adicionar lote" : "Adicionar caixa"}
                 analyticsItem={{ name: product.name + " · " + sku.code, brand: product.brand.name,
                   category: product.category.label, priceCents: wholesaleReferenceUnitPriceCents(total, boxes.units) }} />

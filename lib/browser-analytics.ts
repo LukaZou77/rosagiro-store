@@ -6,8 +6,9 @@ export function makeAnalyticsId() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 }
 
-function storageValue(storage: Storage, key: string) {
+function storageValue(resolve: () => Storage, key: string) {
   try {
+    const storage = resolve();
     const existing = storage.getItem(key);
     if (existing) return existing;
     const next = makeAnalyticsId();
@@ -20,12 +21,12 @@ function storageValue(storage: Storage, key: string) {
 
 export function getAnalyticsVisitorId() {
   if (typeof window === "undefined") return "";
-  return storageValue(localStorage, VISITOR_KEY);
+  return storageValue(() => localStorage, VISITOR_KEY);
 }
 
 export function getAnalyticsSessionId() {
   if (typeof window === "undefined") return "";
-  return storageValue(sessionStorage, SESSION_KEY);
+  return storageValue(() => sessionStorage, SESSION_KEY);
 }
 
 export function analyticsPrivacySignalEnabled() {

@@ -5,6 +5,7 @@ import { IntentLink } from "@/components/IntentLink";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/ProductCard";
 import { CatalogPagePicker } from "@/components/CatalogPagePicker";
+import { ContinuousSwitch } from "@/components/StoreEnhancements";
 import { SearchResultTracker } from "@/components/SearchResultTracker";
 import { StoreShell } from "@/components/StoreShell";
 import { StructuredData } from "@/components/StructuredData";
@@ -484,6 +485,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
               </IntentLink>
             ))}
           </div>
+          <ContinuousSwitch />
           <div className="product-grid">
             {products.length ? (
               products.map((product) => <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} cardLayout="catalog" />)

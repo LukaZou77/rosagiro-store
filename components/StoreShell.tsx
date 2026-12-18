@@ -1,3 +1,7 @@
+import "./StoreVisuals.css";
+import { StoreEnhancements } from "@/components/StoreEnhancements";
+import { StoreMediaFeedback } from "@/components/StoreMediaFeedback";
+import { ShoppingEntry } from "@/components/ShoppingLibrary";
 import Link from "next/link";
 import { IntentLink } from "@/components/IntentLink";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -40,12 +44,12 @@ export async function StoreShell({
       <div className="store-alert" aria-label="Condições de compra">
         <span>{siteConfig.wholesale.headerStrip}</span>
         <IntentLink href="/informacoes-da-loja">{storeCnpjLabel(storeProfile)}</IntentLink>
-        <Link className="store-order-tracking" href={orderTrackingPath}>Acompanhar pedido</Link>
+        <Link prefetch={false} className="store-order-tracking" href={orderTrackingPath}>Acompanhar pedido</Link>
         <WhatsAppLink href={generalWhatsAppHref}>{siteConfig.whatsapp.serviceLabel}</WhatsAppLink>
       </div>
       <header className="topbar">
-        <Link className="brand" href="/">
-          <BrandLogo compact />
+        <Link prefetch={false} className="brand" href="/">
+          <BrandLogo />
         </Link>
         <nav className="desktop-nav" aria-label="Categorias">
           {categories.slice(0, 5).map((category) => (
@@ -54,14 +58,19 @@ export async function StoreShell({
             </IntentLink>
           ))}
           {storefrontLinks.slice(1, 4).map((link) => (
-            <Link key={link.href} href={link.href}>
+            <Link prefetch={false} key={link.href} href={link.href}>
               {link.label}
             </Link>
           ))}
           <WhatsAppLink href={generalWhatsAppHref}>{siteConfig.whatsapp.label}</WhatsAppLink>
         </nav>
-        <CartCount />
+        <div className="rg-mast-actions">
+          <ShoppingEntry selection />
+          <ShoppingEntry />
+          <CartCount />
+        </div>
       </header>
+      <StoreEnhancements />
       <main id="conteudo-principal" tabIndex={-1}>{children}</main>
       <footer className="site-footer">
         <div>
@@ -101,6 +110,7 @@ export async function StoreShell({
           {siteConfig.businessIdentity.relationship} CNPJ {siteConfig.businessIdentity.taxId}.
         </p>
       </footer>
+      <StoreMediaFeedback />
       <QuickPurchaseDrawer />
       <MobileStoreNav whatsappHref={generalWhatsAppHref} />
       </WhatsAppProvider>

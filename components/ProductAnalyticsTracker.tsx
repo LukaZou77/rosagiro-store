@@ -5,17 +5,17 @@ import { analyticsPrivacySignalEnabled, getAnalyticsVisitorId } from "@/lib/brow
 
 const VIEW_KEY_PREFIX = "rosagiro-product-view:";
 
-function storageGet(storage: Storage, key: string) {
+function storageGet(key: string) {
   try {
-    return storage.getItem(key);
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function storageSet(storage: Storage, key: string, value: string) {
+function storageSet(key: string, value: string) {
   try {
-    storage.setItem(key, value);
+    sessionStorage.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -66,8 +66,8 @@ export function ProductAnalyticsTracker({
     if (analyticsPrivacySignalEnabled()) return;
     const today = new Date().toISOString().slice(0, 10);
     const viewKey = `${VIEW_KEY_PREFIX}${slug}:${today}`;
-    if (storageGet(sessionStorage, viewKey)) return;
-    storageSet(sessionStorage, viewKey, "1");
+    if (storageGet(viewKey)) return;
+    storageSet(viewKey, "1");
     trackProductEvent({ type: "PRODUCT_VIEW", slug, item });
   }, [item, slug]);
 

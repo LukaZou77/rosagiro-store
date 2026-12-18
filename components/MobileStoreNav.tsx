@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ClipboardList, House, LayoutGrid, MessageCircle, ShoppingCart, Sparkles } from "lucide-react";
+import { useCartBadge, openQuickCart } from "@/components/CartCount";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { orderTrackingPath } from "@/lib/site-config";
 
@@ -44,6 +45,7 @@ const navItems = [
 
 export function MobileStoreNav({ whatsappHref }: { whatsappHref: string }) {
   const pathname = usePathname();
+  const count = useCartBadge();
 
   return (
     <nav className="mobile-tabs" aria-label="Navegação principal">
@@ -52,8 +54,9 @@ export function MobileStoreNav({ whatsappHref }: { whatsappHref: string }) {
         const active = item.isActive(pathname);
 
         return (
-          <Link href={item.href} aria-current={active ? "page" : undefined} key={item.href}>
+          <Link prefetch={item.href === "/categoria/all" ? null : false} onClick={item.href === "/carrinho" ? openQuickCart : undefined} href={item.href} aria-current={active ? "page" : undefined} key={item.href}>
             <Icon aria-hidden="true" />
+            {item.href === "/carrinho" ? <b className="rg-mobile-quantity" aria-label={`${count} no carrinho`}>{count}</b> : null}
             <span>{item.label}</span>
           </Link>
         );

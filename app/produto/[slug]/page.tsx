@@ -1,3 +1,5 @@
+import { ShoppingTools } from "@/components/ShoppingLibrary";
+import { ReturnToResults } from "@/components/StoreEnhancements";
 import { verifiedOrderCopy } from "@/lib/verified-order-copy";
 import { reviewedSearchMetadata } from "@/lib/reviewed-search-metadata";
 import type { Metadata } from "next";
@@ -182,6 +184,14 @@ export default async function ProductPage({ params }: PageProps) {
   const priceLabel = isSourceCatalogConsultationProduct(product)
     ? sourceCatalogPriceLabel(product.wholesalePackage)
     : siteConfig.productConversion.priceLabel;
+  const shoppingItem = {
+    slug: product.slug,
+    code: family ? "" : activeSkus.length === 1 ? activeSkus[0].code : product.mpn || "",
+    name: product.name,
+    available: available && !held,
+    consultation: family || held || consultationOnly || !packagePieces || !packagePriceCents,
+    family
+  };
   const productStructuredData = family ? null : productJsonLd(product, canonicalSlug);
   const variants = boxes?.available.flatMap(box => {
     const data = productJsonLd({
@@ -229,9 +239,15 @@ export default async function ProductPage({ params }: PageProps) {
           ) : null}
         </div>
         <div className="product-info">
-          <Link className="back-link" href={`/categoria/${product.category.slug}`}>
-            Voltar para {product.category.label}
-          </Link>
+          <div className="rg-detail-heading">
+            <div className="rg-detail-trail">
+              <ReturnToResults />
+              <Link className="back-link" href={`/categoria/${product.category.slug}`}>
+                Voltar para {product.category.label}
+              </Link>
+            </div>
+            <ShoppingTools {...shoppingItem} detail placement="heading" />
+          </div>
           <p className="eyebrow">
             {showBrand ? (
               <>
@@ -257,7 +273,7 @@ export default async function ProductPage({ params }: PageProps) {
           <div className={`purchase-panel ${available || boxes?.available.length ? "" : "is-unavailable"}`}>
             <div className={held ? `purchase-panel-heading ${buyingStyles.consultHeading}` : "purchase-panel-heading"}>
               <span>{siteConfig.productConversion.detailPanelTitle}</span>
-              <strong className={`stock-text ${boxes?.available.length ? "ready" : stockTone}`}>{boxes?.available.length ? "Por referência" : family ? "Sob consulta" : stockLabel}</strong>
+              <strong className={`stock-text ${boxes?.available.length ? "ready" : held || family ? "consultation" : stockTone}`}>{boxes?.available.length ? "Por referência" : held || family ? "Sob consulta" : stockLabel}</strong>
             </div>
             {boxes ? (
               <ReferenceBoxPicker product={product} boxes={boxes} phone={storeProfile.whatsapp} limit={quantity} />
@@ -305,6 +321,7 @@ export default async function ProductPage({ params }: PageProps) {
                         }}
                         slug={product.slug}
                         quantity={packagePieces}
+                        expectedPriceCents={packagePriceCents}
                         quantityLimit={quantity}
                         label={`Adicionar 1 embalagem (${packagePieces} ${isKitDisplay(product.slug, packagePieces) ? "kits" : "un."})`}
                         wide
@@ -366,6 +383,7 @@ export default async function ProductPage({ params }: PageProps) {
               </>
             )}
           </div>
+          <ShoppingTools {...shoppingItem} detail placement="body" />
           {editorialDescription ? (
             <section className={buyingStyles.editorialDescription} aria-labelledby="product-description-title">
               <h2 id="product-description-title">Sobre o produto</h2>

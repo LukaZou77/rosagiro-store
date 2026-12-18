@@ -1,3 +1,8 @@
+import { ArrowRight, ArrowDownNarrowWide, ClipboardList, Package, ShoppingBag, Tags, Truck } from "lucide-react";
+import { HomeShowcase } from "@/components/HomeShowcase";
+import { StoreSearch } from "@/components/StoreSearch";
+import { ContinuousSwitch } from "@/components/StoreEnhancements";
+import { ShoppingEntry } from "@/components/ShoppingLibrary";
 import { shouldDisplayProductBrand } from "@/lib/display-text";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -38,8 +43,6 @@ export default async function HomePage() {
     getPublishedGuideArticles({ take: 3 })
   ]);
   const featuredProducts = products.slice(0, 3);
-  const heroProduct = featuredProducts[0] || products[0];
-  const secondaryDeals = (featuredProducts.length > 1 ? featuredProducts.slice(1) : products.filter((product) => product.slug !== heroProduct?.slug)).slice(0, 2);
   const quickCategories = categories.slice(0, 4);
   const whatsappHref = buildGeneralWhatsAppHref("home atacado", storeProfile.whatsapp);
   const homeTrustSignals = [
@@ -64,22 +67,10 @@ export default async function HomePage() {
           <p>{siteConfig.hero.body}</p>
         </div>
         <div className="hero-shop-actions">
-          <form className="home-search" action="/categoria/all">
-            <label htmlFor="home-search-input">Buscar no catálogo</label>
-            <div>
-              <input id="home-search-input" name="q" placeholder={siteConfig.homePromotions.searchPlaceholder} />
-              <button className="button primary" type="submit">
-                Buscar
-              </button>
-            </div>
-          </form>
-          <div className="hero-actions">
-            <Link className="button primary" href="/categoria/all">
-              {siteConfig.hero.primaryCta}
-            </Link>
-            <Link className="button secondary" href="/promocoes">
-              Ver ofertas
-            </Link>
+          <StoreSearch />
+          <div className="rg-home-actions">
+            <Link href="/promocoes"><Tags size={16} aria-hidden /> Ver ofertas</Link>
+            <ShoppingEntry inline />
           </div>
           <div className="home-quick-links" aria-label="Atalhos para comprar por categoria">
             <span>Comprar por:</span>
@@ -100,44 +91,24 @@ export default async function HomePage() {
             priority
           />
         </div>
-        <div className="hero-commerce-panel" aria-label="Produtos em destaque">
-          <div className="panel-heading">
-            <p className="eyebrow">No catálogo</p>
-            <strong>Destaques e campeões de venda</strong>
-          </div>
-          {heroProduct ? (
-            <IntentLink className="hero-product" href={`/produto/${heroProduct.slug}`} aria-label="Produto em destaque">
-              <OptimizedProductImage
-                src={heroProduct.image}
-                alt={heroProduct.name}
-                width={720}
-                height={850}
-                sizes="(min-width: 960px) 360px, 92vw"
-              />
-              {shouldDisplayProductBrand(heroProduct.brand.name) ? <span>{heroProduct.brand.name}</span> : null}
-              <strong>{heroProduct.name}</strong>
-              <small>{displayPriceLabel(heroProduct)}</small>
-            </IntentLink>
-          ) : null}
-          <div className="deal-list">
-            {secondaryDeals.map((product) => (
-              <IntentLink href={`/produto/${product.slug}`} key={product.slug}>
+        {featuredProducts.length ? (
+          <HomeShowcase key={featuredProducts.map((product) => product.slug).join("|")}>
+            {featuredProducts.map((product, index) => (
+              <IntentLink className="hero-product" href={`/produto/${product.slug}`} key={product.slug}>
                 <OptimizedProductImage
                   src={product.image}
                   alt={product.name}
-                  width={96}
-                  height={96}
-                  sizes="64px"
+                  width={index === 0 ? 720 : 96}
+                  height={index === 0 ? 850 : 96}
+                  sizes={index === 0 ? "(min-width: 960px) 360px, 92vw" : "64px"}
                 />
-                <span>
-                  <strong>{product.name}</strong>
-                  {shouldDisplayProductBrand(product.brand.name) ? <small>{product.brand.name}</small> : null}
-                </span>
-                <b>{displayPriceLabel(product)}</b>
+                {shouldDisplayProductBrand(product.brand.name) ? <span>{product.brand.name}</span> : null}
+                <strong>{product.name}</strong>
+                <small>{displayPriceLabel(product)}</small>
               </IntentLink>
             ))}
-          </div>
-        </div>
+          </HomeShowcase>
+        ) : null}
         <dl className="hero-stats">
           {stats.map((item) => (
             <div key={item.label}>
@@ -146,6 +117,43 @@ export default async function HomePage() {
             </div>
           ))}
         </dl>
+      </section>
+
+      <aside className="rg-assurance" aria-label="Condições de compra no atacado">
+        <div><Package aria-hidden /><div><strong>Embalagem fechada</strong><span>Confira a quantidade em cada item.</span></div></div>
+        <div><ShoppingBag aria-hidden /><div><strong>Pedido mínimo de {money(siteConfig.wholesale.minimumOrderCents)}</strong><span>Combine produtos de várias marcas.</span></div></div>
+        <div><Truck aria-hidden /><div><strong>{siteConfig.wholesale.nationalDeliveryLabel}</strong><span>Frete calculado e pago à parte.</span></div></div>
+      </aside>
+
+      <section className="section shelf-section home-first-shelf">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">Compra rápida</p>
+            <h2>Produtos em destaque</h2>
+          </div>
+          <Link className="rg-all-link" href="/categoria/all">
+            Ver catálogo <ArrowRight size={18} aria-hidden />
+          </Link>
+        </div>
+        <div className="rg-home-shortcuts">
+          {siteConfig.homePromotions.quickActions.map((action, index) => {
+            const Icon = [Tags, ArrowDownNarrowWide, Package, ClipboardList][index] ?? Tags;
+            return (
+              <IntentLink href={action.href} key={action.label} title={action.description}>
+                <Icon size={17} aria-hidden /> {action.label}
+                <small className="rg-visually-hidden">{action.description}</small>
+              </IntentLink>
+            );
+          })}
+          <ShoppingEntry selection inline />
+          <ShoppingEntry recent inline />
+        </div>
+        <ContinuousSwitch />
+        <div className="product-grid">
+          {products.map((product) => (
+            <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} cardLayout="home" />
+          ))}
+        </div>
       </section>
 
       <section className="home-trust-section" aria-label="Loja confiável">
@@ -160,34 +168,6 @@ export default async function HomePage() {
           <IntentLink href="/entrega">Entrega e retirada</IntentLink>
           <IntentLink href="/trocas-e-devolucoes">Trocas</IntentLink>
           <WhatsAppLink href={whatsappHref}>WhatsApp</WhatsAppLink>
-        </div>
-      </section>
-
-      <section className="section shelf-section home-first-shelf">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Compra rápida</p>
-            <h2>Produtos em destaque</h2>
-          </div>
-          <Link className="button secondary" href="/categoria/all">
-            Ver catálogo
-          </Link>
-        </div>
-        <div className="product-grid">
-          {products.map((product) => (
-            <ProductCard product={product} whatsappPhone={storeProfile.whatsapp} key={product.slug} cardLayout="home" />
-          ))}
-        </div>
-      </section>
-
-      <section className="section quick-action-section">
-        <div className="quick-action-grid">
-          {siteConfig.homePromotions.quickActions.map((action) => (
-            <IntentLink className="quick-action" href={action.href} key={action.label}>
-              <span>{action.label}</span>
-              <small>{action.description}</small>
-            </IntentLink>
-          ))}
         </div>
       </section>
 

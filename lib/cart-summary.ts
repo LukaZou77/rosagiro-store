@@ -3,6 +3,7 @@ import type { CartCompletionRecommendation } from "@/lib/cart-completion";
 export type CartSummaryLine = {
   slug: string;
   name: string;
+  productCode?: string;
   brandName: string;
   image: string;
   priceCents: number;

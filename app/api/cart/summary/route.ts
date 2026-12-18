@@ -32,6 +32,7 @@ type CartSummaryItem = {
 
 const cartProductSelect = {
   id: true,
+  mpn: true,
   compareAtPriceCents: true,
   slug: true,
   name: true,
@@ -87,7 +88,7 @@ export async function POST(request: Request) {
           select: cartProductSelect
         })
       : Promise.resolve([]);
-    const recommendationProductsPromise = requestedItems.length
+    const recommendationProductsPromise = requestedItems.length && payload?.summaryOnly !== true
       ? prisma.product.findMany({
           where: {
             active: true,
@@ -156,6 +157,8 @@ export async function POST(request: Request) {
 
       return {
         slug: item.slug,
+        productCode: resolved?.sku?.code || parent?.mpn || (parent?.skus.filter(sku => sku.active).length === 1
+          ? parent.skus.find(sku => sku.active)?.code : undefined),
         ...(resolved?.sku && unit ? { chosenReference: resolved.sku.code, referenceUnit: unit }
           : available && isSingleFiveLot(item.slug, packagePieces, packagePriceCents) ? { referenceUnit: "lote" as const } : {}),
         ...(reselect && product ? { referencePath: "/produto/" + product.slug + "#referencias" } : {}),
@@ -188,7 +191,7 @@ export async function POST(request: Request) {
     const remainingToMinimumCents = Math.max(0, minimumOrderCents - subtotal);
     const preferredCategorySlugs = products.map((product) => product.category.slug).filter(Boolean);
     const recommendations = getCartCompletionRecommendations(recommendationProducts, requestedItems, {
-      limit: 4,
+      limit: 12,
       minimumOrderCents,
       cartSubtotalCents: subtotal,
       preferredCategorySlugs

@@ -40,7 +40,7 @@ function readStoredCustomer() {
     const value = localStorage.getItem(CUSTOMER_SESSION_KEY);
     if (!value) return null;
     const data = JSON.parse(value) as StoredCustomerSession;
-    if (!data.customer?.id || !data.customer.name || !data.customer.whatsappDigits) return null;
+    if (!data.customer?.id || !data.customer.name || !data.customer.whatsappDigits || typeof data.customer.whatsapp !== "string") return null;
     return data.customer;
   } catch {
     return null;
@@ -48,13 +48,13 @@ function readStoredCustomer() {
 }
 
 function writeStoredCustomer(customer: CustomerSession) {
-  localStorage.setItem(
+  try { localStorage.setItem(
     CUSTOMER_SESSION_KEY,
     JSON.stringify({
       customer,
       updatedAt: new Date().toISOString()
     } satisfies StoredCustomerSession)
-  );
+  ); } catch { /* Private browsing still supports this in-memory session. */ }
 }
 
 function cleanPhoneInput(value: string) {
@@ -90,6 +90,18 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
   useEffect(() => () => {
     pendingRequest.current?.abort();
     pendingRequest.current = null;
+  }, []);
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key && event.key !== CUSTOMER_SESSION_KEY) return;
+      const next = readStoredCustomer();
+      setCustomer(next);
+      setName(next?.name ?? "");
+      setWhatsapp(next?.whatsapp.replace("+55", "").trim() ?? "");
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, []);
 
   const requireCustomerSession = useCallback((options: CustomerSessionOptions) => {

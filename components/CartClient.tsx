@@ -1,108 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { cartLineKey, sameCartLine, useCart, writeCart } from "@/components/CartCount";
+import styles from "./CartEditor.module.css";
+import { useCart } from "./CartCount";
+import { adjustedQuantity, CartEditor } from "./CartEditor";
+import { CartInquiry } from "./CartInquiry";
+import { useCartReview } from "./CartReview";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CustomerCheckoutButton } from "@/components/CustomerSession";
-import { MinimumOrderNotice } from "@/components/MinimumOrderNotice";
-import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { StoreTrustSignals } from "@/components/StoreTrustSignals";
-import { WhatsAppLink } from "@/components/WhatsAppLink";
-import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
-import type { CartSummary } from "@/lib/cart-summary";
-import { isKitDisplay, referenceQuantityUnit, cartContentsLabel, isStoreSalesLot, salesLotNote } from "@/lib/store-sales-lot";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
-import { addWholesalePackageQuantity, roundUpToWholesalePackage } from "@/lib/wholesale-order";
-import { buildCartWhatsAppHref } from "@/lib/whatsapp";
-
-type CartSummaryState = {
-  key: string;
-  data: CartSummary;
-};
-
-function cleanCart(next: Array<{ slug: string; quantity: number }>) {
-  return next.filter((item) => item.quantity > 0);
-}
 
 export function CartClient({ trustSignals }: { trustSignals: string[] }) {
   const cart = useCart();
-  const whatsappPhone = useWhatsAppPhone();
-  const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
-  const [summaryState, setSummaryState] = useState<CartSummaryState | null>(null);
-  const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(null);
-  const [summaryAttempt, setSummaryAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!cart.length) {
-      return;
-    }
-
-    const controller = new AbortController();
-    fetch("/api/cart/summary", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: cart }),
-      signal: controller.signal
-    })
-      .then(async (response) => {
-        const data = (await response.json()) as CartSummary;
-        if (!response.ok) throw new Error(data.error || "Não foi possível carregar o resumo.");
-        if (controller.signal.aborted) return;
-        setSummaryState({ key: cartKey, data });
-        setErrorState(null);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setErrorState({ key: cartKey, message: "Não foi possível carregar o resumo. Seus itens continuam no carrinho." });
-      });
-
-    return () => controller.abort();
-  }, [cart, cartKey, summaryAttempt]);
-
-  const summary = cart.length && summaryState?.key === cartKey ? summaryState.data : null;
-  const error = cart.length && errorState?.key === cartKey ? errorState.message : "";
-  const loading = cart.length > 0 && !summary && !error;
-  const lines = useMemo(() => summary?.lines ?? [], [summary]);
+  const { summary, loading, error, refresh } = useCartReview(cart);
+  const lines = summary?.lines ?? [];
   const subtotal = summary?.subtotalCents || 0;
   const total = summary?.totalCents || subtotal;
   const recommendations = summary?.recommendations || [];
   const minimumReached = summary?.minimumReached ?? subtotal >= siteConfig.wholesale.minimumOrderCents;
+  const minimum = summary?.minimumOrderCents ?? siteConfig.wholesale.minimumOrderCents;
+  const progress = minimum ? Math.min(100, Math.round(subtotal / minimum * 100)) : 100;
   const packageReady = summary?.packageReady ?? false;
-  const whatsappItems = useMemo(
-    () =>
-      lines
-        .filter((line) => line.available && line.packageValid && line.quantity > 0)
-        .map((line) => ({
-          slug: line.slug,
-          quantity: line.quantity,
-          packagePieces: line.packagePieces,
-          lineTotalCents: line.lineTotalCents,
-          product: {
-            name: line.name,
-            priceCents: line.priceCents,
-            brand: { name: line.brandName }
-          }
-        })),
-    [lines]
-  );
-  const whatsappHref = useMemo(() => buildCartWhatsAppHref(whatsappItems, subtotal, whatsappPhone, lines), [whatsappItems, subtotal, whatsappPhone, lines]);
-  const hasValidLines = whatsappItems.length > 0;
+  const hasValidLines = lines.some(line => line.available && line.packageValid);
   const reviewedLines = lines.map((line) => {
     if (line.available && line.packageValid) return { line, issue: null };
-    const nextQuantity = line.active && line.packagePriceCents
-      ? roundUpToWholesalePackage(line.requestedQuantity, line.packagePieces, line.quantityLimit)
-      : 0;
-    const adjustedQuantity = nextQuantity > 0 && nextQuantity !== line.requestedQuantity ? nextQuantity : 0;
+    const adjustment = adjustedQuantity(line);
     return {
       line,
       issue: {
         slug: line.slug,
         name: line.name,
-        adjustedQuantity,
-        details: adjustedQuantity
-          ? `Ajuste de ${line.requestedQuantity} para ${adjustedQuantity} un.`
+        adjustment,
+        details: adjustment
+          ? `Ajuste de ${line.requestedQuantity} para ${adjustment} un.`
           : "Remova o item para continuar."
       }
     };
@@ -123,20 +55,22 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             ? "Continuar pedido"
             : "Complete o pedido mínimo";
 
-  function update(next: Array<{ slug: string; quantity: number }>) {
-    writeCart(cleanCart(next));
-  }
-
-  function updateQuantity(slug: string, quantity: number) {
-    update(cart.map((item) => sameCartLine(item, slug) ? { ...item, quantity } : item));
-  }
-
   return (
-    <section className="checkout-shell">
+    <section className={"checkout-shell " + styles.cart}>
       <div className="cart-panel">
         <p className="eyebrow">Pedido de atacado</p>
         <h1>Monte seu pedido</h1>
-        <MinimumOrderNotice subtotalCents={subtotal} requiresReview={requiresReview} />
+        <section className="minimum-order" data-ready={minimumReached && !requiresReview} aria-label="Pedido mínimo">
+          <div className="minimum-order-copy">
+            <span>{siteConfig.wholesale.minimumOrderTitle}</span>
+            <strong>{money(minimum)}</strong>
+            <p aria-live="polite">{minimumReached
+              ? requiresReview ? "Mínimo atingido. Revise os itens." : "Pedido mínimo para atacado atingido."
+              : "Faltam " + money(minimum - subtotal) + " para atingir o mínimo."}</p>
+          </div>
+          <div className="minimum-order-meter" aria-hidden="true"><span style={{ width: progress + "%" }} /></div>
+          <Link href="/categoria/all?sort=price-asc">Adicionar mais produtos</Link>
+        </section>
         {!cart.length ? (
           <div className="empty-state">
             <strong>Seu pedido está vazio</strong>
@@ -150,23 +84,20 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
               </Link>
             </div>
           </div>
-        ) : loading ? (
-          <div className="empty-state" role="status">
+        ) : loading && !summary ? (
+          <div className={"empty-state " + styles.loadingCart} role="status">
             <strong>Carregando resumo</strong>
             <p>Estamos conferindo preços, embalagens e disponibilidade dos itens do seu pedido.</p>
           </div>
         ) : error ? (
           <div className="empty-state">
             <strong>Resumo indisponível</strong>
-            <p role="status">{error}</p>
+            <p role="status">Não foi possível carregar o resumo. Seus itens continuam no carrinho.</p>
             <div className="empty-actions">
               <button
                 type="button"
                 className="button primary"
-                onClick={() => {
-                  setErrorState(null);
-                  setSummaryAttempt((attempt) => attempt + 1);
-                }}
+                onClick={refresh}
               >
                 Tentar novamente
               </button>
@@ -175,91 +106,8 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
               </Link>
             </div>
           </div>
-        ) : lines.length ? (
-          reviewedLines.map(({ line, issue }) => {
-            const packagePieces = line.packagePieces ?? 0;
-            const adjustedQuantity = issue?.adjustedQuantity ?? 0;
-            const nextQuantity = addWholesalePackageQuantity(line.requestedQuantity, packagePieces, line.quantityLimit);
-
-            return (
-              <article
-                className={line.available ? "cart-row" : "cart-row muted"}
-                key={cartLineKey({ slug: line.slug })}
-                id={issue ? `cart-item-${line.slug}` : undefined}
-                tabIndex={issue ? -1 : undefined}
-                aria-labelledby={issue ? `cart-item-title-${line.slug}` : undefined}
-              >
-                {line.image ? (
-                  <OptimizedProductImage src={line.image} alt={line.name} width={80} height={96} sizes="80px" />
-                ) : (
-                  <div className="quick-line-placeholder" aria-hidden="true" />
-                )}
-                <div>
-                  {line.brandName ? <span>{line.brandName}</span> : null}
-                  <strong id={issue ? `cart-item-title-${line.slug}` : undefined}>{line.name}</strong>
-                  {line.packagePriceCents && packagePieces ? (
-                    <small>{money(line.packagePriceCents)} por {line.referenceUnit ?? "embalagem"} · aprox. {money(line.priceCents)} por {isKitDisplay(line.slug, packagePieces) ? "kit" : "unidade"}</small>
-                  ) : null}
-                  {packagePieces ? (
-                    <small>
-                      {line.referenceUnit === "lote"
-                        ? line.packageValid
-                          ? `${line.packageCount} ${line.packageCount === 1 ? "lote" : "lotes"} · ${line.requestedQuantity} ${referenceQuantityUnit(line.slug)}`
-                          : `Lote com ${packagePieces} ${referenceQuantityUnit(line.slug)}`
-                        : line.packageValid
-                        ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} fechada${line.packageCount === 1 ? "" : "s"} · ${cartContentsLabel(line.slug, line.requestedQuantity, packagePieces)}`
-                        : `Embalagem fechada com ${packagePieces} ${packagePieces === 1 ? "unidade" : "unidades"}`}
-                    </small>
-                  ) : null}
-                  {line.packagePieces ? (
-                    <small>{line.chosenReference
-                      ? "Referência escolhida: " + line.chosenReference
-                      : isStoreSalesLot(line) ? salesLotNote : "Cores e variações conforme a composição original da embalagem."}</small>
-                  ) : null}
-                  {line.catalogConfirmationRequired && line.warning ? <br /> : null}
-                  {line.warning ? <em>{line.warning}</em> : null}
-                  {line.referencePath ? <Link href={line.referencePath}>Escolher referência</Link> : null}
-                </div>
-                {adjustedQuantity ? (
-                  <button
-                    type="button"
-                    className="button secondary cart-line-adjust"
-                    onClick={() => updateQuantity(line.slug, adjustedQuantity)}
-                  >
-                    {`Ajustar para ${adjustedQuantity} un.`}
-                  </button>
-                ) : line.available && line.packageValid ? (
-                  <div className="qty-control">
-                    <button
-                      type="button"
-                      aria-label={line.referenceUnit === "lote" ? "Diminuir um lote" : "Diminuir uma embalagem"}
-                      onClick={() => updateQuantity(line.slug, line.requestedQuantity - packagePieces)}
-                    >
-                      -
-                    </button>
-                    <span>{line.packageCount} {line.referenceUnit === "lote" ? (line.packageCount === 1 ? "lote" : "lotes") : "emb."}</span>
-                    <button
-                      type="button"
-                      aria-label={line.referenceUnit === "lote" ? "Aumentar um lote" : "Aumentar uma embalagem"}
-                      onClick={() => updateQuantity(line.slug, nextQuantity)}
-                      disabled={nextQuantity <= line.requestedQuantity}
-                    >
-                      +
-                    </button>
-                  </div>
-                ) : null}
-                <button type="button" className="remove-button" onClick={() => update(cart.filter((item) => !sameCartLine(item, line.slug)))}>
-                  Remover
-                </button>
-              </article>
-            );
-          })
-        ) : (
-          <div className="empty-state">
-            <strong>Nenhum item disponível</strong>
-            <p>Os itens do carrinho não estão disponíveis agora. Remova-os ou fale com o atendimento.</p>
-          </div>
-        )}
+        ) : null}
+        <CartEditor cart={cart} summary={summary} refresh={refresh} />
       </div>
       <aside className="summary-panel">
         <div className="summary-block">
@@ -307,19 +155,15 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           <Link href="/entrega">Entrega, retirada e outras opções</Link>
         </div>
         <StoreTrustSignals signals={trustSignals} compact />
-        {hasValidLines ? (
+        {hasValidLines && minimumReached && !loading ? (
           <CartCompletionRecommendations
             compact
             recommendations={recommendations}
-            title={minimumReached ? siteConfig.productConversion.completionReachedTitle : siteConfig.productConversion.completionTitle}
-            body={minimumReached ? siteConfig.productConversion.completionReachedBody : siteConfig.productConversion.completionBody}
+            title={siteConfig.productConversion.completionReachedTitle}
+            body={siteConfig.productConversion.completionReachedBody}
           />
         ) : null}
-        {hasValidLines || lines.some((line) => line.catalogConfirmationRequired) ? (
-          <WhatsAppLink href={whatsappHref} className="button secondary wide">
-            {hasValidLines ? siteConfig.whatsapp.cartCta : "Consultar estoque no WhatsApp"}
-          </WhatsAppLink>
-        ) : null}
+        {lines.length > 0 && !loading && <CartInquiry lines={lines} />}
       </aside>
       {cart.length > 0 ? (
         <div className="mobile-checkout-bar cart-checkout-bar" role="region" aria-label="Continuar pedido de atacado">

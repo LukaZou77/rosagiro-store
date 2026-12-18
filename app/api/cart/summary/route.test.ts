@@ -473,6 +473,7 @@ test("preserves the complete cart response while selecting only fields used by w
   assert.equal("include" in queries[1], false);
   assert.deepEqual(queries[0].select, {
     id: true,
+    mpn: true,
     compareAtPriceCents: true,
     slug: true,
     name: true,

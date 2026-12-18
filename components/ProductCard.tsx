@@ -1,3 +1,5 @@
+import { ShoppingTools } from "@/components/ShoppingLibrary";
+import { MessageCircle } from "lucide-react";
 import { referenceInquiry } from "./ReferenceBoxes";
 import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
 import { isKitDisplay } from "@/lib/store-sales-lot";
@@ -86,6 +88,10 @@ export function ProductCard({ product, whatsappPhone, cardLayout }: {
   const promotion = held ? null : productPromotionPricing(product);
   const available = Boolean(packagePieces && quantity >= packagePieces);
   const packageOrderable = available;
+  const needsConsultation = family ? !ref?.total : held || consultationOnly || !packagePieces;
+  const referenceAvailable = Boolean(ref?.total && boxes && quantity >= boxes.units);
+  const activeSkus = product.skus.filter((sku) => sku.active);
+  const codeLabel = ref?.sku.code || code || (!family && activeSkus.length === 1 ? activeSkus[0].code : "");
   const showBrand = shouldDisplayProductBrand(product.brand.name);
   const priceLabel = isSourceCatalogConsultationProduct(product)
     ? sourceCatalogPriceLabel(product.wholesalePackage)
@@ -111,10 +117,21 @@ export function ProductCard({ product, whatsappPhone, cardLayout }: {
           <span className="product-image-unavailable">Imagem indisponível</span>
         )}
       </IntentLink>
+      <ShoppingTools
+        slug={ref?.key ?? product.slug}
+        code={codeLabel || ""}
+        name={product.name}
+        available={family ? referenceAvailable : !needsConsultation && available}
+        consultation={needsConsultation}
+        family={family && !ref}
+      />
       <div className="product-card-body">
         <div className="product-meta-line">
           {showBrand ? <span>{product.brand.name}</span> : null}
-          <small className={`stock-chip ${boxPrices.length ? "ready" : stockTone}`}>{boxPrices.length ? (boxes?.storeLot ? "Por lote" : "Por caixa") : family ? "Sob consulta" : shortStockLabel}</small>
+          <small className={`stock-chip ${boxPrices.length ? "ready" : needsConsultation ? "consultation" : !available ? "out" : stockTone}`}>
+            {boxPrices.length ? (boxes?.storeLot ? "Por lote" : "Por caixa") : needsConsultation ? "Sob consulta" :
+              !available && stockTone === "ready" ? "Indisponível" : shortStockLabel}
+          </small>
         </div>
         <IntentLink href={href} className="product-card-title" title={product.name}>
           <h3 className={held ? buyingStyles.consultTitle : undefined}>{product.name}</h3>
@@ -203,13 +220,14 @@ export function ProductCard({ product, whatsappPhone, cardLayout }: {
                   }}
                   slug={product.slug}
                   quantity={packagePieces}
+                  expectedPriceCents={displayedPackage?.priceCents}
                   quantityLimit={quantity}
                   label="Adicionar 1 embalagem"
                   disabled={!available}
                 />
               )}
               <WhatsAppLink href={whatsappHref} className="whatsapp-inline" ariaLabel={`Consultar ${product.name} no WhatsApp`}>
-                {siteConfig.whatsapp.productSecondaryCta}
+                <MessageCircle aria-hidden size={16} /> {siteConfig.whatsapp.productSecondaryCta}
               </WhatsAppLink>
             </div>
           </div>

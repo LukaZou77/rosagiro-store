@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
+import { ShoppingBag } from "lucide-react";
+import { readStore, saveStore } from "./ShopScope";
+import { type MouseEvent, useMemo, useSyncExternalStore } from "react";
 import { normalizeWholesaleLineQuantity } from "@/lib/wholesale-order";
 
 const CART_KEY = "bela-viva-cart";
@@ -27,6 +29,7 @@ export function normalizeCartLines(input: unknown): CartLine[] {
   const byKey = new Map<string, CartLine>();
 
   for (const rawLine of input) {
+    if (!rawLine || typeof rawLine !== 'object') continue;
     const candidate = rawLine as Partial<CartLine>;
     const slug = String(candidate.slug || "").trim();
     const quantity = normalizeWholesaleLineQuantity(candidate.quantity);
@@ -51,7 +54,7 @@ function subscribe(callback: () => void) {
 }
 
 function getSnapshot() {
-  return localStorage.getItem(CART_KEY) || "[]";
+  return readStore(CART_KEY) || "[]";
 }
 
 function getServerSnapshot() {
@@ -68,14 +71,21 @@ export function notifyQuickPurchaseOpen() {
 
 export function readCart() {
   try {
-    return normalizeCartLines(JSON.parse(localStorage.getItem(CART_KEY) || "[]"));
+    return normalizeCartLines(JSON.parse(getSnapshot()));
   } catch {
     return [];
   }
 }
 
 export function writeCart(cart: CartLine[]) {
-  localStorage.setItem(CART_KEY, JSON.stringify(normalizeCartLines(cart)));
+  const lines = normalizeCartLines(cart);
+  saveStore(CART_KEY, JSON.stringify(lines));
+  if (!lines.length) {
+    try {
+      const id = JSON.parse(readStore("bela-viva-customer-session") || "null")?.customer?.id;
+      saveStore("rg:draft:" + (id ? "customer:" + id : "guest"), null);
+    } catch { /* Ignore invalid sessions. */ }
+  }
   notifyCartChanged();
 }
 
@@ -84,8 +94,74 @@ export function subscribeQuickPurchaseOpen(callback: () => void) {
   return () => window.removeEventListener(QUICK_PURCHASE_OPEN_EVENT, callback);
 }
 
-export function useCart() {
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+// Freeze only the background while editing. The drawer uses the live snapshot.
+let background: string | undefined;
+const pieces = new Map<string, number>();
+const refreshEvent = "rg:cart-display";
+function backgroundSnapshot() { return background ?? getSnapshot(); }
+
+export function recordPackages(lines: {slug:string;packagePieces?:number|null}[]) {
+  let changed = false;
+  for (const line of lines) {
+    if (line.packagePieces && line.packagePieces > 0 && pieces.get(line.slug) !== line.packagePieces) {
+      pieces.set(line.slug, line.packagePieces);
+      changed = true;
+    }
+  }
+  if (changed && background === undefined) window.dispatchEvent(new Event(refreshEvent));
+}
+
+function subscribeDisplay(refresh: () => void) {
+  const update = () => { if (background === undefined) refresh(); };
+  const off = subscribe(update);
+  window.addEventListener(refreshEvent, update);
+  return () => { off(); window.removeEventListener(refreshEvent, update); };
+}
+
+export function freezeCartDisplay(open: boolean) {
+  background = open ? getSnapshot() : undefined;
+  if (!open) window.dispatchEvent(new Event(refreshEvent));
+}
+
+function packageCount() {
+  try {
+    return normalizeCartLines(JSON.parse(backgroundSnapshot())).reduce((n, line) => {
+      const size = pieces.get(line.slug);
+      return n + (size ? Math.ceil(line.quantity / size) : 1);
+    }, 0);
+  } catch { return 0; }
+}
+
+export function useCartBadge() {
+  return useSyncExternalStore(subscribeDisplay, packageCount, () => 0);
+}
+
+export function openQuickCart(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey ||
+    /^\/(carrinho|checkout)(\/|$)/.test(location.pathname) || !document.querySelector("dialog.quick-drawer-shell")) return;
+  event.preventDefault();
+  event.currentTarget.focus({ preventScroll: true });
+  notifyQuickPurchaseOpen();
+}
+
+let lastSource: string | undefined;
+let bySlug = new Map<string, number>();
+function lineQuantity(slug: string) {
+  const source = backgroundSnapshot();
+  if (lastSource !== source) {
+    try {
+      bySlug = new Map(normalizeCartLines(JSON.parse(source)).map(line => [line.slug, line.quantity]));
+    } catch { bySlug.clear(); }
+    lastSource = source;
+  }
+  return bySlug.get(slug) ?? 0;
+}
+export function useLineQuantity(slug: string) {
+  return useSyncExternalStore(subscribeDisplay, () => lineQuantity(slug), () => 0);
+}
+
+export function useCart(behindDrawer = false) {
+  const snapshot = useSyncExternalStore(behindDrawer ? subscribeDisplay : subscribe, behindDrawer ? backgroundSnapshot : getSnapshot, getServerSnapshot);
   return useMemo(() => {
     try {
       return normalizeCartLines(JSON.parse(snapshot));
@@ -96,11 +172,10 @@ export function useCart() {
 }
 
 export function CartCount() {
-  const cart = useCart();
-  const count = cart.length;
+  const count = useCartBadge();
   return (
-    <Link className="cart-link" href="/carrinho" aria-label="Abrir carrinho">
-      <span className="cart-icon">Carrinho</span>
+    <Link prefetch={false} onClick={openQuickCart} className="cart-link" href="/carrinho" aria-label="Abrir carrinho">
+      <ShoppingBag size={17} aria-hidden="true" /><span className="cart-icon">Carrinho</span>
       <span className="cart-count">{count}</span>
     </Link>
   );

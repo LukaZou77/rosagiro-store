@@ -1,59 +1,34 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronLeft, CircleHelp, Info, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cartLineKey, readCart, sameCartLine, subscribeQuickPurchaseOpen, useCart, writeCart } from "@/components/CartCount";
+import { freezeCartDisplay, subscribeQuickPurchaseOpen, useCart, type CartLine } from "@/components/CartCount";
+import { useCartReview } from "./CartReview";
+import { ContinuousSwitch } from "@/components/StoreEnhancements";
+import styles from "./CartEditor.module.css";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CustomerCheckoutButton } from "@/components/CustomerSession";
-import { OptimizedProductImage } from "@/components/OptimizedProductImage";
-import {
-  currentQuickPurchaseSummaryState,
-  isCurrentQuickPurchaseRequest,
-  shouldFetchQuickPurchaseSummary,
-  type QuickPurchaseSummaryState
-} from "@/components/QuickPurchaseDrawerState";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
-import { WhatsAppLink } from "@/components/WhatsAppLink";
-import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
-import type { CartSummary, CartSummaryLine } from "@/lib/cart-summary";
-import { referenceQuantityUnit, cartContentsLabel } from "@/lib/store-sales-lot";
+import { completionPlans } from "@/lib/cart-completion-plans";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
-import { addWholesalePackageQuantity, roundUpToWholesalePackage } from "@/lib/wholesale-order";
-import { buildCartWhatsAppHref } from "@/lib/whatsapp";
 
-function syncQuantity(slug: string, quantity: number) {
-  const next = readCart()
-    .map((item) => (sameCartLine(item, slug) ? { ...item, quantity } : item))
-    .filter((item) => item.quantity > 0);
-  writeCart(next);
-}
-
-function removeLine(slug: string) {
-  writeCart(readCart().filter((item) => !sameCartLine(item, slug)));
-}
-
-function lineSummaryLabel(line: Pick<CartSummaryLine, "available" | "packagePriceCents" | "priceCents" | "catalogConfirmationRequired" | "referenceUnit" | "referencePath">) {
-  if (line.referencePath) return "Escolha a referência";
-  if (line.catalogConfirmationRequired) return "Sob consulta";
-  if (line.packagePriceCents !== null) return `${money(line.packagePriceCents)} por ${line.referenceUnit ?? "embalagem"}`;
-  return line.available ? money(line.priceCents) : "Indisponível";
-}
+const CartEditor = dynamic(() => import("./CartEditor").then(module => module.CartEditor));
+const CartInquiry = dynamic(() => import("./CartInquiry").then(module => module.CartInquiry));
+const empty: CartLine[] = [];
 
 export function QuickPurchaseDrawer() {
   const pathname = usePathname();
-  const whatsappPhone = useWhatsAppPhone();
   const cart = useCart();
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDialogElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const activeRequestRef = useRef(0);
   const [open, setOpen] = useState(false);
   const [requestCycle, setRequestCycle] = useState(0);
-  const [summaryState, setSummaryState] = useState<QuickPurchaseSummaryState | null>(null);
   const count = cart.length;
-  const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
   const drawerDisabled = pathname === "/checkout";
   const drawerOpen = open && !drawerDisabled;
 
@@ -70,9 +45,7 @@ export function QuickPurchaseDrawer() {
     setOpen(true);
   }, [drawerDisabled]);
 
-  function closeDrawer() {
-    setOpen(false);
-  }
+  const closeDrawer = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     return subscribeQuickPurchaseOpen(() => openDrawer());
@@ -84,89 +57,26 @@ export function QuickPurchaseDrawer() {
     if (!drawerOpen) {
       closeStoreDialog(drawer, openerRef.current);
     } else if (!drawer.open) {
+      freezeCartDisplay(true);
+      window.dispatchEvent(new CustomEvent("rg:drawer", { detail: true }));
       drawer.showModal();
       closeButtonRef.current?.focus({ preventScroll: true });
     }
+    if (drawerOpen) return () => { freezeCartDisplay(false); window.dispatchEvent(new CustomEvent("rg:drawer", { detail: false })); };
   }, [drawerOpen]);
 
-  useEffect(() => {
-    if (!shouldFetchQuickPurchaseSummary({ drawerOpen, cartLength: cart.length })) return;
-
-    const controller = new AbortController();
-    const requestId = activeRequestRef.current + 1;
-    activeRequestRef.current = requestId;
-    fetch("/api/cart/summary", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: cart }),
-      signal: controller.signal
-    })
-      .then(async (response) => {
-        const data = (await response.json()) as CartSummary;
-        if (!response.ok) throw new Error(data.error || "Não foi possível carregar o resumo.");
-        if (
-          !isCurrentQuickPurchaseRequest({
-            requestId,
-            activeRequestId: activeRequestRef.current,
-            aborted: controller.signal.aborted
-          })
-        ) return;
-        setSummaryState({ cartKey, requestCycle, status: "success", data });
-      })
-      .catch((fetchError: Error) => {
-        if (
-          fetchError.name === "AbortError" ||
-          !isCurrentQuickPurchaseRequest({
-            requestId,
-            activeRequestId: activeRequestRef.current,
-            aborted: controller.signal.aborted
-          })
-        ) return;
-        setSummaryState({
-          cartKey,
-          requestCycle,
-          status: "error",
-          message: fetchError.message || "Não foi possível carregar o resumo."
-        });
-      });
-
-    return () => {
-      controller.abort();
-      if (activeRequestRef.current === requestId) activeRequestRef.current += 1;
-    };
-  }, [cart, cartKey, drawerOpen, requestCycle]);
-
-  const currentSummaryState = currentQuickPurchaseSummaryState(summaryState, cartKey, requestCycle);
-  const summary = cart.length && currentSummaryState?.status === "success" ? currentSummaryState.data : null;
-  const error = cart.length && currentSummaryState?.status === "error" ? currentSummaryState.message : "";
-  const loading = cart.length > 0 && !summary && !error;
-
-  const whatsappItems = useMemo(
-    () =>
-      (summary?.lines || [])
-        .filter((line) => line.available && line.packageValid && line.quantity > 0)
-        .map((line) => ({
-          slug: line.slug,
-          quantity: line.quantity,
-          packagePieces: line.packagePieces,
-          lineTotalCents: line.lineTotalCents,
-          product: {
-            name: line.name,
-            priceCents: line.priceCents,
-            brand: { name: line.brandName }
-          }
-        })),
-    [summary]
-  );
-  const whatsappHref = useMemo(
-    () => buildCartWhatsAppHref(whatsappItems, summary?.subtotalCents || 0, whatsappPhone, summary?.lines),
-    [summary, whatsappItems, whatsappPhone]
-  );
+  const { summary, loading, error, refresh } = useCartReview(drawerOpen ? cart : empty, requestCycle);
+  const plans = useMemo(() => summary ? completionPlans(summary) : [], [summary]);
+  const hasValidLines = summary?.lines.some(line => line.available && line.packageValid);
   const progress =
     summary && summary.minimumOrderCents > 0
       ? Math.min(100, Math.round((summary.subtotalCents / summary.minimumOrderCents) * 100))
       : 0;
-  const hasValidLines = whatsappItems.length > 0;
+  function showSuggestions() {
+    const panel = drawerRef.current?.querySelector<HTMLElement>("[data-cart-suggestions]");
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "start" });
+  }
   const hideFloatingEntry =
     pathname === "/" ||
     pathname === "/carrinho" ||
@@ -192,7 +102,7 @@ export function QuickPurchaseDrawer() {
         </button>
       ) : null}
       <dialog
-        className="quick-drawer-shell"
+        className={"quick-drawer-shell " + styles.drawer}
         aria-label="Pedido rápido"
         ref={drawerRef}
         onCancel={(event) => {
@@ -208,14 +118,14 @@ export function QuickPurchaseDrawer() {
           <header className="quick-drawer-header">
             <div>
               <span>Pedido rápido</span>
-              <h2>Monte sua lista</h2>
+              <h2>Meu carrinho</h2>
             </div>
             <button ref={closeButtonRef} type="button" onClick={closeDrawer} aria-label="Fechar pedido rápido">
-              Fechar
+              <X size={20} aria-hidden />
             </button>
           </header>
 
-          <div className="quick-drawer-body" aria-live="polite">
+          <div className="quick-drawer-body">
             {!cart.length ? (
               <div className="quick-empty">
                 <strong>Pedido vazio</strong>
@@ -225,116 +135,35 @@ export function QuickPurchaseDrawer() {
                 </Link>
               </div>
             ) : loading && !summary ? (
-              <div className="quick-loading">Carregando resumo do pedido...</div>
+              <div className="quick-loading" role="status">Carregando resumo do pedido...</div>
             ) : error ? (
               <div className="quick-empty">
                 <strong>Resumo indisponível</strong>
-                <p>{error}</p>
+                <p role="alert">Não foi possível conferir os itens. Seu pedido foi mantido.</p>
+                <button type="button" className="button secondary" onClick={refresh}>Tentar novamente</button>
               </div>
             ) : summary ? (
-              <>
-                <section className="quick-minimum" aria-label="Pedido mínimo">
+                <section className="quick-minimum" aria-label="Pedido mínimo" data-reached={summary.minimumReached}>
                   <div>
                     <span>{siteConfig.wholesale.minimumOrderTitle}</span>
                     <strong>{money(summary.minimumOrderCents)}</strong>
                   </div>
-                  <p>
-                    {summary.minimumReached
-                      ? "Pedido mínimo para atacado atingido."
-                      : `Faltam ${money(summary.remainingToMinimumCents)} para liberar o checkout de atacado.`}
-                  </p>
                   <div className="minimum-order-meter" aria-hidden="true">
                     <span style={{ width: `${progress}%` }} />
                   </div>
+                  <p aria-live="polite">{summary.minimumReached
+                    ? "Pedido mínimo para atacado atingido."
+                    : `Faltam ${money(summary.remainingToMinimumCents)} para o pedido mínimo.`}</p>
                 </section>
-
-                <div className="quick-lines">
-                  {summary.lines.map((line) => {
-                    const packagePieces = line.packagePieces || 1;
-                    const adjustedQuantity = line.active && line.packagePriceCents && (!line.packageValid || !line.available)
-                      ? roundUpToWholesalePackage(line.requestedQuantity, packagePieces, line.quantityLimit)
-                      : 0;
-                    const nextQuantity = addWholesalePackageQuantity(line.requestedQuantity, packagePieces, line.quantityLimit);
-
-                    return (
-                      <article className={line.available ? "quick-line" : "quick-line muted"} key={cartLineKey(line)}>
-                        {line.image ? (
-                          <OptimizedProductImage src={line.image} alt={line.name} width={72} height={86} sizes="72px" />
-                        ) : (
-                          <div className="quick-line-placeholder" aria-hidden="true" />
-                        )}
-                        <div className="quick-line-info">
-                          <span>{line.brandName || "Produto"}</span>
-                          <strong>{line.name}</strong>
-                          <small>{lineSummaryLabel(line)}</small>
-                          {line.packagePieces ? (
-                            <small>
-                              {line.referenceUnit === "lote"
-                                ? line.packageValid
-                                  ? `${line.packageCount} ${line.packageCount === 1 ? "lote" : "lotes"} · ${line.requestedQuantity} ${referenceQuantityUnit(line.slug)}`
-                                  : `Lote com ${line.packagePieces} ${referenceQuantityUnit(line.slug)}`
-                                : line.packageValid
-                                ? `${line.packageCount} ${line.packageCount === 1 ? "embalagem" : "embalagens"} · ${cartContentsLabel(line.slug, line.requestedQuantity, packagePieces)}`
-                                : `Embalagem fechada: ${line.packagePieces} unidades`}
-                            </small>
-                          ) : null}
-                          {line.warning ? <em>{line.warning}</em> : null}
-                        </div>
-                        <div className="quick-line-actions">
-                          {adjustedQuantity > 0 ? (
-                            <button className="button secondary" type="button" onClick={() => syncQuantity(line.slug, adjustedQuantity)}>
-                              Ajustar embalagem
-                            </button>
-                          ) : line.available && line.packageValid ? (
-                            <div className="qty-control compact">
-                              <button
-                                type="button"
-                                onClick={() => syncQuantity(line.slug, line.requestedQuantity - packagePieces)}
-                                aria-label={`Diminuir ${line.referenceUnit === "lote" ? "um lote" : "uma embalagem"} de ${line.name}`}
-                              >
-                                −
-                              </button>
-                              <span>{line.packageCount} {line.referenceUnit === "lote" ? (line.packageCount === 1 ? "lote" : "lotes") : "emb."}</span>
-                              <button
-                                type="button"
-                                onClick={() => syncQuantity(line.slug, nextQuantity)}
-                                disabled={nextQuantity <= line.requestedQuantity}
-                                aria-label={`Aumentar ${line.referenceUnit === "lote" ? "um lote" : "uma embalagem"} de ${line.name}`}
-                              >
-                                +
-                              </button>
-                            </div>
-                          ) : null}
-                          {line.lineTotalCents > 0 ? <strong>{money(line.lineTotalCents)}</strong> : null}
-                          <button
-                            className="remove-button compact"
-                            type="button"
-                            aria-label={`Remover ${line.name}`}
-                            onClick={() => removeLine(line.slug)}
-                          >
-                            Remover
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-
-                <CartCompletionRecommendations
-                  compact
-                  recommendations={summary.recommendations}
-                  title={
-                    summary.minimumReached
-                      ? siteConfig.productConversion.completionReachedTitle
-                      : siteConfig.productConversion.completionTitle
-                  }
-                  body={
-                    summary.minimumReached
-                      ? siteConfig.productConversion.completionReachedBody
-                      : `Faltam ${money(summary.remainingToMinimumCents)} para o pedido mínimo.`
-                  }
-                />
-
+            ) : null}
+            {drawerOpen && <div className={styles.switch}><ContinuousSwitch /></div>}
+            {drawerOpen && <CartEditor cart={cart} summary={summary} refresh={refresh} close={closeDrawer} suggestions={plans} />}
+            {summary && <>
+                {summary.minimumReached && !loading && <CartCompletionRecommendations
+                  compact recommendations={summary.recommendations}
+                  title={siteConfig.productConversion.completionReachedTitle}
+                  body={siteConfig.productConversion.completionReachedBody}
+                />}
                 <section className="quick-summary" aria-label="Resumo do pedido">
                   {summary.orderLimitNotice ? <p role="status">{summary.orderLimitNotice}</p> : null}
                   <div>
@@ -347,35 +176,41 @@ export function QuickPurchaseDrawer() {
                   </div>
                 </section>
               </>
-            ) : null}
+            }
+            <div className={"delivery-note " + styles.help}>
+              <p><CircleHelp size={15} aria-hidden /> Frete à parte, após sua aprovação.</p>
+              <Link href="/entrega" onClick={closeDrawer}>Entrega e retirada</Link>
+              {" · "}<Link href="/informacoes-da-loja" onClick={closeDrawer}>Dados da loja e pagamento</Link>
+            </div>
           </div>
 
           <footer className="quick-drawer-footer">
-            {hasValidLines ? (
+            <Link className={styles.total} href="/carrinho" onClick={closeDrawer}
+              aria-label="Ver pedido completo" aria-describedby="quick-order-total">
+              <span>Total sem frete <Info size={16} aria-hidden /></span>
+              <strong id="quick-order-total">{summary ? money(summary.totalCents) : cart.length ? "—" : money(0)}</strong>
+            </Link>
+            {plans.length > 0 ? (
+              <button type="button" className="button primary wide" onClick={showSuggestions}>
+                Ver sugestões para completar
+              </button>
+            ) : hasValidLines ? (
               <CustomerCheckoutButton
                 className="button primary wide"
-                disabled={!summary?.minimumReached || !summary?.packageReady}
+                disabled={loading || !summary?.minimumReached || !summary?.packageReady}
                 onProceed={closeDrawer}
               >
-                {summary?.orderLimitNotice ? "Reduza a quantidade" : !summary?.packageReady ? "Ajuste o pedido" : summary.minimumReached ? "Continuar pedido" : "Complete o pedido mínimo"}
+                {loading ? "Conferindo pedido..." : summary?.orderLimitNotice ? "Reduza a quantidade" : !summary?.packageReady ? "Ajuste o pedido" : summary.minimumReached ? "Continuar pedido" : "Complete o pedido mínimo"}
               </CustomerCheckoutButton>
             ) : (
               <span className="button primary wide disabled" aria-disabled="true">
                 Continuar pedido
               </span>
             )}
-            <Link className="button secondary wide" href="/carrinho" onClick={closeDrawer}>
-              Ver pedido completo
-            </Link>
-            {hasValidLines || summary?.lines.some((line) => line.catalogConfirmationRequired) ? (
-              <WhatsAppLink href={whatsappHref} className="button secondary wide">
-                {hasValidLines ? siteConfig.whatsapp.cartCta : "Consultar estoque no WhatsApp"}
-              </WhatsAppLink>
-            ) : (
-              <span className="button secondary wide disabled" aria-disabled="true">
-                {siteConfig.whatsapp.cartCta}
-              </span>
-            )}
+            <div className={styles.shopLinks}>
+              <button type="button" onClick={closeDrawer}><ChevronLeft size={16} aria-hidden />Continuar comprando</button>
+              {summary && !loading && <CartInquiry lines={summary.lines} compact />}
+            </div>
           </footer>
         </aside>
       </dialog>
