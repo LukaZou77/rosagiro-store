@@ -68,7 +68,7 @@ export function QuickPurchaseDrawer() {
   // Main shopping pages already read the package sizes. On secondary pages
   // only fetch a lightweight summary for a nonempty basket until it is opened.
   const needsBadge = !drawerDisabled && pathname !== "/" && pathname !== "/carrinho" &&
-    pathname !== "/promocoes" && !pathname.startsWith("/categoria/") && !pathname.startsWith("/produto/");
+    pathname !== "/promocoes" && pathname !== "/minha-selecao" && !pathname.startsWith("/categoria/") && !pathname.startsWith("/produto/");
   const { summary, loading, error, refresh } = useCartReview(drawerOpen || needsBadge ? cart : empty, requestCycle, !drawerOpen);
   const plans = useMemo(() => summary ? completionPlans(summary) : [], [summary]);
   const hasValidLines = summary?.lines.some(line => line.available && line.packageValid);
@@ -86,6 +86,7 @@ export function QuickPurchaseDrawer() {
     pathname === "/carrinho" ||
     pathname.startsWith("/categoria/") ||
     pathname === "/promocoes" ||
+    pathname === "/minha-selecao" ||
     pathname.startsWith("/produto/") ||
     drawerDisabled ||
     pathname.startsWith("/pagamento-simulado/") ||

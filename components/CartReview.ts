@@ -23,6 +23,11 @@ export async function reviewCart(items: CartLine[], signal: AbortSignal, summary
 export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false) {
   const [attempt, retry] = useState(0);
   const refresh = useCallback(() => retry(n => n + 1), []);
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, [refresh]);
   const request = useMemo(() => ({ cart, cycle, attempt }), [cart, cycle, attempt]);
   const [result, setResult] = useState<{ request: typeof request; data: CartSummary | null } | null>(null);
   const last = useRef<CartLine[]>([]);

@@ -43,7 +43,7 @@
 
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: min(320px, 100%);
   background:
     linear-gradient(180deg, rgba(255, 244, 215, 0.58), transparent 300px),
     linear-gradient(90deg, rgba(250, 232, 228, 0.76), transparent 52%),
@@ -930,6 +930,11 @@ textarea:focus-visible {
 
 .home-first-shelf .product-image img {
   object-fit: contain;
+}
+
+.home-first-shelf .product-image img:not(.source-board-image, .package-board-image) {
+  object-fit: cover;
+  object-position: 50% 44%;
 }
 
 .home-first-shelf .product-card:hover .product-image img {

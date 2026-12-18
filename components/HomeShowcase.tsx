@@ -1,10 +1,18 @@
 "use client";
 
-import { Children, useState, type ReactNode } from "react";
+import { Children, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-// Keep the image markup, prices and links on the server. Only the controls need state.
+const listWidth = "(min-width: 680px) and (max-width: 959px)";
+function subscribe(listener: () => void) {
+  const query = window.matchMedia(listWidth);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+// Only the tablet layout originally exposed the two secondary price rows.
 export function HomeShowcase({ children }: { children: ReactNode }) {
+  const list = useSyncExternalStore(subscribe, () => window.matchMedia(listWidth).matches, () => false);
   const slides = Children.toArray(children);
   const [index, setIndex] = useState(0);
   const count = slides.length;
@@ -13,10 +21,10 @@ export function HomeShowcase({ children }: { children: ReactNode }) {
   return (
     <aside
       className="hero-commerce-panel rg-showcase"
-      aria-roledescription="carrossel"
+      aria-roledescription={list ? undefined : "carrossel"}
       aria-label="Produtos em destaque"
       onKeyDown={(event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey || count < 2) return;
+        if (list || event.altKey || event.ctrlKey || event.metaKey || count < 2) return;
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         const target = event.target as HTMLElement;
@@ -40,7 +48,7 @@ export function HomeShowcase({ children }: { children: ReactNode }) {
             className="rg-slide"
             role="group"
             aria-label={`${number + 1} de ${count}`}
-            inert={number !== index}
+            inert={!list && number !== index}
             key={number}
           >
             {slide}

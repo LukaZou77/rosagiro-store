@@ -383,7 +383,8 @@ export default async function ProductPage({ params }: PageProps) {
               </>
             )}
           </div>
-          <ShoppingTools {...shoppingItem} detail placement="body" />
+          <ShoppingTools {...shoppingItem} detail placement="body"
+            references={boxes?.available.map(({ key, sku, label }) => ({ key, code: sku.code, label, sku: sku.id }))} />
           {editorialDescription ? (
             <section className={buyingStyles.editorialDescription} aria-labelledby="product-description-title">
               <h2 id="product-description-title">Sobre o produto</h2>

@@ -202,7 +202,7 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
   margin: 0;
 }
 #conteudo-principal .hero-shop-actions {
-  z-index: 3;
+  z-index: 4;
   gap: 9px;
   margin-top: 25px;
   min-width: 0;
@@ -225,7 +225,7 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
   border-right: 1px solid #d9c6c4;
 }
 .rg-home-actions a:hover, .rg-all-link:hover { text-decoration: underline; text-underline-offset: 4px; }
-#conteudo-principal .promo-hero .home-quick-links { display: flex; color: #78615c; font-weight: 700; }
+#conteudo-principal .promo-hero .home-quick-links { color: #78615c; font-weight: 700; }
 .promo-hero .home-quick-links a { min-height: 33px; padding-inline: 11px; color: #663442; font-weight: 700; border-color: #e5d8d3; }
 #conteudo-principal .promo-hero .hero-stats { display: grid; gap: 0; margin-top: 28px; max-width: 526px; }
 .promo-hero .hero-stats div { border: none; background: transparent; padding: 0; }
@@ -298,6 +298,29 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
 .rg-slide-actions .rg-dot + button:not(.rg-dot) { margin-left: auto; }
 .rg-dot::before { content: ""; width: 6px; height: 6px; border-radius: 8px; background: #d8c8c8; transition: width 160ms ease; }
 .rg-dot[aria-pressed="true"]::before { width: 21px; background: var(--rg-wine); }
+
+/* Secondary deals kept their price on the right only on tablets. Keep
+   the original links and let smaller and wider screens browse the photos. */
+@media (max-width: 679px), (min-width: 960px) {
+  .rg-showcase .rg-slide:not(:first-child) .hero-product > small { display: none; }
+}
+@media (min-width: 680px) and (max-width: 959px) {
+  .rg-showcase .rg-slides { gap: 10px; }
+  .rg-showcase .rg-slide { grid-area: auto; }
+  .rg-showcase .rg-slide[inert] { opacity: 1; pointer-events: auto; }
+  .rg-showcase .rg-slide-actions { display: none; }
+  .rg-showcase .rg-slide:not(:first-child) .hero-product {
+    padding-top: 10px;
+    border-top: 1px solid var(--rg-line);
+    grid-template-columns: 64px minmax(0,1fr) auto;
+    gap: 4px 10px;
+  }
+  .rg-showcase .rg-slide:not(:first-child) .hero-product img { width: 64px; height: 64px; grid-row: 1 / span 2; }
+  .rg-showcase .rg-slide:not(:first-child) .hero-product > strong { grid-column: 2; grid-row: 1; font-size: .92rem; }
+  .rg-showcase .rg-slide:not(:first-child) .hero-product > small {
+    grid-column: 3; grid-row: 1 / span 2; text-align: right; font-size: .86rem; white-space: nowrap;
+  }
+}
 
 .rg-assurance {
   display: grid;

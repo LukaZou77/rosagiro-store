@@ -4,7 +4,7 @@ import { catalogReviewSlugs } from "@/lib/catalog-review";
 import { replacementForBarcode } from "@/lib/catalog-redirects";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import "server-only";
-import { getStoreMatches } from "./store-search-server";
+import { correctionFor, getStoreMatches } from "./store-search-server";
 
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
@@ -137,6 +137,13 @@ type ProductListOptions = ProductQueryOptions & {
 
 const getCatalogCodeMatches = cache(getStoreMatches);
 
+// Filters can hide a perfectly valid model or name. Reuse the request's
+// exact matches before suggesting a different search for an empty page.
+export async function emptyCatalogSuggestion(query: string) {
+  if (query.length < 4 || query.length > 120 || (await getCatalogCodeMatches(query)).size) return;
+  return correctionFor(query);
+}
+
 function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCodeMatches): Prisma.ProductWhereInput {
   const { categorySlug, subcategory, brandName, stockFilter = "all", activeOnly = true } = options;
   const query = options.query?.trim().replace(/[\\%_]/g, "\\$&");
@@ -236,6 +243,16 @@ function withProductCardDisplayText(product: CatalogCardProduct): CatalogCardPro
 
 function withProductSearchResult(product: CatalogCardProduct, matches: CatalogCodeMatches): CatalogCardProduct {
   return { ...withProductCardDisplayText(product), matchedCodes: matches.get(product.id)?.codes };
+}
+
+// Same public fields and display rules as a catalog result. Do not reuse
+// the name, price or availability last seen by a particular browser.
+export async function getSavedProducts(slugs: string[]) {
+  const rows = await prisma.product.findMany({
+    select: productCardSelect,
+    where: { active: true, deletedAt: null, slug: { in: slugs } }
+  });
+  return rows.map(withProductCardDisplayText);
 }
 
 const getCategoriesCached = unstable_cache(async function getCategories() {

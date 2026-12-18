@@ -12,6 +12,7 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import {
   CATALOG_PAGE_SIZE,
+  emptyCatalogSuggestion,
   getBrandOptionsForCategory,
   getCategories,
   getProductAvailabilityCounts,
@@ -311,6 +312,9 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   const sortLabel = catalogSortLabels[sort];
   const clearHref = catalogHref(categorySlug, {});
   const currentFilters = { q: query, brand, subcategory, stock: stockFilter, price: priceRange, sort };
+  const correction = total === 0 && query
+    ? await emptyCatalogSuggestion(query).catch(() => undefined)
+    : undefined;
   const categoryHref = (slug: string) => catalogHref(slug, { ...currentFilters, subcategory: slug === categorySlug ? subcategory : undefined });
   const filterFields = { brand, brandOptions, subcategory, subcategoryOptions, query, sort, stockFilter, priceRange };
   const activeFilters = [
@@ -492,6 +496,13 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             ) : (
               <div className="empty-state">
                 <strong>Nenhum produto encontrado</strong>
+                {correction ? (
+                  <p>
+                    <IntentLink className="catalog-guide-link" href={catalogHref(categorySlug, { ...currentFilters, q: correction })}>
+                      Você quis dizer {correction}?
+                    </IntentLink>
+                  </p>
+                ) : null}
                 <p>{query
                   ? "Confira o código completo, incluindo a variação, tente o nome do produto ou limpe os filtros."
                   : "Tente mudar a marca, a subcategoria ou limpar os filtros."}</p>

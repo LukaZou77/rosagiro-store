@@ -1,0 +1,123 @@
+:global(body):has(.page) { background: white; }
+.page {
+  --wine: #8c2347;
+  --muted: #76676b;
+  width: min(90%, 1330px);
+  min-height: calc(100dvh - 225px);
+  margin: auto;
+  padding: 36px 0 130px;
+  color: #281f22;
+}
+.back button, .tabs a, .heading a, .meta button, .toast button, .remove, .missing button, .status button, .more {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0;
+  background: none;
+  color: var(--wine);
+  border: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.back button { margin: 0 0 10px -4px; color: var(--muted); font-weight: 400; gap: 3px; }
+.heading, .meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.heading h1 { font-size: clamp(38px,3.12vw,47px); letter-spacing: -.04em; line-height: 1.2; margin: 0; }
+.tabs { display: flex; gap: 30px; border-bottom: 1px solid #e9dfdc; margin-top: 24px; }
+.tabs a { color: var(--muted); gap: 9px; font-size: 16px; min-height: 55px; border-bottom: 2px solid transparent; }
+.tabs a[aria-current] { color: var(--wine); border-bottom-color: var(--wine); }
+.tabs span { border-radius: 14px; font-size: 12px; line-height: 1; background: #f4f1f0; min-width: 21px; padding: 5px 7px; text-align: center; }
+.tabs [aria-current] span { background: #fae9ee; }
+.meta { color: var(--muted); min-height: 60px; font-size: 14px; }
+.meta button, .remove { color: #6b555c; font-weight: 400; }
+.meta button:hover, .remove:hover, .back button:hover, .heading a:hover, .more:hover { color: var(--wine); text-decoration: underline; text-underline-offset: 4px; }
+.page .grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 22px 18px; display: grid; margin: 0; }
+.tile { min-width: 0; display: flex; flex-direction: column; }
+.grid .tile :global(.product-card) { flex: 1; border-radius: 17px; }
+.grid .tile :global(.product-image) { aspect-ratio: 1; background: white; flex: none; }
+.grid .tile :global(.product-image img:not(.source-board-image,.package-board-image)) { object-fit: cover; object-position: 50% 44%; }
+.grid .tile :global(.product-image img:is(.source-board-image,.package-board-image)) { object-fit: contain; }
+.grid .tile :global(.product-card-body) { padding: 14px; gap: 0; }
+.grid .tile :global(.product-card h3) { display: block; margin: 10px 0 14px; font-size: 18px; line-height: 1.24; min-height: 0; max-height: none; overflow: visible; }
+.grid .tile :global(.product-card-tags) { margin: auto 0 13px; min-height: 0; gap: 5px; }
+@supports (grid-template-rows: subgrid) {
+  .tile { display: grid; grid-row: span 8; grid-template-rows: subgrid; row-gap: 0; }
+  .tile > :global(.product-card) { display: grid; grid-row: 1 / span 7; grid-template-rows: subgrid; row-gap: 0; }
+  .tile :global(.product-image) { grid-row: 1; }
+  .tile :global(.product-card-body) { grid-row: 2 / span 6; grid-template-rows: subgrid; }
+  .tile .placeholder, .tile .missing { grid-row: 1 / span 7; }
+  .tile .remove { grid-row: 8; }
+}
+.grid .tile :global(.product-card-bottom) { display: grid; grid-template-columns: 1fr; padding-top: 12px; gap: 10px; margin-top: 0; }
+.grid .tile :global(.product-card-actions) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.grid .tile :global(.product-card-actions > button[data-confirmed]) { min-height: 44px; }
+.grid .tile :global(.product-card-actions a.whatsapp-inline) { margin-right: 46px; }
+.grid .tile :global(.product-card:has(.product-card-actions) > div:not(.product-card-body) > button:last-child) { bottom: 14px; right: 14px; }
+.grid .tile :global(.product-card button.saved-card-list) { display: none; }
+.grid .tile :global(.saved-card-count) {
+  display: inline-flex; align-items: center; gap: 5px; position: absolute; z-index: 1; bottom: 10px; left: 11px;
+  background: white; color: #653342; font-size: 12px; font-weight: 650; padding: 6px 10px; border-radius: 20px; box-shadow: 0 2px 8px #42241912;
+}
+.remove { align-self: center; font-size: 12px; min-height: 40px; }
+.status, .missing, .blank { display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 40px 15px; text-align: center; }
+.missing, .blank { flex: 1; background: #fdf9f7; border-radius: 20px; overflow-wrap: anywhere; }
+.blank { padding-block: clamp(46px,6vw,100px); }
+.blank > svg { background: #f9e9ee; color: var(--wine); border-radius: 50%; margin-bottom: 21px; box-sizing: content-box; padding: 17px; }
+.blank h2 { margin: 0; font-size: 25px; letter-spacing: -.025em; }
+.blank p { color: #736569; font-size: 16px; line-height: 1.5; margin: 11px auto 24px; max-width: 397px; }
+.blank a { border-radius: 12px; min-height: 46px; padding-inline: 23px; background: var(--wine); }
+.placeholder { aspect-ratio: 1; border-radius: 16px; background: #f7f2ef; margin-bottom: 210px; }
+.more { display: flex; margin: 20px auto; }
+.transfer { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; padding: 12px 16px; margin-top: 16px; font-size: 14px; background: #fcf5f4; border-radius: 12px; }
+.transfer span { margin-right: auto; }
+.transfer button { color: var(--wine); font-weight: 650; background: none; border: 0; padding: 0; min-height: 40px; }
+.toast {
+  position: fixed; z-index: 92; bottom: calc(90px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; background: #35212c; color: white;
+  font-size: 14px; width: max-content; max-width: 94vw; padding: 6px 14px; box-shadow: 0 6px 28px #44242f21; border-radius: 14px;
+}
+.toast button { color: white; text-decoration: underline; font-size: inherit; min-height: 42px; min-width: 28px; }
+@media (min-width: 1080px) {
+  .grid .tile :global(.product-card:has(.product-card-actions) button.saved-card-list) {
+    display: inline-flex; right: 60px; bottom: 14px; min-height: 41px; border-radius: 10px; width: 40px;
+  }
+  .grid .tile :global(.product-card:has(.saved-card-list) a.whatsapp-inline) { margin-right: 92px; }
+}
+@media (max-width: 960px) { .page .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; } }
+@media (max-width: 760px) {
+  .page { width: 91.3%; padding-top: 16px; min-height: calc(100dvh - 244px); padding-bottom: 160px; }
+  .heading h1 { font-size: clamp(25px,6.7vw,35px); }
+  .heading a, .back button { font-size: 13px; gap: 3px; }
+  .tabs { margin-top: 14px; gap: 17px; }
+  .tabs a { font-size: clamp(12px,3.47vw,15px); min-height: 46px; gap: 5px; }
+  .tabs svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .tabs span { min-width: 18px; font-size: 11px; padding: 5px 6px; }
+  .meta { min-height: 54px; font-size: 12px; padding: 5px 0; line-height: 1.35; }
+  .meta button { font-size: 12px; gap: 4px; flex: none; }
+  .remove { font-size: 11px; gap: 3px; }
+  .page .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px 9px; }
+  .blank h2 { font-size: 21px; }
+  .blank p { font-size: 14px; }
+  .grid .tile :global(.product-card-body) { padding: 10px; }
+  .grid .tile :global(.product-card-tags) { gap: 4px; }
+  .grid .tile :global(.product-card-tags span) { padding: 3px 4px; font-size: 10px; }
+  .grid .tile :global(.product-meta-line > span) { font-size: 11px; }
+  .grid .tile :global(.product-card h3) { margin: 8px 0 11px; font-size: clamp(13px,3.5vw,16px); letter-spacing: -.025em; }
+  .grid .tile :global(.product-card-bottom) { padding-top: 9px; gap: 8px; }
+  .grid .tile :global(.product-card-actions > button[data-confirmed]) { padding-inline: 3px; }
+  .grid .tile :global(.product-card:has(.product-card-actions) > div:not(.product-card-body) > button:last-child) { bottom: 10px; right: 10px; }
+  .toast { font-size: 13px; bottom: calc(158px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 365px) {
+  .page { width: 94%; }
+  .heading h1 { font-size: 22px; }
+  .tabs { gap: 9px; }
+  .tabs a { gap: 3px; font-size: 11px; }
+  .grid .tile :global(.product-card-body) { padding: 7px; }
+  .grid .tile :global(.product-card:has(.product-card-actions) > div:not(.product-card-body) > button:last-child) { bottom: 7px; right: 7px; }
+  .grid .tile :global(.product-card-actions a.whatsapp-inline) { font-size: 11px; gap: 2px; margin-right: 43px; padding: 0; }
+}

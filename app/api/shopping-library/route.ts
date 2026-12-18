@@ -40,7 +40,7 @@ async function currentProducts(slugs: string[]) {
     const reason = missingChoice ? "Escolha a referência na página do produto."
       : !price || !pieces ? "Sob consulta."
       : limit < pieces ? "Sem embalagem completa disponível." : "";
-    return { slug, id: product.id, sku: sku?.id ?? null, name: productDisplayName(product.name, product.brand.name), price, pieces, limit, reason };
+    return { slug, id: product.id, sku: sku?.id ?? null, name: productDisplayName(product.name, product.brand.name), price, pieces, limit, reason, requiresReference: missingChoice };
   });
 }
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
+import { cartEdited } from "./CartReminder";
 import { readStore, saveStore } from "./ShopScope";
 import { type MouseEvent, useMemo, useSyncExternalStore } from "react";
 import { normalizeWholesaleLineQuantity } from "@/lib/wholesale-order";
@@ -46,9 +47,11 @@ export function normalizeCartLines(input: unknown): CartLine[] {
 
 function subscribe(callback: () => void) {
   window.addEventListener("storage", callback);
+  window.addEventListener("pageshow", callback);
   window.addEventListener("bela-viva-cart-changed", callback);
   return () => {
     window.removeEventListener("storage", callback);
+    window.removeEventListener("pageshow", callback);
     window.removeEventListener("bela-viva-cart-changed", callback);
   };
 }
@@ -79,13 +82,9 @@ export function readCart() {
 
 export function writeCart(cart: CartLine[]) {
   const lines = normalizeCartLines(cart);
+  const before = readCart();
   saveStore(CART_KEY, JSON.stringify(lines));
-  if (!lines.length) {
-    try {
-      const id = JSON.parse(readStore("bela-viva-customer-session") || "null")?.customer?.id;
-      saveStore("rg:draft:" + (id ? "customer:" + id : "guest"), null);
-    } catch { /* Ignore invalid sessions. */ }
-  }
+  cartEdited(before, lines);
   notifyCartChanged();
 }
 

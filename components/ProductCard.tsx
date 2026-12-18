@@ -1,4 +1,4 @@
-import { ShoppingTools } from "@/components/ShoppingLibrary";
+import { ShoppingTools, SavedCardCount } from "@/components/ShoppingLibrary";
 import { MessageCircle } from "lucide-react";
 import { referenceInquiry } from "./ReferenceBoxes";
 import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
@@ -53,8 +53,9 @@ function productCardTags(product: CatalogCardProduct) {
   }).slice(0, 2);
 }
 
-export function ProductCard({ product, whatsappPhone, cardLayout }: {
+export function ProductCard({ product, whatsappPhone, cardLayout, selection = false }: {
   product: CatalogCardProduct;
+  selection?: boolean;
   whatsappPhone?: string | null;
   cardLayout?: "home" | "catalog";
 }) {
@@ -116,8 +117,10 @@ export function ProductCard({ product, whatsappPhone, cardLayout }: {
         ) : (
           <span className="product-image-unavailable">Imagem indisponível</span>
         )}
+        {selection && !!packagePieces && !family && <SavedCardCount slug={product.slug} pieces={packagePieces} />}
       </IntentLink>
       <ShoppingTools
+        selection={selection}
         slug={ref?.key ?? product.slug}
         code={codeLabel || ""}
         name={product.name}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, ClipboardList, Clock3, Copy, Ellipsis, Heart, ListPlus, Share2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Bell, BookmarkPlus, ClipboardList, Clock3, Copy, Ellipsis, Heart, ListPlus, Share2, ShoppingBag } from "lucide-react";
 import { useShopScope } from "./ShopScope";
-import { readCart } from "./CartCount";
+import { readCart, useLineQuantity } from "./CartCount";
 import { emptyLibrary, remember, readyWatches, type Product, type Watch, type CartItem } from "@/lib/shopping-library";
 import { getQuotes, library, listen, show, update, url, type Screen } from "@/lib/shopping-library-client";
 import styles from "./ShoppingLibrary.module.css";
@@ -14,6 +15,7 @@ function notice(message: string) {
 }
 
 export function ShoppingEntry({ selection, recent, inline }: { selection?: boolean; recent?: boolean; inline?: boolean }) {
+  const router = useRouter();
   const scope = useShopScope();
   const value = useSyncExternalStore(listen, () => library(scope), empty);
   const label = recent ? "Vistos recentemente" : selection ? "Favoritos" : "Minhas compras";
@@ -21,12 +23,35 @@ export function ShoppingEntry({ selection, recent, inline }: { selection?: boole
   const count = selection ? value.favorites.length : 0;
   return <button type="button" className={["rg-shopping-entry", selection && "rg-selection-entry", styles.entry, inline && styles.inline].filter(Boolean).join(" ")}
     aria-label={label + (count ? " (" + count + ")" : "")} title={label} disabled={!scope}
-    onClick={() => show({ kind: "tab", tab: recent ? "recent" : selection ? "favorites" : "plans" })}>
+    onClick={() => {
+      if (!selection && !recent) return show({ kind: "tab", tab: "plans" });
+      const target = recent ? "/minha-selecao?aba=recentes" : "/minha-selecao";
+      if (location.pathname === "/minha-selecao") {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        router.replace(target);
+      } else {
+        try {
+          sessionStorage.setItem("rg:selection-entry", String(history.length));
+          // The header starts a new visit. Only the detail back link should
+          // restore the old position in a selection.
+          const prior = JSON.parse(sessionStorage.getItem("rg:from-results") || "null");
+          if (prior?.href?.startsWith("/minha-selecao")) sessionStorage.removeItem("rg:from-results");
+        } catch {}
+        router.push(target);
+      }
+    }}>
     <Icon size={19} aria-hidden /><span>{label}</span>{count ? <b>{count}</b> : null}
   </button>;
 }
 
-export function ShoppingTools({ detail, placement, ...item }: Product & { detail?: boolean; placement?: "heading" | "body" }) {
+export function SavedCardCount({ slug, pieces }: { slug: string; pieces: number }) {
+  const quantity = useLineQuantity(slug);
+  return quantity > 0 && quantity % pieces === 0
+    ? <span className="saved-card-count"><ShoppingBag aria-hidden size={15}/>{quantity / pieces} no carrinho</span>
+    : null;
+}
+
+export function ShoppingTools({ detail, placement, selection, ...item }: Product & { detail?: boolean; placement?: "heading" | "body"; selection?: boolean }) {
   const { slug, name, code, available, family, consultation } = item;
   const heading = detail && placement === "heading";
   const body = detail && placement === "body";
@@ -50,8 +75,12 @@ export function ShoppingTools({ detail, placement, ...item }: Product & { detail
         if (!scope) return;
         const rows = library(scope).favorites;
         update(scope, { favorites: selected ? rows.filter(row => row.slug !== slug) : remember(rows, { slug, name, code }) });
-        notice(selected ? "Produto removido dos favoritos." : "Produto salvo nos favoritos.");
+        const message = selected ? "Produto removido dos favoritos." : "Produto salvo nos favoritos.";
+        if (!selected || !selection) notice(message);
+        else window.dispatchEvent(new CustomEvent("rg:removed-favorite", { detail: { scope, slug, rows } }));
       }}><Heart size={18} fill={selected ? "currentColor" : "none"} aria-hidden />{detail && (selected ? "Favorito" : heading ? "Salvar" : "Favoritar")}</button>}
+    {selection && available && !family && <button type="button" aria-label={"Salvar em lista · " + name} title="Salvar em lista"
+      disabled={!scope} className="saved-card-list" onClick={() => show({ kind: "save", item })}><BookmarkPlus size={17} aria-hidden /></button>}
     {heading ? null : detail ? <>
       <button type="button" disabled={!scope} onClick={() => show({ kind: "save", item })}><ListPlus size={18} aria-hidden />Salvar em lista</button>
       <button type="button" disabled={!scope} onClick={() => show({ kind: "item", item })}><Share2 size={17} aria-hidden />Compartilhar</button>

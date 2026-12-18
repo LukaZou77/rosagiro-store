@@ -1,7 +1,12 @@
 import { MAX_WHOLESALE_LINE_QUANTITY, MAX_WHOLESALE_ORDER_TOTAL_CENTS } from "./wholesale-order";
 
 export type Item = { slug: string; name: string; code: string };
-export type Product = Item & { available: boolean; consultation?: boolean; family?: boolean };
+export type Product = Item & {
+  available: boolean;
+  consultation?: boolean;
+  family?: boolean;
+  references?: { key: string; code: string; label: string; sku: string | null }[];
+};
 export type Quote = {
   slug: string;
   id: string;
@@ -11,6 +16,7 @@ export type Quote = {
   price: number;
   limit: number;
   reason: string;
+  requiresReference?: boolean;
 };
 export type Saved = Item & {
   packs: number;

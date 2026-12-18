@@ -164,6 +164,9 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
       }
 
       writeStoredCustomer(result.customer);
+      if (!customer && action.intent === "add_to_cart") {
+        window.dispatchEvent(new CustomEvent("rg:identified", { detail: "customer:" + result.customer.id }));
+      }
       if (action.intent === "add_to_cart") trackShoppingStage("add_identification_complete");
       completed.current = { customer: result.customer, action };
       setCustomer(result.customer);

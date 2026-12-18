@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import styles from "./CartEditor.module.css";
-import { useCart } from "./CartCount";
+import { useEffect } from "react";
+import { readCart, useCart } from "./CartCount";
+import { rememberCart } from "./CartReminder";
+import { useShopScope } from "./ShopScope";
 import { adjustedQuantity, CartEditor } from "./CartEditor";
 import { CartInquiry } from "./CartInquiry";
 import { useCartReview } from "./CartReview";
@@ -15,11 +18,19 @@ import { siteConfig } from "@/lib/site-config";
 export function CartClient({ trustSignals }: { trustSignals: string[] }) {
   const cart = useCart();
   const { summary, loading, error, refresh } = useCartReview(cart);
+  const scope = useShopScope();
+  const verified = loading ? null : summary;
+  useEffect(() => {
+    if (!scope) return;
+    if (verified && JSON.stringify(readCart()) === JSON.stringify(cart)) rememberCart(scope, cart, verified);
+    const persist = () => rememberCart(scope, readCart(), verified, true);
+    window.addEventListener("pagehide", persist);
+    return () => window.removeEventListener("pagehide", persist);
+  }, [scope, cart, verified]);
   const lines = summary?.lines ?? [];
-  const subtotal = summary?.subtotalCents || 0;
-  const total = summary?.totalCents || subtotal;
+  const subtotal = verified?.subtotalCents ?? 0;
   const recommendations = summary?.recommendations || [];
-  const minimumReached = summary?.minimumReached ?? subtotal >= siteConfig.wholesale.minimumOrderCents;
+  const minimumReached = verified?.minimumReached ?? false;
   const minimum = summary?.minimumOrderCents ?? siteConfig.wholesale.minimumOrderCents;
   const progress = minimum ? Math.min(100, Math.round(subtotal / minimum * 100)) : 100;
   const packageReady = summary?.packageReady ?? false;
@@ -64,7 +75,9 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           <div className="minimum-order-copy">
             <span>{siteConfig.wholesale.minimumOrderTitle}</span>
             <strong>{money(minimum)}</strong>
-            <p aria-live="polite">{minimumReached
+            <p aria-live="polite">{!verified
+              ? error ? "Resumo indisponível." : loading ? "Conferindo pedido..." : "Adicione produtos para começar."
+              : minimumReached
               ? requiresReview ? "Mínimo atingido. Revise os itens." : "Pedido mínimo para atacado atingido."
               : "Faltam " + money(minimum - subtotal) + " para atingir o mínimo."}</p>
           </div>
@@ -114,7 +127,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           <h2>Resumo do pedido</h2>
           <div>
             <span>Subtotal</span>
-            <strong>{money(subtotal)}</strong>
+            <strong>{verified ? money(subtotal) : "—"}</strong>
           </div>
           <div>
             <span>Frete</span>
@@ -122,7 +135,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           </div>
           <div className="summary-total">
             <span>Total sem frete</span>
-            <strong>{money(total)}</strong>
+            <strong>{verified ? money(verified.totalCents) : "—"}</strong>
           </div>
           <p>Você paga os produtos no site. O atendimento informa o frete e o prazo pelo WhatsApp; o frete é pago separadamente, após sua aprovação.</p>
           {summary?.orderLimitNotice ? <p role="status">{summary.orderLimitNotice}</p> : null}
@@ -142,7 +155,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             </ul>
           </section>
         ) : null}
-        {lines.length > 0 ? (
+        {cart.length > 0 ? (
           <CustomerCheckoutButton className="button primary wide" disabled={checkoutDisabled}>
             {checkoutLabel}
           </CustomerCheckoutButton>
@@ -175,7 +188,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           ) : null}
           <div>
             <span>Total sem frete</span>
-            <strong>{summary ? money(total) : "—"}</strong>
+            <strong>{verified ? money(verified.totalCents) : "—"}</strong>
             <small>Frete pago separadamente</small>
           </div>
           <CustomerCheckoutButton className="button primary" disabled={checkoutDisabled}>

@@ -1,23 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { Bell, Check, Clock3, FolderHeart, Heart, ListPlus, Minus, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
+import { Bell, Check, FolderHeart, ListPlus, Minus, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
 import { useCustomerSession } from "@/components/CustomerSession";
 import { readCart, writeCart, useCart, notifyQuickPurchaseOpen } from "@/components/CartCount";
+import { reviewCart, useCartReview } from "@/components/CartReview";
 import { trackProductEvent } from "@/components/ProductAnalyticsTracker";
 import { trackShoppingStage } from "./shopping-journey-client";
 import { money } from "./money";
 import type { CartSummary } from "./cart-summary";
 import { MAX_WHOLESALE_LINE_QUANTITY, MAX_WHOLESALE_ORDER_TOTAL_CENTS } from "./wholesale-order";
-import { assess, combineCart, mergeRows, remember, validPacks, type Watch, type Product, type Plan, type Item, type Quote, type Saved } from "./shopping-library";
-import { getOrders, getQuotes, library, listen, localOnly, requestData, update, url, type Screen } from "./shopping-library-client";
+import { assess, combineCart, mergeRows, remember, validPacks, type CartItem, type Watch, type Product, type Plan, type Item, type Quote, type Saved } from "./shopping-library";
+import { getOrders, getQuotes, library, listen, localOnly, update, url, type Screen } from "./shopping-library-client";
 import s from "@/components/ShoppingLibrary.module.css";
 
 const tabs = [
-  ["plans", "Listas", FolderHeart], ["orders", "Pedidos", RotateCcw], ["watches", "Avisos", Bell],
-  ["favorites", "Favoritos", Heart], ["recent", "Vistos recentemente", Clock3]
+  ["plans", "Listas", FolderHeart], ["orders", "Pedidos", RotateCcw], ["watches", "Avisos", Bell]
 ] as const;
 type ReviewScreen = Extract<Screen, { kind: "review" }>;
 type Props = {
@@ -87,33 +87,62 @@ function ItemMenu({ item, go, watching }: { item: Product; go: Go; watching: boo
   </>;
 }
 
-function NameForm({ scope, rows, rename, done }: { scope: string; rows: Saved[]; rename?: Plan; done: (key: string) => void }) {
+function NameForm({ scope, rows, rename, single, done }: { scope: string; rows: Saved[]; rename?: Plan; single?: boolean; done: (key: string) => void }) {
   const plans = library(scope).plans;
   const [target, setTarget] = useState("");
   const [name, setName] = useState(rename?.name ?? "");
   const [error, setError] = useState("");
   const dest = plans.find(plan => plan.key === target);
+  const item = single ? rows[0] : null;
+  const previous = item && dest?.rows.find(row => row.slug === item.slug);
+  const [draft, setDraft] = useState<string>();
+  const text = draft ?? String(previous?.packs ?? 1);
+  const invalid = !!item && !validPacks(text, item.pieces);
   return <form className={s.form} onSubmit={event => {
     event.preventDefault();
+    if (invalid) return;
     const clean = dest?.name || name.trim().replace(/\s+/g, " ");
     if (!clean) return setError("Digite um nome para a lista.");
     const key = rename?.key || dest?.key || crypto.randomUUID();
     if (plans.some(plan => plan.key !== key && !plan.name.localeCompare(clean, "pt-BR", { sensitivity: "base" }))) return setError("Já existe uma lista com esse nome.");
-    const next = { key, name: clean, rows: rename?.rows || mergeRows(dest?.rows || [], rows) };
+    // Keep the saved comparison point for review when editing an existing quantity.
+    const additions = item ? [{ ...(previous ?? item), packs: Number(text) }] : rows;
+    const next = { key, name: clean, rows: rename?.rows || mergeRows(dest?.rows || [], additions) };
     update(scope, { plans: [next, ...plans.filter(plan => plan.key !== key)] });
     done(key);
   }}>
     {rows.length > 0 && plans.length > 0 && !rename && <label>Salvar em
-      <select value={target} onChange={event => setTarget(event.target.value)}>
+      <select value={target} onChange={event => { setTarget(event.target.value); setDraft(undefined); setError(""); }}>
         <option value="">Criar nova lista</option>
         {plans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
       </select>
     </label>}
     {!dest && <label>Nome da lista<input required maxLength={48} placeholder="Ex.: Reposição semanal" value={name} onChange={event => setName(event.target.value)}/></label>}
-    {dest && dest.rows.some(row => rows.some(next => row.slug === next.slug)) && <p>Vamos atualizar a quantidade dos itens repetidos e manter os demais.</p>}
+    {item && <>
+      {previous && <p role="status">Esta lista já tem {previous.packs} {previous.packs === 1 ? "embalagem" : "embalagens"}. Se mudar a quantidade, ela substituirá a anterior.</p>}
+      <span>Embalagens</span>
+      <Amount row={item} pieces={item.pieces} text={text} set={setDraft}/>
+      {invalid && <small role="alert">Use um número inteiro de embalagens maior que zero, dentro do limite.</small>}
+    </>}
+    {!item && dest && dest.rows.some(row => rows.some(next => row.slug === next.slug)) && <p>Vamos atualizar a quantidade dos itens repetidos e manter os demais.</p>}
     {error && <p role="alert">{error}</p>}
-    <button className={s.primary}>{rename ? "Salvar nome" : rows.length ? "Salvar na lista" : "Criar lista"}</button>
+    <button className={s.primary} disabled={invalid}>{rename ? "Salvar nome" : rows.length ? "Salvar na lista" : "Criar lista"}</button>
   </form>;
+}
+
+function PlanSubtotal({ rows }: { rows: Saved[] }) {
+  // Keyed by the list of slugs. Quantity edits reuse the quote until review.
+  const [items] = useState(() => rows.map(({ slug }) => ({ slug })));
+  const load = useCallback((signal: AbortSignal) => getQuotes(items, signal), [items]);
+  return <Remote load={load}>{quotes => {
+    const checks = rows.map(row => assess(row, quotes.find(q => q.slug === row.slug), 0, String(row.packs)));
+    const available = checks.filter(check => !check.reason && !check.error);
+    return <div aria-live="polite">
+      <strong>Subtotal dos itens disponíveis · {money(available.reduce((sum, check) => sum + check.cents, 0))}</strong>
+      {available.length < rows.length && <small>Itens indisponíveis ou acima do limite ficaram fora do subtotal.</small>}
+      {available.some(check => check.changed) && <small className={s.warning}>Preço ou embalagem alterados. Confira os valores atuais na revisão.</small>}
+    </div>;
+  }}</Remote>;
 }
 
 function PlanView({ scope, plan, go }: { scope: string; plan: Plan; go: Go }) {
@@ -121,6 +150,7 @@ function PlanView({ scope, plan, go }: { scope: string; plan: Plan; go: Go }) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const saveRows = (rows: Saved[]) => update(scope, { plans: library(scope).plans.map(p => p.key === plan.key ? { ...p, rows } : p) });
   const invalid = plan.rows.some(row => !validPacks(draft[row.slug] ?? String(row.packs), row.pieces));
+  const slugs = plan.rows.map(row => row.slug).join("|");
   if (editing) return <div className={s.stack}>
     {editing === "rename" ? <NameForm scope={scope} rows={[]} rename={plan} done={() => setEditing(null)}/> : <>
       <strong>Excluir “{plan.name}”?</strong>
@@ -142,14 +172,22 @@ function PlanView({ scope, plan, go }: { scope: string; plan: Plan; go: Go }) {
         </div>
         <div className={s.actions}>
           <Amount row={row} text={text} pieces={row.pieces} set={value => {
-            setDraft({ ...draft, [row.slug]: value });
-            if (validPacks(value, row.pieces)) saveRows(plan.rows.map(r => r.slug === row.slug ? { ...r, packs: Number(value) } : r));
+            if (!validPacks(value, row.pieces)) {
+              setDraft({ ...draft, [row.slug]: value });
+              return;
+            }
+            // Valid edits already live in the shared list. Don't mask later edits from another tab.
+            const next = { ...draft };
+            delete next[row.slug];
+            setDraft(next);
+            saveRows(plan.rows.map(r => r.slug === row.slug ? { ...r, packs: Number(value) } : r));
           }}/>
           <button aria-label={"Remover " + row.name} onClick={() => saveRows(plan.rows.filter(r => r.slug !== row.slug))}><Trash2 size={16}/></button>
         </div>
         {!validPacks(text, row.pieces) && <small role="alert">Quantidade inválida. Mantivemos {row.packs} embalagem(ns).</small>}
       </div>;
     })}
+    {!!plan.rows.length && !invalid && <PlanSubtotal key={slugs} rows={plan.rows}/>}
     <div className={s.actions}>
       <Link href="/categoria/all">Adicionar produtos</Link>
       <button disabled={!plan.rows.length || invalid} className={s.primary}
@@ -195,27 +233,49 @@ function Orders({ scope, go, resume }: { scope: string; go: Go; resume: Props["r
 }
 
 function Save({ scope, screen, done }: { scope: string; screen: Screen; done: (key: string) => void }) {
-  const [text, setText] = useState("1");
   const item = screen.kind === "save" ? screen.item : null;
   const lines = screen.kind === "cart" ? screen.lines : null;
-  const load = useCallback((signal: AbortSignal) => getQuotes(lines || (item ? [item] : []), signal), [lines, item]);
-  return <Remote load={load}>{quotes => {
+  const options = item?.references;
+  const [reference, setReference] = useState(() =>
+    options?.find(option => option.key === item?.slug + location.hash)?.key ?? "");
+  const choice = options?.find(option => option.key === reference);
+  const slug = choice?.key || item?.slug;
+  const load = useCallback((signal: AbortSignal) => getQuotes(lines || (slug ? [{ slug }] : []), signal), [lines, slug]);
+  if (item?.family && !options?.length) return <>
+    <ItemName item={item}/>
+    {options ? <p>Nenhuma referência disponível para salvar no momento.</p>
+      : <a href={url(item) + "#referencias"}>Escolha a referência na página do produto</a>}
+  </>;
+  function form(quotes: Quote[]) {
+    if (item && quotes[0]?.requiresReference) return <a href={url(item) + "#referencias"}>Escolha a referência na página do produto</a>;
+    if (item && (quotes[0]?.slug !== slug || (choice && quotes[0]?.sku !== choice.sku))) {
+      return <p role="alert">Referência indisponível. Confira o produto no catálogo.</p>;
+    }
     const rows = quotes.map<Saved>(q => {
       const line = lines?.find(row => row.slug === q.slug);
       return {
         slug: q.slug, price: q.price, pieces: q.pieces, id: q.id, sku: q.sku, name: q.name || item?.name || q.slug,
-        code: item?.code || "", packs: line ? line.quantity / q.pieces : Number(text)
+        code: choice?.code || item?.code || "", packs: line ? line.quantity / q.pieces : 1
       };
     });
-    const ok = rows.length && rows.length === (lines?.length ?? 1) &&
-      rows.every(row => row.id && (item ? validPacks(text, row.pieces) : row.pieces && validPacks(String(row.packs), row.pieces)));
+    const ok = rows.length > 0 && rows.length === (lines?.length ?? 1) && !quotes.some(q => q.requiresReference) &&
+      rows.every(row => row.id && (item || (row.pieces && validPacks(String(row.packs), row.pieces))));
     return <>
-      {item && <><ItemName item={item}/><span>Embalagens</span><Amount row={item} pieces={quotes[0]?.pieces || 0} text={text} set={setText}/></>}
+      {item && rows[0] && <ItemName item={rows[0]}/>}
       {lines && <p>{lines.length} produto(s) do carrinho</p>}
-      {ok ? <NameForm rows={rows} scope={scope} done={done}/> :
-        <p role="alert">{item && quotes[0]?.id ? "Use um número inteiro de embalagens maior que zero." : "Confira os produtos e as quantidades antes de salvar."}</p>}
+      {ok ? <NameForm rows={rows} scope={scope} single={!!item} done={done}/> :
+        <p role="alert">Confira os produtos e as quantidades antes de salvar.</p>}
     </>;
-  }}</Remote>;
+  }
+  return <>
+    {!!options?.length && <label className={s.stack}>Referência
+      <select value={reference} onChange={event => setReference(event.target.value)}>
+        <option value="">Escolha a referência</option>
+        {options.map(option => <option key={option.key} value={option.key}>{option.code} · {option.label}</option>)}
+      </select>
+    </label>}
+    {(!item?.family || choice) && <Remote key={slug} load={load}>{form}</Remote>}
+  </>;
 }
 
 function WatchForm({ scope, item, go }: { scope: string; item: Item; go: Go }) {
@@ -240,6 +300,31 @@ function WatchForm({ scope, item, go }: { scope: string; item: Item; go: Go }) {
         </button>}</Remote>}
     {error && <p role="alert">{error}</p>}
   </>;
+}
+
+function reviewTerms(summary: CartSummary) {
+  return JSON.stringify([
+    summary.subtotalCents, summary.totalCents, summary.minimumOrderCents, summary.minimumReached,
+    summary.packageReady, summary.orderLimitNotice,
+    summary.lines.map(line => [line.slug, line.quantity, line.packagePieces, line.packagePriceCents,
+      line.available, line.packageValid, line.lineTotalCents])
+  ]);
+}
+
+function ReviewTotals({ summary, previous }: { summary: CartSummary; previous?: CartSummary }) {
+  return <>
+    {previous && previous.subtotalCents !== summary.subtotalCents &&
+      <small className={s.warning}>Subtotal anterior · {money(previous.subtotalCents)}</small>}
+    <p>Subtotal do carrinho após adicionar · {money(summary.subtotalCents)}</p>
+    <small>{summary.minimumReached ? "Pedido mínimo atingido." :
+      "Faltam " + money(summary.remainingToMinimumCents) + " para o pedido mínimo de " + money(summary.minimumOrderCents) + "."}</small>
+    {summary.orderLimitNotice ? <small role="alert">{summary.orderLimitNotice}</small> :
+      !summary.packageReady && <small className={s.warning}>Confira o carrinho. O subtotal inclui apenas embalagens completas disponíveis.</small>}
+  </>;
+}
+
+function useReviewLines(key: string) {
+  return useMemo(() => JSON.parse(key) as CartItem[], [key]);
 }
 
 function Review({ scope, initial, quotes, close, resume }: {
@@ -267,12 +352,19 @@ function Review({ scope, initial, quotes, close, resume }: {
   });
   const selected = entries.filter(entry => entry.selected);
   const total = selected.reduce((sum, entry) => sum + entry.cents, 0);
-  const changed = selected.some(entry => entry.changed);
-  const fingerprint = JSON.stringify(selected.map(entry => [entry.original.slug, entry.quantity, entry.price, entry.existing]));
+  const [previous, setPrevious] = useState<CartSummary>();
   const stale = initial.restoreCart && initial.restoreCart !== JSON.stringify(cart);
   const valid = !stale && selected.length > 0 && !selected.some(entry => entry.error) && total <= MAX_WHOLESALE_ORDER_TOTAL_CENTS;
+  const additions = selected.map(entry => ({ slug: entry.original.slug, quantity: entry.quantity }));
+  const next = useReviewLines(JSON.stringify(valid ? combineCart(cart, additions) : []));
+  const review = useCartReview(next, 0, true);
+  const preview = review.loading ? null : review.summary;
+  const changed = !!previous || selected.some(entry => entry.changed);
+  const fingerprint = JSON.stringify([cart, selected.map(entry => [entry.original.slug, entry.quantity, entry.price, entry.pieces]),
+    preview && reviewTerms(preview)]);
+  const canSubmit = valid && !!preview && !preview.orderLimitNotice && (!changed || fingerprint === accepted);
   async function submit(trigger: HTMLElement) {
-    if (pending.current || !valid || (changed && fingerprint !== accepted)) return;
+    if (pending.current || !canSubmit || !preview) return;
     const rows = selected.map(entry => ({ ...entry.original, packs: Number(entry.text) }));
     if (!requireCustomerSession({ intent: "add_to_cart", trigger, onSuccess: customer =>
       resume("customer:" + customer.id, { ...initial, rows }) })) return;
@@ -282,10 +374,9 @@ function Review({ scope, initial, quotes, close, resume }: {
     setError("");
     let applied = false;
     try {
-      const next = combineCart(cart, selected.map(entry => ({ slug: entry.original.slug, quantity: entry.quantity })));
       const [fresh, summary, orders] = await Promise.all([
         getQuotes(initial.rows, ctrl.signal),
-        requestData<CartSummary>({ items: next, summaryOnly: true }, ctrl.signal, "/api/cart/summary"),
+        reviewCart(next, ctrl.signal),
         initial.order ? getOrders(scope, ctrl.signal) : Promise.resolve([])
       ]);
       if (ctrl.signal.aborted) return;
@@ -298,8 +389,8 @@ function Review({ scope, initial, quotes, close, resume }: {
         setAccepted("");
         return;
       }
-      if (summary.orderLimitNotice) { setError(summary.orderLimitNotice); return; }
-      if (selected.some(entry => {
+      // Recheck the whole merged order, including existing items outside the list.
+      if (reviewTerms(summary) !== reviewTerms(preview) || selected.some(entry => {
         const live = fresh.find(q => q.slug === entry.original.slug);
         const line = summary.lines.find(line => line.slug === entry.original.slug);
         return !live || live.reason || live.id !== entry.original.id || live.sku !== entry.original.sku ||
@@ -307,7 +398,9 @@ function Review({ scope, initial, quotes, close, resume }: {
           !line?.available || !line.packageValid || line.quantity !== entry.existing + entry.quantity ||
           line.packagePriceCents !== entry.price || line.packagePieces !== entry.pieces;
       })) {
+        setPrevious(preview);
         setCurrent(fresh);
+        review.refresh();
         setAccepted("");
         setError("O preço, a embalagem ou a disponibilidade mudou. Confira antes de adicionar.");
         return;
@@ -349,12 +442,18 @@ function Review({ scope, initial, quotes, close, resume }: {
         {!reason && selected && !busy && <Amount row={row} text={text} pieces={pieces} set={value => setValues({ ...values, [row.slug]: value })}/>}
         {selected && error && <small role="alert">{error}</small>}
       </div>)}
-    {changed && <label className={s.choice}><input type="checkbox" disabled={busy} checked={accepted === fingerprint}
+    {valid && <div aria-live="polite">
+      <strong>A acrescentar · {additions.reduce((sum, line) => sum + line.quantity, 0)} un. · {money(total)}</strong>
+      {preview ? <ReviewTotals summary={preview} previous={previous}/> : review.error
+        ? <p role="alert">{retry} <button onClick={review.refresh}>Tentar novamente</button></p>
+        : <p role="status">Consultando… <progress /></p>}
+    </div>}
+    {valid && changed && <label className={s.choice}><input type="checkbox" disabled={busy || !preview} checked={accepted === fingerprint}
       onChange={event => setAccepted(event.target.checked ? fingerprint : "")}/>Confirmo os novos preços e as embalagens indicadas.</label>}
     {error && <p role="alert">{error}</p>}
     {stale && <p role="alert">Seu carrinho mudou. Feche e abra a revisão novamente para conferir a diferença.</p>}
     {total > MAX_WHOLESALE_ORDER_TOTAL_CENTS && <p role="alert">O total ultrapassa o limite do pedido.</p>}
-    <button className={s.primary} disabled={busy || !valid || (changed && accepted !== fingerprint)}
+    <button className={s.primary} disabled={busy || !canSubmit}
       onClick={event => submit(event.currentTarget)}>{busy ? "Conferindo…" : "Adicionar ao carrinho" + (valid ? " · " + money(total) : "")}</button>
   </>;
 }
@@ -369,14 +468,11 @@ export default function LibraryPanel(props: Props) {
   const data = useSyncExternalStore(listen, () => library(scope));
   const [screen, setScreen] = useState(props.initial);
   const [active, choose] = useState("");
-  const [confirmClear, setConfirmClear] = useState(false);
   const [feedback, setFeedback] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const tab = screen.kind === "tab" ? screen.tab : null;
-  const rows = tab === "favorites" || tab === "recent" ? data[tab] : [];
   const go = (view: Screen) => {
-    setConfirmClear(false);
     setFeedback("");
     setScreen(view);
     if (view.kind === "tab" && view.tab === "watches") refresh();
@@ -408,23 +504,6 @@ export default function LibraryPanel(props: Props) {
       {localOnly(scope) ? <p role="alert">Armazenamento indisponível. Alterações só nesta sessão.</p>
         : tab && tab !== "orders" && <small>Salvo neste navegador, neste perfil.</small>}
       {feedback && <p role="status"><Check size={16}/>{feedback}</p>}
-      {(tab === "favorites" || tab === "recent") && <>
-        {!rows.length ? <p>{tab === "favorites" ? "Toque no coração do produto para salvar nos favoritos." : "Os produtos que você abrir aparecerão aqui."}</p> : <>
-          <div className={s.actions}>
-            {!confirmClear ? <button onClick={() => setConfirmClear(true)}>{tab === "favorites" ? "Limpar favoritos" : "Limpar histórico"}</button> :
-              <><button onClick={() => { update(scope, { [tab]: [] }); setConfirmClear(false); }}>Confirmar limpeza</button>
-                <button onClick={() => setConfirmClear(false)}>Cancelar</button></>}
-          </div>
-          {rows.map(item => <div className={s.row} key={item.slug}>
-            <ItemName item={item}/>
-            <div className={s.actions}>
-              <button onClick={() => go({ kind: "save", item: { ...item, available: false } })}>Salvar em lista</button>
-              <button aria-label={"Remover " + item.name} onClick={() => update(scope, { [tab]: rows.filter(row => row !== item) })}><Trash2 size={16}/></button>
-            </div>
-          </div>)}
-        </>}
-        <Link href="/categoria/all" onClick={close}>Ver catálogo</Link>
-      </>}
       {tab === "plans" && <Plans scope={scope} active={active} choose={choose} go={go}/>}
       {tab === "orders" && <Orders scope={scope} go={go} resume={props.resume}/>}
       {tab === "watches" && <>
