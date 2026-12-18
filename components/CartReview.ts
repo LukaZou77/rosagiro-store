@@ -2,16 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CartSummary } from "@/lib/cart-summary";
+import { postStoreJson } from "@/lib/store-request";
 import { recordPackages, type CartLine } from "./CartCount";
 import { previewCart } from "./CartEditing";
 
 export async function reviewCart(items: CartLine[], signal: AbortSignal, summaryOnly = true) {
-  const response = await fetch("/api/cart/summary", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, summaryOnly }), signal
-  });
-  if (!response.ok) throw new Error("Resumo indisponível.");
-  const data = await response.json() as CartSummary;
+  const { ok, data } = await postStoreJson<CartSummary>("/api/cart/summary", { items, summaryOnly }, signal);
+  if (!ok) throw new Error("Resumo indisponível.");
   if (data.error || items.length !== data.lines.length ||
       items.some((item, i) => item.slug !== data.lines[i].slug || item.quantity !== data.lines[i].requestedQuantity)) {
     throw new Error("Resumo desatualizado.");
@@ -38,7 +35,6 @@ export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false) 
     const controller = new AbortController();
     let active = true;
     async function refreshSummary() {
-      const timeout = setTimeout(() => controller.abort(), 15000);
       try {
         const data = await reviewCart(cart, controller.signal, summaryOnly);
         if (active) setResult(previous => {
@@ -55,8 +51,6 @@ export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false) 
         });
       } catch {
         if (active) setResult({ request, data: null });
-      } finally {
-        clearTimeout(timeout);
       }
     }
     // Coalesce repeated steps on the same rows. Initial loads, retries and

@@ -7,13 +7,13 @@ export function MinimumOrderNotice({
   compact = false,
   requiresReview = false
 }: {
-  subtotalCents: number;
+  subtotalCents: number | null;
   compact?: boolean;
   requiresReview?: boolean;
 }) {
   const minimum = siteConfig.wholesale.minimumOrderCents;
-  const remaining = Math.max(0, minimum - subtotalCents);
-  const progress = minimum > 0 ? Math.min(100, Math.round((subtotalCents / minimum) * 100)) : 100;
+  const remaining = subtotalCents === null ? null : Math.max(0, minimum - subtotalCents);
+  const progress = subtotalCents === null ? null : minimum > 0 ? Math.min(100, Math.round((subtotalCents / minimum) * 100)) : 100;
   const reached = remaining === 0;
   const remainingDescription = requiresReview ? "atingir o pedido mínimo" : "liberar o checkout de atacado";
 
@@ -22,17 +22,17 @@ export function MinimumOrderNotice({
       <div className="minimum-order-copy">
         <span>{siteConfig.wholesale.minimumOrderTitle}</span>
         <strong>{money(minimum)}</strong>
-        <p>
+        {remaining !== null && <p>
           {reached
             ? requiresReview
               ? "Você atingiu o valor mínimo. Revise o pedido para continuar."
               : "Pedido mínimo para atacado atingido."
             : `Faltam ${money(remaining)} para ${remainingDescription}. Adicione mais itens ou fale com o atendimento.`}
-        </p>
+        </p>}
       </div>
-      <div className="minimum-order-meter" aria-hidden="true">
+      {progress !== null && <div className="minimum-order-meter" aria-hidden="true">
         <span style={{ width: `${progress}%` }} />
-      </div>
+      </div>}
       {!compact && !reached ? (
         <Link href="/categoria/all?sort=price-asc">Adicionar mais produtos</Link>
       ) : null}

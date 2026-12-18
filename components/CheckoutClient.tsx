@@ -14,6 +14,7 @@ import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import { invalidBrazilianDocumentMessage, parseBrazilianDocument } from "@/lib/brazilian-document";
 import type { CartSummary } from "@/lib/cart-summary";
+import { postStoreJson } from "@/lib/store-request";
 import { isStoreSalesLot } from "@/lib/store-sales-lot";
 import {
   cartAfterCheckout,
@@ -254,16 +255,10 @@ export function CheckoutClient({
     }
 
     const controller = new AbortController();
-    fetch("/api/cart/summary", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: cart }),
-      signal: controller.signal
-    })
-      .then(async (response) => {
-        const data = await response.json().catch(() => null) as CartSummary | null;
+    postStoreJson<CartSummary | null>("/api/cart/summary", { items: cart }, controller.signal)
+      .then(({ ok, data }) => {
         if (controller.signal.aborted) return;
-        if (!response.ok || !Array.isArray(data?.lines)) {
+        if (!ok || !Array.isArray(data?.lines)) {
           const message = typeof data?.error === "string" && data.error ? data.error : summaryUnavailableMessage;
           setSummaryError({ key: cartKey, message });
           return;
@@ -1149,7 +1144,6 @@ export function CheckoutClient({
           <p className="eyebrow">Checkout RosaGiro</p>
           <h1>Carregando seu pedido.</h1>
           <p role="status">Estamos conferindo preços e embalagens antes de abrir o checkout.</p>
-          <MinimumOrderNotice subtotalCents={0} />
         </div>
         <aside className="summary-panel">
           <StoreTrustSignals signals={trustSignals} compact />
@@ -1227,11 +1221,11 @@ export function CheckoutClient({
         <div className="cart-panel empty-checkout-card">
           <p className="eyebrow">Checkout RosaGiro</p>
           <h1>Monte sua lista antes de finalizar.</h1>
-          <p>
+          {recoveryReady ? <p>
             Seu carrinho está vazio. Escolha produtos do catálogo ou fale no WhatsApp para receber sugestões de kits,
             produtos em estoque e itens para completar o pedido mínimo.
-          </p>
-          <MinimumOrderNotice subtotalCents={0} />
+          </p> : <p role="status">Verificando os itens do carrinho…</p>}
+          <MinimumOrderNotice subtotalCents={recoveryReady ? 0 : null} />
           <div className="empty-actions">
             <Link className="button primary" href="/categoria/all">
               Explorar catálogo

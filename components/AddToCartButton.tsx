@@ -13,6 +13,8 @@ import { money } from "@/lib/money";
 import styles from "./Purchasing.module.css";
 
 const pending = new Set<string>();
+type Adjustment = { slug: string; pieces: number; from: number; delta: -1 | 1 };
+const changedMessage = "O carrinho mudou. Confira a quantidade antes de continuar.";
 export function AddToCartButton({
   slug, quantity, quantityLimit, label = "Adicionar", confirmationLabel = "Adicionado",
   unavailableLabel = "Sem estoque", wide = false, disabled = false,
@@ -29,6 +31,7 @@ export function AddToCartButton({
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState<Adjustment | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const live = useRef<AbortController | null>(null);
   const target = useRef<HTMLButtonElement>(null);
@@ -46,10 +49,17 @@ export function AddToCartButton({
     }
   },[step, busy]);
 
-  async function adjust(delta: number) {
+  async function adjust(action: Adjustment) {
     if (pending.has(slug) || disabled) return;
+    setRetry(null);
+    const { delta, from } = action;
     const cart = readCart();
     const current = cart.find(item=>sameCartLine(item,slug))?.quantity ?? 0;
+    // Another tab may have edited the cart before its storage event arrived.
+    if (action.slug !== slug || action.pieces !== quantity || from !== current) {
+      setError(changedMessage);
+      return;
+    }
     const next = delta < 0 ? Math.max(0,current - quantity) : addWholesalePackageQuantity(current,quantity,quantityLimit);
     if (!Number.isSafeInteger(next) || next === current || Math.abs(next-current)!==quantity) {
       setError("Confira a quantidade disponível no carrinho.");return;
@@ -78,7 +88,7 @@ export function AddToCartButton({
       }
       const latest=readCart();
       const line=latest.find(item=>sameCartLine(item,slug));
-      if ((line?.quantity??0)!==current) {setError("O carrinho mudou. Confira antes de repetir.");return;}
+      if ((line?.quantity??0)!==current) {setError(changedMessage);return;}
       if(line)line.quantity=next;
       else latest.push({slug,quantity:next});
       moveFocus.current = (current===0||next===0) && document.activeElement===trigger && trigger===target.current;
@@ -94,29 +104,40 @@ export function AddToCartButton({
         } catch { /* Telemetry must not prompt a second purchase. */ }
       }
     } catch {
-      setError("Não foi possível atualizar. Tente novamente.");
+      const latest = readCart().find(item => sameCartLine(item, slug))?.quantity ?? 0;
+      if (latest === from) {
+        setRetry(action);
+        setError("Não foi possível atualizar.");
+      } else {
+        setError(changedMessage);
+      }
     } finally {
       clearTimeout(timeout);pending.delete(slug);live.current=null;setBusy(false);
     }
   }
-  function run(button: HTMLButtonElement,delta=1) {
+  function run(button: HTMLButtonElement, adjustment: Adjustment) {
     if(busy || disabled)return;
-    const action=()=>{ void adjust(delta); };
-    if(delta<0 || requireCustomerSession({intent:"add_to_cart",onSuccess:action,trigger:button}))action();
+    const action=()=>{ void adjust(adjustment); };
+    if(adjustment.delta<0 || requireCustomerSession({intent:"add_to_cart",onSuccess:action,trigger:button}))action();
   }
+  const change = (delta: -1 | 1): Adjustment => ({ delta, slug, pieces: quantity, from: count });
+  const stale = retry && (retry.slug !== slug || retry.pieces !== quantity || retry.from !== count);
   const name=reference?.code||analyticsItem?.name||slug;
   return <>
     {step ? <div className={styles.step} role="group" aria-label={"Quantidade de "+name} aria-busy={busy}>
-      <button type="button" aria-label={"Diminuir "+name} disabled={busy} onClick={e=>run(e.currentTarget,-1)}><Minus size={16}/></button>
+      <button type="button" aria-label={"Diminuir "+name} disabled={busy} onClick={e=>run(e.currentTarget,change(-1))}><Minus size={16}/></button>
       <span aria-live="polite">{feedback&&<Check aria-hidden size={13}/>}{count/quantity} emb.</span>
-      <button type="button" ref={target} aria-label={"Aumentar "+name} aria-disabled={busy} onClick={e=>run(e.currentTarget)}><Plus size={16}/></button>
+      <button type="button" ref={target} aria-label={"Aumentar "+name} aria-disabled={busy} onClick={e=>run(e.currentTarget,change(1))}><Plus size={16}/></button>
     </div> :
     <button ref={target} aria-live="polite" aria-busy={busy} aria-disabled={disabled||busy}
       aria-label={reference?label+" · "+reference.code:undefined}
       className={(wide?"button primary wide ":"")+styles.add} data-confirmed={!!feedback}
-      disabled={disabled} type="button" onClick={e=>run(e.currentTarget)}>
+      disabled={disabled} type="button" onClick={e=>run(e.currentTarget,change(1))}>
       {disabled?unavailableLabel:busy?"Conferindo…":feedback?<><Check size={16}/>{feedback}</>:label}
     </button>}
-    {error&&<small className={styles.error} role="alert">{error} <button type="button" onClick={e=>run(e.currentTarget)}>Tentar novamente</button></small>}
+    {error&&<small className={styles.error} role="alert">
+      {stale ? changedMessage : error}
+      {retry && !stale && !disabled && <> <button type="button" onClick={e=>run(e.currentTarget,retry)}>Tentar novamente</button></>}
+    </small>}
   </>;
 }

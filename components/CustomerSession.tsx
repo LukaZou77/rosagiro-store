@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
 import { trackShoppingStage } from "@/lib/shopping-journey-client";
+import { postStoreJson } from "@/lib/store-request";
 
 const CUSTOMER_SESSION_KEY = "bela-viva-customer-session";
 
@@ -145,20 +146,12 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
     setError("");
 
     try {
-      const response = await fetch("/api/customers/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          name,
-          whatsapp: `+55 ${whatsapp}`,
-          intent: action.intent
-        })
-      });
-      const result = (await response.json()) as { customer?: CustomerSession; error?: string };
+      const { ok, data: result } = await postStoreJson<{ customer?: CustomerSession; error?: string }>(
+        "/api/customers/session", { name, whatsapp: `+55 ${whatsapp}`, intent: action.intent }, controller.signal
+      );
       if (pendingRequest.current !== controller) return;
 
-      if (!response.ok || !result.customer) {
+      if (!ok || !result.customer) {
         setError(result.error || "Não foi possível continuar agora.");
         return;
       }
