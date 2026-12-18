@@ -2,6 +2,9 @@
 .mode{min-height:55px;gap:16px;border-block:1px solid #eee4e1;margin:12px 0 18px;color:#291e23;justify-content:space-between}
 .mode button,.resume button,.step button,.error button{background:transparent;color:#812341;border:0;gap:7px;font-weight:650;min-height:42px;font-size:14px;padding:0}
 .mode button:first-child{color:#3e3437}
+.mode button:disabled{cursor:wait;opacity:.65}
+.mode button[aria-busy=true] i{background:#a39a9e}
+.mode button[aria-busy=true] i::after{visibility:hidden}
 .mode span{color:#76676b;font-size:13px;flex:1}
 .mode i{background:#a39a9e;display:block;width:35px;height:21px;position:relative;border-radius:22px;transition:background .16s}
 .mode i:after{position:absolute;display:block;content:"";inset:3px auto 3px 3px;width:15px;background:white;border-radius:50%;transition:transform .18s ease-out}

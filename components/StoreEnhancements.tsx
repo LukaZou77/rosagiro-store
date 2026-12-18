@@ -14,11 +14,12 @@ import { money } from "@/lib/money";
 import styles from "./Purchasing.module.css";
 
 export function ContinuousSwitch({ saveCart }: { saveCart?: () => void } = {}){
-  const {enabled,toggle}=useContinuous();
+  const {enabled, ready, toggle}=useContinuous();
   return <div className={styles.mode}>
-    <button type="button" role="switch" aria-checked={enabled} onClick={toggle}><i aria-hidden/> Compra contínua</button>
+    <button type="button" role="switch" aria-checked={enabled} disabled={!ready} aria-busy={!ready}
+      onClick={toggle}><i aria-hidden/> Compra contínua</button>
     <span>{enabled?"Adicione e ajuste as quantidades sem abrir o carrinho.":"O carrinho abre após cada adição."}</span>
-    <button type="button" aria-label="Minhas listas" title="Minhas listas" onClick={e=>{
+    <button type="button" aria-label="Minhas listas" title="Minhas listas" disabled={!ready} onClick={e=>{
       const dialog=e.currentTarget.closest("dialog");
       if(dialog)dialog.querySelector<HTMLButtonElement>("header button")?.click();
       show({kind:"tab",tab:"plans"});

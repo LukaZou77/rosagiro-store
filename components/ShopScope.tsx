@@ -25,7 +25,7 @@ function watchSwitch(refresh: () => void) {
 export function useContinuous() {
   const scope = useShopScope();
   const enabled = useSyncExternalStore(watchSwitch, () => !scope || continuousEnabled(scope), () => true);
-  return { enabled, toggle() {
+  return { enabled, ready: scope !== null, toggle() {
     if (!scope) return;
     saveContinuousPreference(scope, continuousEnabled(scope) ? "off" : "on");
     window.dispatchEvent(new Event(switchEvent));
