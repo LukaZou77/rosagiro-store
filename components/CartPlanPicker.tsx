@@ -40,7 +40,7 @@ export function CartPlanPicker({ plans, subtotal, busy, add, close }: {
         <button type="button" disabled={busy} className="button primary" onClick={event => {
           if (requireCustomerSession({
             intent: "add_to_cart", trigger: event.currentTarget,
-            onSuccess: customer => requestAnimationFrame(() => add(choice, customer.id))
+            onSuccess: customer => add(choice, customer.id)
           })) add(choice);
         }}>
           {busy ? "Conferindo…" : "Adicionar " + choice.packs + (choice.packs === 1 ? " embalagem" : " embalagens")}

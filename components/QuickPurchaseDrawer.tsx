@@ -5,7 +5,7 @@ import { ChevronLeft, CircleHelp, Info, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { freezeCartDisplay, subscribeQuickPurchaseOpen, useCart, type CartLine } from "@/components/CartCount";
+import { freezeCartDisplay, subscribeQuickPurchaseOpen, useCart, useCartBadge, type CartLine } from "@/components/CartCount";
 import { useCartReview } from "./CartReview";
 import { ContinuousSwitch } from "@/components/StoreEnhancements";
 import styles from "./CartEditor.module.css";
@@ -28,7 +28,7 @@ export function QuickPurchaseDrawer() {
   const openerRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [requestCycle, setRequestCycle] = useState(0);
-  const count = cart.length;
+  const count = useCartBadge();
   const drawerDisabled = pathname === "/checkout";
   const drawerOpen = open && !drawerDisabled;
 
@@ -65,7 +65,11 @@ export function QuickPurchaseDrawer() {
     if (drawerOpen) return () => { freezeCartDisplay(false); window.dispatchEvent(new CustomEvent("rg:drawer", { detail: false })); };
   }, [drawerOpen]);
 
-  const { summary, loading, error, refresh } = useCartReview(drawerOpen ? cart : empty, requestCycle);
+  // Main shopping pages already read the package sizes. On secondary pages
+  // only fetch a lightweight summary for a nonempty basket until it is opened.
+  const needsBadge = !drawerDisabled && pathname !== "/" && pathname !== "/carrinho" &&
+    pathname !== "/promocoes" && !pathname.startsWith("/categoria/") && !pathname.startsWith("/produto/");
+  const { summary, loading, error, refresh } = useCartReview(drawerOpen || needsBadge ? cart : empty, requestCycle, !drawerOpen);
   const plans = useMemo(() => summary ? completionPlans(summary) : [], [summary]);
   const hasValidLines = summary?.lines.some(line => line.available && line.packageValid);
   const progress =

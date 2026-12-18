@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
 import { AssistedTransfer } from "@/components/AssistedTransfer";
-import { cartLineKey, readCart, useCart, writeCart } from "@/components/CartCount";
+import { cartLineKey, readCart, recordPackages, useCart, writeCart } from "@/components/CartCount";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { useCustomerSession } from "@/components/CustomerSession";
@@ -268,6 +268,7 @@ export function CheckoutClient({
           setSummaryError({ key: cartKey, message });
           return;
         }
+        recordPackages(data.lines);
         setSummaryState({ key: cartKey, data });
         setSummaryError(null);
       })

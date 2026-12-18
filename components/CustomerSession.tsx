@@ -64,6 +64,7 @@ function cleanPhoneInput(value: string) {
 export function CustomerSessionProvider({ children }: { children: React.ReactNode }) {
   const pendingAction = useRef<CustomerSessionOptions | null>(null);
   const pendingRequest = useRef<AbortController | null>(null);
+  const completed = useRef<{ customer: CustomerSession; action: CustomerSessionOptions } | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -103,6 +104,15 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
+
+  // Login may replace a guest editor. Resume exactly once, after the matching
+  // customer subtree has committed and attached its new action handlers.
+  useEffect(() => {
+    if (open || !completed.current) return;
+    const accepted = completed.current;
+    completed.current = null;
+    if (customer === accepted.customer) accepted.action.onSuccess?.(customer);
+  }, [customer, open]);
 
   const requireCustomerSession = useCallback((options: CustomerSessionOptions) => {
     if (customer) return true;
@@ -155,12 +165,12 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
 
       writeStoredCustomer(result.customer);
       if (action.intent === "add_to_cart") trackShoppingStage("add_identification_complete");
+      completed.current = { customer: result.customer, action };
       setCustomer(result.customer);
       setName(result.customer.name);
       setWhatsapp(result.customer.whatsapp.replace("+55", "").trim());
       pendingRequest.current = null;
       closeModal();
-      action.onSuccess?.(result.customer);
     } catch {
       if (pendingRequest.current === controller) setError("Não foi possível continuar agora. Tente novamente.");
     } finally {
