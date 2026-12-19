@@ -14,7 +14,7 @@ type CustomerSessionIntent = "add_to_cart" | "checkout" | "manual";
 
 type CustomerSessionOptions = {
   intent: CustomerSessionIntent;
-  onSuccess?: (customer: CustomerSession) => void;
+  onSuccess?: (customer: CustomerSession, stored: boolean) => void;
   trigger?: HTMLElement;
 };
 
@@ -56,7 +56,9 @@ function writeStoredCustomer(customer: CustomerSession) {
       customer,
       updatedAt: new Date().toISOString()
     } satisfies StoredCustomerSession)
-  ); } catch { /* Private browsing still supports this in-memory session. */ }
+  );
+    return true;
+  } catch { return false; /* Private browsing still supports this in-memory session. */ }
 }
 
 function cleanPhoneInput(value: string) {
@@ -66,7 +68,7 @@ function cleanPhoneInput(value: string) {
 export function CustomerSessionProvider({ children }: { children: React.ReactNode }) {
   const pendingAction = useRef<CustomerSessionOptions | null>(null);
   const pendingRequest = useRef<AbortController | null>(null);
-  const completed = useRef<{ customer: CustomerSession; action: CustomerSessionOptions } | null>(null);
+  const completed = useRef<{ customer: CustomerSession; action: CustomerSessionOptions; stored: boolean } | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -113,7 +115,7 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
     if (open || !completed.current) return;
     const accepted = completed.current;
     completed.current = null;
-    if (customer === accepted.customer) accepted.action.onSuccess?.(customer);
+    if (customer === accepted.customer) accepted.action.onSuccess?.(customer, accepted.stored);
   }, [customer, open]);
 
   const requireCustomerSession = useCallback((options: CustomerSessionOptions) => {
@@ -158,12 +160,12 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
       }
 
       if (!customer) inheritGuestContinuousPreference(result.customer.id);
-      writeStoredCustomer(result.customer);
+      const stored = writeStoredCustomer(result.customer);
       if (!customer && action.intent === "add_to_cart") {
         window.dispatchEvent(new CustomEvent("rg:identified", { detail: "customer:" + result.customer.id }));
       }
       if (action.intent === "add_to_cart") trackShoppingStage("add_identification_complete");
-      completed.current = { customer: result.customer, action };
+      completed.current = { customer: result.customer, action, stored };
       setCustomer(result.customer);
       setName(result.customer.name);
       setWhatsapp(result.customer.whatsapp.replace("+55", "").trim());

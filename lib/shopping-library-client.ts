@@ -3,7 +3,7 @@ import { emptyLibrary, parseLibrary, validSlug, type Item, type Library, type Pr
 export type Tab = "plans" | "orders" | "watches" | "favorites" | "recent";
 export type Screen = { kind: "tab"; tab: Tab } | { kind: "item" | "watch" | "save"; item: Product } |
   { kind: "share"; item: Product; fromMenu?: boolean } |
-  { kind: "cart"; lines: CartItem[] } | { kind: "review"; name: string; rows: Saved[]; order?: string; restoreCart?: string };
+  { kind: "cart"; lines: CartItem[] } | { kind: "review"; name: string; rows: Saved[]; order?: string; restoreCart?: string; pendingMerge?: string };
 
 export function show(screen: Screen) {
   window.dispatchEvent(new CustomEvent("rg:library", { detail: screen }));

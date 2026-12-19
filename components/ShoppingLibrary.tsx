@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Bell, BookmarkPlus, ClipboardList, Clock3, Copy, Ellipsis, Heart, ListPlus, Share2, ShoppingBag } from "lucide-react";
 import { useShopScope } from "./ShopScope";
 import { readCart, useLineQuantity } from "./CartCount";
+import { clearMerge, matchesMergeOwner, pendingMergeSnapshot, pendingRows } from "@/lib/pending-cart-merge";
+import { cartScope } from "./CartReminder";
 import { emptyLibrary, remember, readyWatches, rearmWatches, type Product, type Watch, type CartItem } from "@/lib/shopping-library";
 import { getQuotes, library, listen, markSelectionEntry, show, update, url, type Screen } from "@/lib/shopping-library-client";
 import styles from "./ShoppingLibrary.module.css";
@@ -120,6 +122,22 @@ export function ShoppingLibrary() {
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(n => n + 1), []);
   const close = useCallback(() => setPanel(null), []);
+  useEffect(() => {
+    if (!scope) return;
+    function checkMerge() {
+      const raw = pendingMergeSnapshot();
+      if (raw && scope && (!matchesMergeOwner(scope, cartScope()) || !pendingRows(raw, scope, JSON.stringify(readCart())))) {
+        clearMerge(raw);
+      }
+    }
+    checkMerge();
+    window.addEventListener("storage", checkMerge);
+    window.addEventListener("pageshow", checkMerge);
+    return () => {
+      window.removeEventListener("storage", checkMerge);
+      window.removeEventListener("pageshow", checkMerge);
+    };
+  }, [scope]);
   const open = useCallback(async (screen: Screen, owner: string, opener: HTMLElement | null) => {
     const id = ++pending.current;
     setMessage("Abrindo…");
@@ -127,6 +145,11 @@ export function ShoppingLibrary() {
       const { default: Component } = await import("@/lib/shopping-library-panel");
       if (pending.current === id) {
         setMessage("");
+        if (screen.kind === "review" && screen.pendingMerge &&
+            (screen.pendingMerge !== pendingMergeSnapshot() || !matchesMergeOwner(owner, cartScope()))) {
+          setMessage("O carrinho mudou. Confira os itens antes de continuar.");
+          return;
+        }
         setPanel({ Component, scope: owner, screen, opener });
       }
     } catch {

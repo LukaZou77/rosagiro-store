@@ -138,6 +138,17 @@
 .dialog p,.dialog small { margin: 0; color: #69595e }
 .dialog p[role=status] { display: flex; align-items: center; gap: 8px; color: #206044 }
 .dialog small { display: block; font-size: 13px }
+.pendingMerge {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f9edf1;
+  color: #701d3c;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.pendingMerge span { color: #563743; }
 .dialog .minimumMeter { height: 6px; margin: 8px 0 5px }
 .minimumMeter[data-reached="true"] span { background: #176753 }
 .minimumMeter[data-reached="true"] + small { color: #135e4e }

@@ -10,6 +10,7 @@ import { useContinuous, useShopScope } from "./ShopScope";
 import { ShoppingLibrary } from "./ShoppingLibrary";
 import { show } from "@/lib/shopping-library-client";
 import { missingLines, parseDraft } from "@/lib/restore-shopping";
+import { clearMerge, matchesMergeOwner, pendingMergeSnapshot, pendingRows } from "@/lib/pending-cart-merge";
 import { useCartReview } from "./CartReview";
 import { cartScope, pendingReminder, readReminder, rememberCart, saveReminder, subscribeReminder } from "./CartReminder";
 import { money } from "@/lib/money";
@@ -156,6 +157,8 @@ function BasketProgress({scope,detail,home}:{scope:string;detail:boolean;home:bo
   const detailSlot = useSyncExternalStore(detail ? subscribeDetailCartSlot : subscribeNone, readDetailCartSlot, emptyDetailCartSlot);
   const [drawer,setDrawer]=useState(false);
   const reminder=useSyncExternalStore(subscribeReminder,()=>readReminder(scope),()=>null);
+  const merge=useSyncExternalStore(subscribeReminder,pendingMergeSnapshot,()=>null);
+  const additions=home && merge ? pendingRows(merge,scope,JSON.stringify(cart)) : null;
   const draft=parseDraft(reminder);
   const diff=missingLines(draft,cart);
   const pending=cart.length>0 && reminder===pendingReminder(cart);
@@ -185,7 +188,19 @@ function BasketProgress({scope,detail,home}:{scope:string;detail:boolean;home:bo
     saveReminder(scope,null);
   }
   return <>
-    {home && (draft.length>0 || pending) && <aside className={styles.resume}>
+    {merge && additions && <aside className={styles.resume} data-resume-merge aria-label="Seleção pendente">
+      <ShoppingBag size={20} aria-hidden />
+      <div><b>Falta confirmar sua seleção</b>
+        <small>As alterações ainda não foram aplicadas ao carrinho.</small>
+      </div>
+      <button type="button" onClick={()=>{
+        const restoreCart=JSON.stringify(readCart());
+        if(merge!==pendingMergeSnapshot() || !matchesMergeOwner(scope,cartScope()) || !pendingRows(merge,scope,restoreCart))return;
+        show({kind:"review",name:"Revisar carrinho",rows:additions,restoreCart,pendingMerge:merge});
+      }}>Retomar seleção <ArrowRight size={16} aria-hidden /></button>
+      <button aria-label="Dispensar seleção pendente" type="button" onClick={()=>clearMerge(merge)}><Trash2 size={17} aria-hidden /></button>
+    </aside>}
+    {home && (!additions || diff.length>0) && (draft.length>0 || pending) && <aside className={styles.resume}>
       <ShoppingBag size={20}/>
       <div><b>{diff.length?"Compra salva":"Continue sua compra"}</b><small>{count} {count===1?"produto":"produtos"} · {note}</small></div>
       <button type="button" onClick={()=>{

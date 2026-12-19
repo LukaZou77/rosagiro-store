@@ -8,6 +8,8 @@ import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog
 import { useCustomerSession } from "@/components/CustomerSession";
 import { readCart, writeCart, useCart, notifyQuickPurchaseOpen } from "@/components/CartCount";
 import { reviewCart, useCartReview } from "@/components/CartReview";
+import { cartScope, subscribeReminder } from "@/components/CartReminder";
+import { holdMerge, matchesMergeOwner, pendingMergeSnapshot, pendingRows } from "./pending-cart-merge";
 import { trackProductEvent } from "@/components/ProductAnalyticsTracker";
 import { trackShoppingStage } from "./shopping-journey-client";
 import { money } from "./money";
@@ -529,7 +531,7 @@ function reviewTerms(summary: CartSummary) {
   ]);
 }
 
-function ReviewTotals({ summary, previous }: { summary: CartSummary; previous?: CartSummary }) {
+function ReviewTotals({ summary, previous, restoring }: { summary: CartSummary; previous?: CartSummary; restoring: boolean }) {
   const { subtotalCents, minimumOrderCents, minimumReached, remainingToMinimumCents } = summary;
   const validSubtotal = Number.isSafeInteger(subtotalCents) && subtotalCents >= 0;
   const validMinimum = validSubtotal && Number.isSafeInteger(minimumOrderCents) && minimumOrderCents > 0 &&
@@ -546,8 +548,8 @@ function ReviewTotals({ summary, previous }: { summary: CartSummary; previous?: 
         aria-valuetext={money(subtotalCents) + " de " + money(minimumOrderCents)}>
         <span style={{ width: Math.min(100, subtotalCents / minimumOrderCents * 100) + "%" }}/>
       </div>
-      <small>{minimumReached ? "Pedido mínimo atingido." :
-        "Faltam " + money(remainingToMinimumCents) + " para o pedido mínimo de " + money(minimumOrderCents) + "."}</small>
+      <small>{minimumReached ? (restoring ? "Com a confirmação, o pedido atinge o mínimo." : "Pedido mínimo atingido.") :
+        (restoring ? "Após confirmar, ainda faltarão " : "Faltam ") + money(remainingToMinimumCents) + " para o pedido mínimo de " + money(minimumOrderCents) + "."}</small>
     </> : <small className={s.warning}>Não foi possível conferir o pedido mínimo.</small>}
     {summary.orderLimitNotice ? <small role="alert">{summary.orderLimitNotice}</small> :
       !summary.packageReady && <small className={s.warning}>Confira o carrinho. O subtotal inclui apenas embalagens completas disponíveis.</small>}
@@ -564,8 +566,21 @@ function Review({ scope, initial, quotes, close, resume }: {
   const { requireCustomerSession } = useCustomerSession();
   const cart = useCart();
   const [current, setCurrent] = useState(quotes);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [excluded, setExcluded] = useState<string[]>([]);
+  const [held, setHeld] = useState(initial.pendingMerge);
+  const [resumed] = useState(() => pendingRows(initial.pendingMerge ?? null, scope, JSON.stringify(cart)) ?? []);
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(resumed.map(row => [row.slug, row.input ?? String(row.packs)])));
+  const [excluded, setExcluded] = useState<string[]>(() => resumed.filter(row => row.excluded).map(row => row.slug));
+  function updateSelection(inputs: Record<string, string>, skipped: string[]) {
+    setValues(inputs);
+    setExcluded(skipped);
+    if (!held || pendingMergeSnapshot() !== held || !initial.restoreCart) return;
+    const owner = cartScope();
+    if (!matchesMergeOwner(scope, owner) || initial.restoreCart !== JSON.stringify(readCart())) return;
+    setHeld(holdMerge(scope, initial.restoreCart, initial.rows.map(row => ({
+      ...row, input: inputs[row.slug], excluded: skipped.includes(row.slug)
+    })), owner === scope));
+  }
   const [accepted, setAccepted] = useState("");
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
@@ -585,7 +600,10 @@ function Review({ scope, initial, quotes, close, resume }: {
   const selected = entries.filter(entry => entry.selected);
   const total = selected.reduce((sum, entry) => sum + entry.cents, 0);
   const [previous, setPrevious] = useState<CartSummary>();
-  const stale = initial.restoreCart && initial.restoreCart !== JSON.stringify(cart);
+  const restoring = initial.restoreCart !== undefined;
+  const pendingMerge = useSyncExternalStore(subscribeReminder, pendingMergeSnapshot, () => null);
+  const stale = (restoring && initial.restoreCart !== JSON.stringify(cart)) ||
+    (held && held !== pendingMerge);
   const valid = !stale && selected.length > 0 && !selected.some(entry => entry.error) && total <= MAX_WHOLESALE_ORDER_TOTAL_CENTS;
   const additions = selected.map(entry => ({ slug: entry.original.slug, quantity: entry.quantity }));
   const next = useReviewLines(JSON.stringify(valid ? combineCart(cart, additions) : []));
@@ -598,8 +616,12 @@ function Review({ scope, initial, quotes, close, resume }: {
   async function submit(trigger: HTMLElement) {
     if (pending.current || !canSubmit || !preview) return;
     const rows = selected.map(entry => ({ ...entry.original, packs: Number(entry.text) }));
-    if (!requireCustomerSession({ intent: "add_to_cart", trigger, onSuccess: customer =>
-      resume("customer:" + customer.id, { ...initial, rows }) })) return;
+    if (!requireCustomerSession({ intent: "add_to_cart", trigger, onSuccess: (customer, stored) => {
+      const owner = "customer:" + customer.id;
+      const pendingMerge = scope === "guest" && initial.restoreCart && initial.restoreCart === JSON.stringify(readCart())
+        ? holdMerge(owner, initial.restoreCart, rows, stored) : undefined;
+      resume(owner, { ...initial, rows, pendingMerge });
+    } })) return;
     const ctrl = new AbortController();
     pending.current = ctrl;
     setBusy(true);
@@ -620,7 +642,8 @@ function Review({ scope, initial, quotes, close, resume }: {
           return;
         }
       }
-      if (JSON.stringify(readCart()) !== JSON.stringify(cart)) {
+      if (JSON.stringify(readCart()) !== JSON.stringify(cart) ||
+        (held && (held !== pendingMergeSnapshot() || !matchesMergeOwner(scope, cartScope())))) {
         setError("Seu carrinho mudou. Revise as quantidades.");
         setAccepted("");
         return;
@@ -660,13 +683,18 @@ function Review({ scope, initial, quotes, close, resume }: {
   }
   if (expired) return <ExpiredOrder/>;
   return <>
-    <strong>{initial.name}</strong>
-    <p>Escolha as embalagens a acrescentar ao carrinho.</p>
+    {initial.pendingMerge && !stale ? <div className={s.pendingMerge} role="status">
+      <strong>Identificação concluída</strong>
+      <span>Os itens abaixo ainda não foram adicionados. Confira as quantidades e confirme para incluí-los.</span>
+    </div> : <>
+      <strong>{initial.name}</strong>
+      <p>{restoring && scope === "guest" ? "Confira as quantidades. Depois de se identificar, confirme a inclusão dos itens." : "Escolha as embalagens a acrescentar ao carrinho."}</p>
+    </>}
     {entries.map(({ original: row, text, existing, changed, selected, reason, error, price, pieces, limit, live, cents, quantity }) =>
       <div className={s.productRow} key={row.slug}>
         <div className={s.choice}>
           <input type="checkbox" disabled={busy || !!reason} checked={selected} aria-label={"Selecionar " + row.name}
-            onChange={() => setExcluded(selected ? [...excluded, row.slug] : excluded.filter(slug => slug !== row.slug))}/>
+            onChange={() => updateSelection(values, selected ? [...excluded, row.slug] : excluded.filter(slug => slug !== row.slug))}/>
           <Photo photo={sameProduct(row, live) ? live?.photo : undefined}/>
           <div>
             <ItemName item={row}/>
@@ -680,11 +708,12 @@ function Review({ scope, initial, quotes, close, resume }: {
         {live && watchCandidate(row, live) && <ReviewWatch scope={scope} row={row} live={live} busy={busy}/>}
         {selected && <>
           <div className={s.adjust}>
-            {!busy && <Amount row={row} text={text} pieces={pieces} max={limit} set={value => setValues({ ...values, [row.slug]: value })}/>}
+            {!busy && <Amount row={row} text={text} pieces={pieces} max={limit} set={value => updateSelection({ ...values, [row.slug]: value }, excluded)}/>}
             {!error && <LineTotal cents={cents} quantity={quantity}/>}
           </div>
           {error ? <small role="alert">{error}</small> : <small className={s.merge}>
-            No carrinho · {existing / pieces} + {Number(text)} = {(existing + quantity) / pieces} {existing + quantity === pieces ? "embalagem" : "embalagens"} · {existing + quantity} un.
+            {restoring ? `Agora no carrinho: ${existing} un. · Após confirmar: ${existing + quantity} un.` :
+              `No carrinho · ${existing / pieces} + ${Number(text)} = ${(existing + quantity) / pieces} ${existing + quantity === pieces ? "embalagem" : "embalagens"} · ${existing + quantity} un.`}
           </small>}
         </>}
       </div>)}
@@ -692,7 +721,7 @@ function Review({ scope, initial, quotes, close, resume }: {
       ? "Selecione um produto disponível." : "Nenhum produto disponível para adicionar."}</p>}
     {valid && <div aria-live="polite">
       <strong>A acrescentar · {additions.reduce((sum, line) => sum + line.quantity, 0)} un. · {money(total)}</strong>
-      {preview ? <ReviewTotals summary={preview} previous={previous}/> : review.error
+      {preview ? <ReviewTotals summary={preview} previous={previous} restoring={restoring}/> : review.error
         ? <p role="alert">{retry} <button onClick={review.refresh}>Tentar novamente</button></p>
         : <p role="status">Consultando… <progress /></p>}
     </div>}
@@ -702,7 +731,9 @@ function Review({ scope, initial, quotes, close, resume }: {
     {stale && <p role="alert">Seu carrinho mudou. Feche e abra a revisão novamente para conferir a diferença.</p>}
     {total > MAX_WHOLESALE_ORDER_TOTAL_CENTS && <p role="alert">O total ultrapassa o limite do pedido.</p>}
     <button className={s.primary} disabled={busy || !canSubmit}
-      onClick={event => submit(event.currentTarget)}>{busy ? "Conferindo…" : "Adicionar ao carrinho" + (valid ? " · " + money(total) : "")}</button>
+      onClick={event => submit(event.currentTarget)}>{busy ? "Conferindo…" :
+        restoring && scope === "guest" ? "Continuar para confirmar" :
+        (initial.pendingMerge ? "Confirmar e adicionar" : "Adicionar ao carrinho") + (valid ? " · " + money(total) : "")}</button>
   </>;
 }
 

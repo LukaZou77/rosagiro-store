@@ -1,6 +1,7 @@
 import type { CartLine } from "./CartCount";
 import type { CartSummary } from "@/lib/cart-summary";
 import { missingLines, parseDraft } from "@/lib/restore-shopping";
+import { clearMerge } from "@/lib/pending-cart-merge";
 import { readStore, saveStore } from "./ShopScope";
 
 const ownerKey = "rg:cart-owner";
@@ -63,6 +64,7 @@ function editedOwner(scope: string, before: CartLine[], after: CartLine[]) {
 }
 
 export function cartEdited(before: CartLine[], after: CartLine[]) {
+  if (JSON.stringify(before) !== JSON.stringify(after)) clearMerge();
   const scope = cartScope();
   const owner = editedOwner(scope, before, after);
   saveStore(ownerKey, owner);
