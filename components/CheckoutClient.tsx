@@ -22,13 +22,14 @@ import {
   getCheckoutRecovery,
   getServerCheckoutRecovery,
   saveCheckoutRecovery,
-  saveSharedCheckoutRecovery,
+  clearCheckoutRecovery,
   startSharedCheckoutAttempt,
   submitCheckoutAttempt,
   subscribeCheckoutRecovery,
   withCheckoutRecoveryLock,
   type CheckoutAttempt
 } from "@/lib/checkout-attempt-client";
+import { CheckoutInProgress } from "@/lib/checkout-browser-store";
 import { cepDigits, formatCep, lookupCep } from "@/lib/cep";
 import { cleanCustomerName, normalizeBrazilWhatsapp } from "@/lib/customer-session";
 import { money } from "@/lib/money";
@@ -48,6 +49,7 @@ const addressLookupPendingMessage = "Aguarde a consulta do endereço para contin
 const checkoutStepOrder = ["contact", "address", "payment"] as const;
 const summaryUnavailableMessage = "Não foi possível carregar o resumo do pedido.";
 const recoveryUnavailableMessage = "Não foi possível guardar a recuperação do pedido neste navegador. Abra a loja no Chrome ou Safari atualizado ou fale com o atendimento.";
+const checkoutInProgressMessage = "Já estamos conferindo este pedido em outra aba. Aguarde um instante.";
 const recoveryVerificationUnavailableMessage = "Não foi possível verificar o pedido neste navegador. Fale com o atendimento antes de enviar outro pedido.";
 const paymentStatusMessages = new Map([
   ["PENDING", "Aguardando pagamento."],
@@ -908,13 +910,15 @@ export function CheckoutClient({
     setSubmitting(true);
     setError("");
 
+    let handoff = "";
     const previousRecovery = getCheckoutRecovery().recovery;
     const allowLegacyReplay = !payload && previousRecovery?.status === "pending" && !previousRecovery.shared;
     try {
-      await withCheckoutRecoveryLock(async () => {
+      await withCheckoutRecoveryLock(async (write) => {
         const previous = getCheckoutRecovery().recovery;
         if (payload && previous) return;
-        const pending = payload ? await startSharedCheckoutAttempt(payload) : previous;
+        if (!payload && previous !== previousRecovery) return;
+        const pending = payload ? await startSharedCheckoutAttempt(write, payload) : previous;
         if (payload && !pending) {
           setError(recoveryUnavailableMessage);
           return;
@@ -937,7 +941,7 @@ export function CheckoutClient({
           return;
         }
         if (result.status === "rejected") {
-          if (sharedAttemptId && !saveSharedCheckoutRecovery(null)) {
+          if (sharedAttemptId && !await clearCheckoutRecovery(write)) {
             setError(recoveryVerificationUnavailableMessage);
             return;
           }
@@ -990,19 +994,23 @@ export function CheckoutClient({
         } catch {
           setCartCleanupFailed(true);
         }
-        confirmCheckoutRecovery(result.order, sharedAttemptId);
+        await confirmCheckoutRecovery(write, result.order, sharedAttemptId);
         // Only the tab submitting a new order navigates. Back, reload and retries stay on the receipt.
-        if (payload && result.firstHandoff && window.location.pathname === checkoutPath) {
-          setOpeningPaymentFor(result.order.orderNumber);
-          try {
-            window.location.assign(`/pedido/${encodeURIComponent(result.order.orderNumber)}/pagamento`);
-          } catch {
-            setOpeningPaymentFor("");
-          }
+        if (payload && result.firstHandoff) {
+          handoff = result.order.orderNumber;
         }
       }, allowLegacyReplay);
-    } catch {
-      setError(payload ? recoveryUnavailableMessage : recoveryVerificationUnavailableMessage);
+      if (handoff && window.location.pathname === checkoutPath) {
+        setOpeningPaymentFor(handoff);
+        try {
+          window.location.assign(`/pedido/${encodeURIComponent(handoff)}/pagamento`);
+        } catch {
+          setOpeningPaymentFor("");
+        }
+      }
+    } catch (error) {
+      setError(error instanceof CheckoutInProgress ? checkoutInProgressMessage :
+        payload ? recoveryUnavailableMessage : recoveryVerificationUnavailableMessage);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -1054,18 +1062,18 @@ export function CheckoutClient({
 
   async function startAnotherCheckout() {
     try {
-      await withCheckoutRecoveryLock(async () => {
+      await withCheckoutRecoveryLock(async (write) => {
         const receipt = getCheckoutRecovery().recovery;
         if (receipt?.status !== "confirmed" || receipt.order.orderNumber !== confirmedOrder?.orderNumber) return;
-        if (!saveSharedCheckoutRecovery(null)) {
+        if (!await clearCheckoutRecovery(write)) {
           setError(recoveryUnavailableMessage);
           return;
         }
         saveCheckoutRecovery(null);
         setError("");
       });
-    } catch {
-      setError(recoveryUnavailableMessage);
+    } catch (error) {
+      setError(error instanceof CheckoutInProgress ? checkoutInProgressMessage : recoveryUnavailableMessage);
     }
   }
 

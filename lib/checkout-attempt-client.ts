@@ -1,3 +1,4 @@
+import { backupGuardKey, coordinateCheckout, readBackup, type CheckoutBackup, type CheckoutWriter } from "@/lib/checkout-browser-store";
 import { mercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import type { CheckoutInput } from "@/lib/orders";
 import { isPaymentMethod } from "@/lib/payments";
@@ -56,6 +57,36 @@ let lastSharedValue: string | null = null;
 let lastSharedRecovery: StoredSharedRecovery | null = null;
 let lastReceiptExpired = false;
 let lastSnapshot: RecoverySnapshot = emptySnapshot;
+let backupValue: CheckoutBackup | null = null;
+let cleaningExpired = false;
+let backupLoaded = typeof window === "undefined";
+let revision = 0;
+let notifications: BroadcastChannel | undefined;
+
+function sharedValueNow() {
+  const primary = window.localStorage.getItem(sharedRecoveryKey);
+  if (primary !== null && backupValue && primary !== backupValue.replaces) return "conflicting records";
+  return backupValue?.raw ?? primary;
+}
+
+function loadBackup(value: CheckoutBackup | null) {
+  revision++;
+  backupValue = value;
+  backupLoaded = true;
+  for (const listener of listeners) listener();
+}
+
+async function refreshBackup() {
+  const readRevision = ++revision;
+  const reference = await readBackup().catch(() => {
+    try {
+      if (!window.localStorage.getItem(backupGuardKey)) return backupValue;
+    } catch { /* A previous attempt may be inaccessible. */ }
+    return { raw: "unreadable", replaces: null };
+  });
+  if (readRevision === revision) loadBackup(reference);
+}
+
 let memorySessionValue: string | null | undefined;
 
 function asRecord(value: unknown) {
@@ -170,12 +201,13 @@ export function getServerCheckoutRecovery() {
 }
 
 export function getCheckoutRecovery(): RecoverySnapshot {
+  if (!backupLoaded) return serverSnapshot;
   let sharedValue = lastSharedValue;
   let sessionValue = lastSessionValue;
   let sharedAvailable = true;
   let sessionAvailable = true;
   try {
-    sharedValue = window.localStorage.getItem(sharedRecoveryKey);
+    sharedValue = sharedValueNow();
   } catch {
     sharedAvailable = false;
   }
@@ -205,16 +237,18 @@ export function subscribeCheckoutRecovery(listener: () => void) {
   listeners.add(syncSharedRecovery);
   function syncSharedRecovery() {
     clearTimeout(expiryTimer);
+    if (!backupLoaded) return;
     try {
-      const raw = window.localStorage.getItem(sharedRecoveryKey);
+      const raw = sharedValueNow();
       const shared = raw === null ? null : readSharedRecovery(raw);
       if (shared?.status === "confirmed") {
         const remaining = shared.expiresAt - Date.now();
         if (remaining > 0) expiryTimer = setTimeout(syncSharedRecovery, Math.min(remaining, sharedReceiptLifetimeMs));
-        else if (navigator.locks) {
-          void navigator.locks.request(sharedRecoveryKey, () => {
-            if (window.localStorage.getItem(sharedRecoveryKey) === raw) saveSharedCheckoutRecovery(null);
-          }).catch(() => { /* An expired receipt is already hidden. */ });
+        else if (!cleaningExpired) {
+          cleaningExpired = true;
+          void withCheckoutRecoveryLock(async write => {
+            if (sharedValueNow() === raw) await clearCheckoutRecovery(write);
+          }).catch(() => { /* Also checked before the next order. */ }).finally(() => { cleaningExpired = false; });
         }
       }
     } catch { /* Shared storage is unavailable. */ }
@@ -222,18 +256,26 @@ export function subscribeCheckoutRecovery(listener: () => void) {
     listener();
   }
   function storageChanged(event: StorageEvent) {
-    if (event.key === sharedRecoveryKey || event.key === null) syncSharedRecovery();
+    if (event.key === sharedRecoveryKey || event.key === backupGuardKey || event.key === null) void refreshBackup();
   }
+  try {
+    notifications ??= new BroadcastChannel(sharedRecoveryKey);
+    notifications.addEventListener("message", refreshBackup);
+  } catch { /* Opening, focusing or submitting also checks the backup. */ }
   window.addEventListener("storage", storageChanged);
-  window.addEventListener("pageshow", syncSharedRecovery);
-  window.addEventListener("focus", syncSharedRecovery);
-  syncSharedRecovery();
+  window.addEventListener("pageshow", refreshBackup);
+  window.addEventListener("focus", refreshBackup);
+  void refreshBackup();
   return () => {
     clearTimeout(expiryTimer);
     listeners.delete(syncSharedRecovery);
+    if (!listeners.size) {
+      notifications?.close();
+      notifications = undefined;
+    }
     window.removeEventListener("storage", storageChanged);
-    window.removeEventListener("pageshow", syncSharedRecovery);
-    window.removeEventListener("focus", syncSharedRecovery);
+    window.removeEventListener("pageshow", refreshBackup);
+    window.removeEventListener("focus", refreshBackup);
   };
 }
 
@@ -243,7 +285,7 @@ function discardFinishedSession() {
     if (!sessionValue) return;
     const session = readSessionRecovery(sessionValue);
     if (session.status !== "pending" || !session.shared) return;
-    const sharedValue = window.localStorage.getItem(sharedRecoveryKey);
+    const sharedValue = sharedValueNow();
     const shared = sharedValue === null ? null : readSharedRecovery(sharedValue);
     if (shared?.status !== "unreadable" && (shared?.status !== "pending" || shared.attemptId !== session.attempt.checkoutAttemptId)) {
       saveCheckoutRecovery(null);
@@ -268,26 +310,31 @@ export function saveCheckoutRecovery(recovery: SessionRecovery | null) {
   for (const listener of listeners) listener();
 }
 
-export function saveSharedCheckoutRecovery(recovery: SharedRecovery | null) {
-  try {
-    const raw = recovery === null ? null : JSON.stringify(recovery);
-    if (raw === null) window.localStorage.removeItem(sharedRecoveryKey);
-    else window.localStorage.setItem(sharedRecoveryKey, raw);
-    if (window.localStorage.getItem(sharedRecoveryKey) !== raw) return false;
-  } catch {
-    return false;
-  }
+async function saveSharedCheckoutRecovery(write: CheckoutWriter, recovery: SharedRecovery | null) {
+  if (!await write(recovery === null ? null : JSON.stringify(recovery))) return false;
   for (const listener of listeners) listener();
+  try { notifications?.postMessage("changed"); } catch { /* Refresh also runs on focus. */ }
   return true;
 }
 
-export function confirmCheckoutRecovery(order: ConfirmedOrder, attemptId?: string) {
+export async function clearCheckoutRecovery(write: CheckoutWriter) {
+  return saveSharedCheckoutRecovery(write, null);
+}
+
+export async function confirmCheckoutRecovery(write: CheckoutWriter, order: ConfirmedOrder, attemptId?: string) {
   // Keep the payment URL in the owning tab and only the protected order number in shared storage.
-  saveSharedCheckoutRecovery({ status: "confirmed", orderNumber: order.orderNumber, expiresAt: Date.now() + sharedReceiptLifetimeMs });
+  const receipt = { status: "confirmed", orderNumber: order.orderNumber, expiresAt: Date.now() + sharedReceiptLifetimeMs } as const;
+  // If saving fails, the previous pending record still protects this order.
+  await saveSharedCheckoutRecovery(write, receipt).catch(() => false);
   saveCheckoutRecovery({ status: "confirmed", order, attemptId });
 }
 
-export async function startSharedCheckoutAttempt(payload: CheckoutPayload): Promise<PendingSessionRecovery | null> {
+export async function startSharedCheckoutAttempt(write: CheckoutWriter, payload: CheckoutPayload): Promise<PendingSessionRecovery | null> {
+  const raw = sharedValueNow();
+  if (raw !== null) {
+    const stored = readSharedRecovery(raw);
+    if (stored.status !== "confirmed" || stored.expiresAt > Date.now() || !await clearCheckoutRecovery(write)) return null;
+  }
   const checkoutRecoveryKey = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(checkoutRecoveryKey));
   const attemptId = checkoutAttemptIdFromDigest(new Uint8Array(digest));
@@ -295,19 +342,32 @@ export async function startSharedCheckoutAttempt(payload: CheckoutPayload): Prom
     status: "pending", attemptId, checkoutRecoveryKey,
     items: payload.items.map(({ slug, quantity }) => ({ slug, quantity }))
   };
-  if (!saveSharedCheckoutRecovery(reference)) return null;
+  if (!await saveSharedCheckoutRecovery(write, reference)) return null;
   const recovery = { status: "pending", attempt: { ...payload, checkoutAttemptId: attemptId }, shared: true } as const;
   saveCheckoutRecovery(recovery);
   return recovery;
 }
 
-export async function withCheckoutRecoveryLock(action: () => Promise<void>, allowLegacyReplay = false) {
-  if (navigator.locks) {
-    await navigator.locks.request(sharedRecoveryKey, action);
-  } else if (allowLegacyReplay) {
-    await action();
+export async function withCheckoutRecoveryLock(action: (write: CheckoutWriter) => Promise<void>, allowLegacyReplay = false) {
+  const run = (native: boolean) => coordinateCheckout(sharedRecoveryKey, native, loadBackup, action);
+  let entered = false;
+  try {
+    if (navigator.locks) {
+      await navigator.locks.request(sharedRecoveryKey, () => {
+        entered = true;
+        return run(true);
+      });
+      return;
+    }
+  } catch (error) {
+    // A blocked API may exist but reject requests. Never replay a callback that started.
+    if (entered) throw error;
+  }
+  if (allowLegacyReplay) {
+    // Old per-tab attempts already have a server idempotency key.
+    await action(async () => false);
   } else {
-    throw new Error("Checkout recovery lock is unavailable.");
+    await run(false);
   }
 }
 

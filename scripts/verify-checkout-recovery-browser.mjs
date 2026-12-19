@@ -6,9 +6,9 @@ import { chromium } from "playwright";
 // Run from the project root with `node scripts/verify-checkout-recovery-browser.mjs`.
 // The browser uses the production CheckoutClient source with all requests intercepted.
 const mocks = {
-  "next/navigation": `const router = { refresh() { globalThis.refreshOrderSnapshot?.(); }, push(path) { globalThis.checkoutNavigationTarget = path; throw Error('simulated navigation failure'); } }; export function useRouter() { return router; }`,
+  "next/navigation": `const router = { refresh() { globalThis.refreshOrderSnapshot?.(); }, push(path) { globalThis.checkoutNavigationTarget = path; throw Error('simulated navigation failure'); } }; export function usePathname() { return window.location.pathname; } export function useRouter() { return router; }`,
   "next/link": `export default function Link({children, ...props}) { return <a {...props}>{children}</a> }`,
-  "next/image": `export default function Image(props) { return <img {...props} /> }`,
+  "next/image": `export function getImageProps(props) { return { props }; } export default function Image(props) { return <img {...props} /> }`,
   "@/components/CustomerSession": `const customer = { name: 'Pessoa Teste', whatsapp: '11999999999' }; const requireCustomerSession = () => true; export function useCustomerSession() { return { customer, requireCustomerSession }; }`
 };
 const bundle = await build({
@@ -25,7 +25,7 @@ const bundle = await build({
         root.render(orderNumber ? <>
           <OrderConversionTracker orderNumber={orderNumber} orderStatus={paid ? "PAID" : "PENDING_PAYMENT"} paymentConfirmed={paid} totalCents={1000} items={[]} />
           {paid ? <h1>Pagamento confirmado.</h1> : <div className="order-payment-recovery"><MercadoPagoPaymentRecovery orderNumber={orderNumber} supportHref="https://wa.me/5511999999999" refreshOrderOnFinalState /></div>}
-        </> : <CheckoutClient trustSignals={[]} testPayments={false} />);
+        </> : <CheckoutClient trustSignals={[]} testPayments={new URLSearchParams(location.search).has("testPayments")} />);
       }
       globalThis.orderRefreshCount = 0;
       globalThis.refreshOrderSnapshot = () => { globalThis.orderRefreshCount++; renderPage(); };
@@ -40,12 +40,19 @@ const bundle = await build({
   plugins: [{
     name: "browser-mocks",
     setup(build) {
-      build.onResolve({ filter: /^(next\/(navigation|link|image)|@\/components\/CustomerSession)$/ }, (args) => ({ path: args.path, namespace: "stub" }));
+      build.onResolve({ filter: /^next\/(navigation|link|image)$/ }, (args) => ({ path: args.path, namespace: "stub" }));
+      build.onResolve({ filter: /^(?:@\/components\/|\.\/)CustomerSession$/ }, () => ({
+        path: "@/components/CustomerSession", namespace: "stub"
+      }));
       build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({ contents: mocks[args.path], loader: "tsx", resolveDir: process.cwd() }));
     }
   }]
 });
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch({
+  channel: "chrome",
+  headless: true,
+  args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]
+});
 
 const number = "RG-TESTE-1001";
 const cart = [{ slug: "produto-teste", quantity: 12 }];
@@ -112,9 +119,12 @@ async function verifyCepChanges(page, form, releaseDelayedCep, releaseGenericCep
   await continueAddress.click();
   assert.equal(await field("district").getAttribute("aria-invalid"), "true");
 
-  const delayedRequest = page.waitForRequest("https://viacep.com.br/ws/01310100/json/");
-  await field("cep").fill("01310-100");
-  await delayedRequest;
+  await Promise.all([
+    page.waitForRequest("https://viacep.com.br/ws/01310100/json/", { timeout: 8_000 }),
+    field("cep").fill("01310100")
+  ]).catch(async (error) => {
+    throw new Error(`Delayed CEP lookup did not start. CEP: ${await field("cep").inputValue()}, status: ${await status.innerText()}`, { cause: error });
+  });
   await field("state").selectOption("SP");
   await field("city").fill("São Paulo");
   await field("street").fill("Rua Temporária");
@@ -163,7 +173,7 @@ async function verifyCepChanges(page, form, releaseDelayedCep, releaseGenericCep
 }
 
 try {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
   const requests = [];
   const createdAttempts = new Set();
@@ -197,7 +207,7 @@ try {
       });
     }
     if (origin !== "http://127.0.0.1:9242") return route.abort();
-    if (path === "/" || path === `/pedido/${number}`) return route.fulfill({ contentType: "text/html", body: `<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/checkout.css"><div id="root"></div><nav class="mobile-tabs"><a href="/">Loja</a></nav><script src="/checkout-bundle.js"></script>` });
+    if (path === "/" || path === `/pedido/${number}`) return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/checkout.css"><div id="root"></div><nav class="mobile-tabs"><a href="/">Loja</a></nav><script src="/checkout-bundle.js"></script>` });
     if (path === "/checkout.css") return route.fulfill({ contentType: "text/css", body: css });
     if (path === "/checkout-bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundleJs });
     if (path === "/api/cart/summary") {
@@ -564,9 +574,9 @@ try {
     localStorage.removeItem("rosagiro:checkout-recovery:v2");
   }, cart);
   const checkoutUrl = "http://127.0.0.1:9242/";
-  async function prepareCheckout(tab) {
+  async function prepareCheckout(tab, { testPayments = false } = {}) {
     tab.on("pageerror", (error) => pageErrors.push(error.message));
-    await tab.goto(checkoutUrl);
+    await tab.goto(testPayments ? checkoutUrl + "?testPayments" : checkoutUrl);
     const checkout = tab.locator("#checkout-form");
     await checkout.getByRole("textbox", { name: "E-mail", exact: true }).fill(emailAddress);
     await checkout.getByRole("textbox", { name: "CPF ou CNPJ", exact: true }).fill(companyDocument);
@@ -648,30 +658,103 @@ try {
   assert.equal(await reopened.getByRole("textbox", { name: "Número do pedido", exact: true }).inputValue(), "RG-LEGADO-1");
 
   await reopened.evaluate(() => sessionStorage.removeItem("rosagiro:checkout-recovery:v1"));
-  const deniedCheckout = await prepareCheckout(reopened);
-  const beforeDenied = requests.length;
+  // Both missing capabilities can occur together in embedded browsers. Check
+  // that another tab can recover the *same* order without resending the form.
+  const degraded = await prepareCheckout(reopened);
   await reopened.evaluate(() => {
+    Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
     const save = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
       if (this === window.localStorage && key === "rosagiro:checkout-recovery:v2") throw Error("Storage blocked");
       return save.call(this, key, value);
     };
   });
-  await deniedCheckout.evaluate((form) => form.requestSubmit());
-  const deniedMessage = "Não foi possível guardar a recuperação do pedido neste navegador.";
-  await reopened.getByRole("alert").filter({ hasText: deniedMessage }).waitFor();
-  assert.match(await reopened.getByRole("link", { name: "Falar no WhatsApp", exact: true }).getAttribute("href"), /wa\.me/);
-  assert.deepEqual(await reopened.evaluate(() => JSON.parse(localStorage.getItem("bela-viva-cart"))), cart);
-  assert.equal(await deniedCheckout.locator('[name="email"]').inputValue(), emailAddress);
-  assert.equal(requests.length, beforeDenied);
+  const beforeFallback = requests.length;
+  mockResponse = "lost-after-creation";
+  await degraded.evaluate((form) => { form.requestSubmit(); form.requestSubmit(); });
+  await pendingHeading(reopened).waitFor();
+  assert.equal(requests.length, beforeFallback + 1);
+  assert.equal(await reopened.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2")), null);
+  await reopened.close();
+
+  const unavailableBackupTab = await context.newPage();
+  unavailableBackupTab.on("pageerror", (error) => pageErrors.push(error.message));
+  await unavailableBackupTab.addInitScript(() => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined });
+  });
+  await unavailableBackupTab.goto(checkoutUrl);
+  assert.equal(await unavailableBackupTab.evaluate(() => Boolean(navigator.locks)), true);
+  const backupWriteProbe = await unavailableBackupTab.evaluate(() => {
+    const key = "rosagiro:checkout-recovery:v2";
+    const previous = localStorage.getItem(key);
+    localStorage.setItem(key, "write-probe");
+    const writable = localStorage.getItem(key) === "write-probe";
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+    return writable;
+  });
+  assert.equal(backupWriteProbe, true, "The normal checkout storage key must remain writable");
+  await pendingHeading(unavailableBackupTab).waitFor({ timeout: 8_000 });
+  assert.equal(await unavailableBackupTab.locator("#checkout-form").count(), 0);
+  assert.equal(await unavailableBackupTab.locator('button[type="submit"]').count(), 0);
+  assert.equal(await unavailableBackupTab.getByRole("button", { name: "Verificar pedido", exact: true }).count(), 0);
+  assert.equal(requests.length, beforeFallback + 1, "A tab that cannot inspect the backup must not create another order");
+  assert.deepEqual(await unavailableBackupTab.evaluate(() => JSON.parse(localStorage.getItem("bela-viva-cart"))), cart);
+  await unavailableBackupTab.close();
+
+  const backupTab = await context.newPage();
+  await backupTab.goto(checkoutUrl);
+  await pendingHeading(backupTab).waitFor();
+  mockResponse = "success";
+  await backupTab.getByRole("button", { name: "Verificar pedido", exact: true }).click();
+  await backupTab.getByRole("heading", { name: "Pedido criado.", exact: true }).waitFor();
+  assert.equal(requests.length, beforeFallback + 2);
+  assert.deepEqual(Object.keys(requests.at(-1)).sort(), ["checkoutAttemptId", "checkoutRecoveryKey"]);
+  assert.equal(requests.at(-1).checkoutAttemptId, requests[beforeFallback].checkoutAttemptId);
+  await backupTab.reload();
+  await backupTab.getByRole("heading", { name: "Pedido criado.", exact: true }).waitFor();
+  assert.equal(handoffs.length, 0);
+  await backupTab.evaluate((initialCart) => {
+    localStorage.setItem("bela-viva-cart", JSON.stringify(initialCart));
+  }, cart);
+  await backupTab.reload();
+  await backupTab.getByRole("button", { name: "Iniciar outro pedido", exact: true }).click();
+  await backupTab.locator("#checkout-form").waitFor();
+  await backupTab.close();
 
   const noLockTab = await context.newPage();
   const noLockCheckout = await prepareCheckout(noLockTab);
   await noLockTab.evaluate(() => Object.defineProperty(navigator, "locks", { configurable: true, value: undefined }));
+  mockResponse = "rejected";
   await noLockCheckout.evaluate((form) => form.requestSubmit());
+  await noLockTab.getByRole("alert").filter({ hasText: "Confira o endereço." }).waitFor();
+  assert.equal(requests.length, beforeFallback + 3);
+  assert.notEqual(requests.at(-1).checkoutAttemptId, requests[beforeFallback].checkoutAttemptId);
+  assert.equal(await noLockTab.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2")), null);
+
+  const primaryOnlyTab = await context.newPage();
+  await primaryOnlyTab.addInitScript(() => {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined });
+  });
+  const primaryOnlyCheckout = await prepareCheckout(primaryOnlyTab);
+  const beforePrimaryOnly = requests.length;
+  await primaryOnlyCheckout.evaluate((form) => form.requestSubmit());
+  await primaryOnlyTab.getByRole("alert").filter({ hasText: "Confira o endereço." }).waitFor();
+  assert.equal(requests.length, beforePrimaryOnly + 1, "Web Locks and writable local storage still allow checkout without a pending backup");
+  assert.equal(await primaryOnlyTab.evaluate(() => localStorage.getItem("rosagiro:checkout-recovery:v2")), null);
+  await primaryOnlyTab.close();
+
+  // No shared lock or durable coordination at all: fail closed, preserving the cart.
+  const beforeDenied = requests.length;
+  await noLockTab.evaluate(() => Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined }));
+  await noLockCheckout.evaluate((form) => form.requestSubmit());
+  const deniedMessage = "Não foi possível guardar a recuperação do pedido neste navegador.";
   await noLockTab.getByRole("alert").filter({ hasText: deniedMessage }).waitFor();
+  assert.match(await noLockTab.getByRole("link", { name: "Falar no WhatsApp", exact: true }).getAttribute("href"), /wa\.me/);
+  assert.deepEqual(await noLockTab.evaluate(() => JSON.parse(localStorage.getItem("bela-viva-cart"))), cart);
+  assert.equal(await noLockCheckout.locator('[name="email"]').inputValue(), emailAddress);
   assert.equal(requests.length, beforeDenied);
-  await Promise.all([noLockTab.close(), reopened.close()]);
+  await noLockTab.close();
 
   // The local receipt URL is shared by manual transfers and Pix. Only the verified action may offer a transfer.
   const mobile = await context.newPage();
@@ -684,7 +767,7 @@ try {
   mockResponse = "local";
   mockPaymentStatus = "PENDING";
   mockPaymentHeaders = { "X-RosaGiro-Payment-Action": "WHATSAPP" };
-  const manual = await prepareCheckout(mobile);
+  const manual = await prepareCheckout(mobile, { testPayments: true });
   await manual.locator('[name="paymentMethod"][value="SIMULATED"]').check();
   await mobile.locator(".mobile-checkout-bar").getByRole("button", { name: "Criar pedido", exact: true }).click();
   await transferLink(mobile).waitFor();
