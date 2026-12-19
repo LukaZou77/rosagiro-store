@@ -3888,7 +3888,8 @@ textarea {
   line-height: 1.3;
 }
 
-.cart-checkout-bar button {
+.cart-checkout-bar button,
+.cart-checkout-bar > a.button {
   min-width: 0;
   min-height: 44px;
   padding: 8px;
@@ -7712,10 +7713,6 @@ a.readiness-signal:focus-visible {
     padding: 0 12px;
   }
 
-  .checkout-step-actions .button.primary {
-    display: none;
-  }
-
   .checkout-step-actions .button.secondary {
     border-color: transparent;
     background: transparent;
@@ -8540,10 +8537,16 @@ a.readiness-signal:focus-visible {
     display: none;
   }
 
-  .mobile-checkout-bar.editing {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(calc(100% + 96px));
+  .checkout-form[data-mobile-editing] .checkout-step:not(.checkout-step-payment) .checkout-step-actions .button.primary,
+  .checkout-step:not(.checkout-step-payment) .checkout-step-actions .button.primary:is(:focus, :active) {
+    display: inline-flex;
+    min-height: 44px;
+    flex: 1;
+  }
+
+  .mobile-checkout-bar.editing,
+  .checkout-shell:has(.checkout-step.is-active .checkout-step-actions .button.primary:is(:focus, :active)) > .mobile-checkout-bar {
+    display: none;
   }
 }
 

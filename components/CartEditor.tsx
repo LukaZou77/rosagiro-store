@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Clock3, ListPlus, Trash2 } from "lucide-react";
+import { ChevronRight, Clock3, ListPlus, Trash2 } from "lucide-react";
 import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { completionPlans, type CompletionPlan } from "@/lib/cart-completion-plans";
 import type { CartSummary, CartSummaryLine } from "@/lib/cart-summary";
@@ -85,7 +85,7 @@ const CartRow = memo(function CartRow({ line, drawer, selected, editing, toggle,
     : <div className="quick-line-placeholder" aria-hidden="true" />;
   const href = "/produto/" + line.slug;
   return <article className={(drawer ? "quick-line " : "cart-row ") + styles.row + (selected ? " " + styles.selected : "")}
-    id={issue && !drawer ? "cart-item-" + line.slug : undefined} tabIndex={issue ? -1 : undefined} aria-label={line.name}>
+    id={issue ? (drawer ? "quick-item-" : "cart-item-") + line.slug : undefined} tabIndex={issue ? -1 : undefined} aria-label={line.name}>
     {editing ? <label className={styles.check}>
       {image}<input type="checkbox" checked={selected} onChange={() => toggle(line.slug)} aria-label={"Selecionar " + line.name} />
     </label> : line.active ? <Link href={href} onClick={close} aria-label={"Ver " + line.name}>{image}</Link> : image}
@@ -126,9 +126,61 @@ const CartRow = memo(function CartRow({ line, drawer, selected, editing, toggle,
   </article>;
 });
 
+function ReviewItems({ summary, drawer, disabled, move }: {
+  summary: CartSummary;
+  drawer: boolean;
+  disabled: boolean;
+  move: RowProps["move"];
+}) {
+  const [pendingQuote, setPendingQuote] = useState<CartSummary | null>(null);
+  const issues = summary.lines.filter(line => !line.available || !line.packageValid);
+  if (!issues.length) return null;
+  const confirming = pendingQuote === summary;
+  const hasRemaining = issues.length < summary.lines.length;
+  const title = issues.length === 1 ? "Revise 1 item" : `Revise ${issues.length} itens`;
+  const panelId = drawer ? "quick-issues" : "cart-issues";
+  return <section className={styles.review} id={panelId} tabIndex={-1} aria-labelledby={panelId + "-title"}>
+    <h3 id={panelId + "-title"}>{title} para continuar</h3>
+    <ul>
+      {issues.map(line => {
+        const adjustment = adjustedQuantity(line);
+        const target = (drawer ? "quick-item-" : "cart-item-") + line.slug;
+        return <li key={line.slug}>
+          <button type="button" onClick={() => {
+            const row = document.getElementById(target);
+            row?.focus({ preventScroll: true });
+            row?.scrollIntoView({ block: "center" });
+          }}>
+            <span><b>{line.name}</b>
+              <small>{adjustment ? `Ajuste de ${line.requestedQuantity} para ${adjustment} un.` : line.warning || "Indisponível"}</small>
+            </span>
+            <ChevronRight aria-hidden size={18} />
+          </button>
+        </li>;
+      })}
+    </ul>
+    {confirming ? <>
+      <p role="status">Guardar {issues.length === 1 ? "este item" : "estes itens"} para depois?{" "}
+        {hasRemaining ? `Subtotal dos demais itens: ${money(summary.subtotalCents)}.` : "Seu carrinho ficará vazio."}</p>
+      <div>
+        <button type="button" disabled={disabled} onClick={() => {
+          setPendingQuote(null);
+          move(issues.map(line => ({ slug: line.slug, quantity: line.requestedQuantity })), true);
+        }}>Confirmar e guardar</button>
+        <button type="button" onClick={() => setPendingQuote(null)}>Cancelar</button>
+      </div>
+    </> : <div>
+      <button type="button" disabled={disabled} onClick={() => setPendingQuote(summary)}>
+        <Clock3 size={16} aria-hidden />Guardar {issues.length === 1 ? "este item" : "estes itens"} para depois
+      </button>
+    </div>}
+  </section>;
+}
+
 type Props = {
   cart: CartLine[];
   summary: CartSummary | null;
+  loading: boolean;
   refresh: () => void;
   suggestions?: CompletionPlan[];
   close?: () => void;
@@ -142,7 +194,7 @@ export function CartEditor(props: Props) {
   return <Editor key={scope} {...props} scope={scope} confirm={confirm} />;
 }
 
-function Editor({ cart, summary, refresh, close, scope, confirm, suggestions }: Props & {
+function Editor({ cart, summary, loading, refresh, close, scope, confirm, suggestions }: Props & {
   scope: string | null;
   confirm: RefObject<PlanAction | null>;
 }) {
@@ -260,6 +312,7 @@ function Editor({ cart, summary, refresh, close, scope, confirm, suggestions }: 
       <button type="button" aria-label="Fechar aviso" onClick={() => setNotice(null)}>×</button>
     </div>}
     {lines.length > 0 && <>
+      {summary && !loading && <ReviewItems summary={summary} drawer={!!close} disabled={busy || !scope} move={move} />}
       <div className={styles.bar}>
         <span aria-live="polite"><b>{lines.length} {lines.length === 1 ? "SKU" : "SKUs"}</b> · {packs} emb. · {units} un.</span>
         <button type="button" aria-pressed={!!selection} onClick={() => select(selection ? null : new Set())}>

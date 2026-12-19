@@ -56,6 +56,8 @@ const paymentStatusMessages = new Map([
   ["TEST_CONFIRMED", "Pagamento de teste concluído."]
 ]);
 const checkoutEditingFieldSelector = 'input:not([type="checkbox"]):not([type="radio"]), select, textarea';
+const checkoutMobileMedia = "(max-width: 959px)";
+const checkoutKeyboardInset = 120;
 
 type CheckoutStep = (typeof checkoutStepOrder)[number];
 type ContactField = "name" | "phone" | "email" | "cpf";
@@ -151,6 +153,7 @@ export function CheckoutClient({
   const [loadingAddressDetails, setLoadingAddressDetails] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [mobileFieldFocused, setMobileFieldFocused] = useState(false);
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [openingPaymentFor, setOpeningPaymentFor] = useState("");
@@ -372,9 +375,23 @@ export function CheckoutClient({
   const submitLabel = paysOnline ? siteConfig.checkout.finalCta : "Criar pedido";
   const mobileCheckoutActionLabel =
     activeStep === "payment" ? submitLabel : siteConfig.checkout.nextCta;
-  const mobileCheckoutBarLabel = mobileFieldFocused
-    ? siteConfig.checkout.mobile.editingLabel
-    : siteConfig.mobilePurchase.checkoutBarLabel;
+  const hideMobileCheckoutBar = mobileFieldFocused && mobileKeyboardOpen !== false;
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!mobileFieldFocused || !viewport || !window.matchMedia(checkoutMobileMedia).matches) return;
+
+    const update = () => {
+      const layoutHeight = document.documentElement.clientHeight;
+      const open = layoutHeight - viewport.height * viewport.scale > checkoutKeyboardInset;
+      // Focus is the fallback until a keyboard resize can be observed.
+      setMobileKeyboardOpen((previous) => previous === null && !open ? previous : open);
+    };
+
+    viewport.addEventListener("resize", update);
+    update();
+    return () => viewport.removeEventListener("resize", update);
+  }, [mobileFieldFocused]);
 
   const prefillContactFromCustomer = useCallback((nextCustomer: { name: string; whatsapp: string }) => {
     setContact((current) => ({
@@ -446,6 +463,7 @@ export function CheckoutClient({
 
   function handleCheckoutFocus(event: FocusEvent<HTMLFormElement>) {
     if (event.target instanceof HTMLElement && event.target.matches(checkoutEditingFieldSelector)) {
+      if (!mobileFieldFocused) setMobileKeyboardOpen(null);
       setMobileFieldFocused(true);
     }
   }
@@ -520,6 +538,16 @@ export function CheckoutClient({
     if (!validateCheckoutStep(activeStep)) return;
     const nextStep = checkoutStepOrder[currentStepIndex + 1];
     if (nextStep) {
+      const field = document.activeElement;
+      if (
+        mobileFieldFocused &&
+        window.matchMedia(checkoutMobileMedia).matches &&
+        field instanceof HTMLElement &&
+        formRef.current?.contains(field) &&
+        field.matches(checkoutEditingFieldSelector)
+      ) {
+        field.blur();
+      }
       setActiveStep(nextStep);
       window.setTimeout(() => scrollToCheckoutStep(nextStep), 0);
     }
@@ -1287,6 +1315,15 @@ export function CheckoutClient({
       <form
         onSubmit={submit}
         className="checkout-form"
+        data-mobile-editing={hideMobileCheckoutBar || undefined}
+        onMouseDown={event => {
+          // Keep focus in the field through the tap so the inline action
+          // survives the keyboard closing until its click has been handled.
+          if (hideMobileCheckoutBar && window.matchMedia(checkoutMobileMedia).matches &&
+            event.target instanceof Element && event.target.closest(".checkout-step-actions .button.primary")) {
+            event.preventDefault();
+          }
+        }}
         id="checkout-form"
         ref={formRef}
         onFocus={handleCheckoutFocus}
@@ -1609,9 +1646,9 @@ export function CheckoutClient({
           {siteConfig.whatsapp.cartCta}
         </WhatsAppLink>
       </aside>
-      <div className={mobileFieldFocused ? "mobile-checkout-bar editing" : "mobile-checkout-bar"} aria-label="Resumo rápido do checkout">
+      <div className={hideMobileCheckoutBar ? "mobile-checkout-bar editing" : "mobile-checkout-bar"} aria-label="Resumo rápido do checkout">
         <div>
-          <span>{mobileCheckoutBarLabel}</span>
+          <span>{siteConfig.mobilePurchase.checkoutBarLabel}</span>
           <strong>{money(total)}</strong>
         </div>
         <button

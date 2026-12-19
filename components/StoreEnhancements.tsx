@@ -1,9 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, Folder, ListPlus, ShoppingBag, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { notifyQuickPurchaseOpen, readCart, useCart, type CartLine } from "./CartCount";
+import { notifyQuickPurchaseOpen, openQuickCart, readCart, useCart, type CartLine } from "./CartCount";
 import { useContinuous, useShopScope } from "./ShopScope";
 import { ShoppingLibrary } from "./ShoppingLibrary";
 import { show } from "@/lib/shopping-library-client";
@@ -11,6 +13,7 @@ import { missingLines, parseDraft } from "@/lib/restore-shopping";
 import { useCartReview } from "./CartReview";
 import { cartScope, pendingReminder, readReminder, rememberCart, saveReminder, subscribeReminder } from "./CartReminder";
 import { money } from "@/lib/money";
+import type { CartSummary } from "@/lib/cart-summary";
 import styles from "./Purchasing.module.css";
 
 export function ContinuousSwitch({ saveCart }: { saveCart?: () => void } = {}){
@@ -89,9 +92,68 @@ function Navigation(){
   return null;
 }
 
+let detailCartSlot: HTMLDivElement | null = null;
+const detailCartSlotListeners = new Set<() => void>();
+const readDetailCartSlot = () => detailCartSlot;
+const emptyDetailCartSlot = () => null;
+
+function subscribeDetailCartSlot(listener: () => void) {
+  detailCartSlotListeners.add(listener);
+  return () => { detailCartSlotListeners.delete(listener); };
+}
+
+function registerDetailCartSlot(node: HTMLDivElement | null) {
+  if (!node) return;
+  detailCartSlot = node;
+  detailCartSlotListeners.forEach(listener => listener());
+  return () => {
+    if (detailCartSlot !== node) return;
+    detailCartSlot = null;
+    detailCartSlotListeners.forEach(listener => listener());
+  };
+}
+
+export function ProductCartProgressSlot() {
+  return <div className={styles.detailCartSlot} ref={registerDetailCartSlot} />;
+}
+
+function MobileDetailCartProgress({ data, error }: { data: CartSummary | null; error: boolean }) {
+  const needsReview = data && (!data.packageReady || data.orderLimitNotice);
+  let message = error ? "Subtotal indisponível" : "Conferindo subtotal…";
+  let state = error ? "error" : "loading";
+  if (data) {
+    if (needsReview) {
+      message = "Revise os itens do carrinho";
+      state = "review";
+    } else if (data.minimumReached) {
+      message = "Pedido mínimo atingido";
+      state = "reached";
+    } else {
+      message = `Faltam ${money(data.remainingToMinimumCents)} para o mínimo`;
+      state = "remaining";
+    }
+  }
+
+  return <div className={styles.detailCart} data-detail-cart-progress={state}>
+    <div className={styles.detailCartStatus} role="status">
+      {data && <div className={styles.detailCartAmount}>
+        {needsReview ? "Subtotal válido" : "Subtotal"} <b>{money(data.subtotalCents)}</b>
+      </div>}
+      <div className={styles.detailCartMessage}>{message}</div>
+      {data && !needsReview && data.minimumOrderCents > 0 && (
+        <progress max={data.minimumOrderCents} value={Math.min(data.subtotalCents, data.minimumOrderCents)} aria-label="Progresso do pedido mínimo" />
+      )}
+    </div>
+    <Link className={styles.detailCartLink} href="/carrinho" prefetch={false} onClick={openQuickCart}>
+      Ver carrinho <ArrowRight size={14} aria-hidden="true" />
+    </Link>
+  </div>;
+}
+
 const emptyCart: CartLine[] = [];
 function BasketProgress({scope,detail,home}:{scope:string;detail:boolean;home:boolean}) {
   const cart=useCart(true);
+  const detailSlot = useSyncExternalStore(detail ? subscribeDetailCartSlot : subscribeNone, readDetailCartSlot, emptyDetailCartSlot);
   const [drawer,setDrawer]=useState(false);
   const reminder=useSyncExternalStore(subscribeReminder,()=>readReminder(scope),()=>null);
   const draft=parseDraft(reminder);
@@ -134,6 +196,7 @@ function BasketProgress({scope,detail,home}:{scope:string;detail:boolean;home:bo
       }}>{diff.length&&cart.length?"Revisar e combinar":"Revisar carrinho"} <ArrowRight size={16}/></button>
       <button aria-label="Dispensar lembrete de compra" type="button" onClick={dismiss}><Trash2 size={17}/></button>
     </aside>}
+    {detail && detailSlot && cart.length > 0 && createPortal(<MobileDetailCartProgress data={data} error={error} />, detailSlot)}
     {!!cart.length && <div className={styles.dock} data-detail={detail}>
       {data ? <><div aria-live="polite"><small>{packs} {packs===1?"embalagem":"embalagens"}</small><strong>{money(data.subtotalCents)}</strong></div>
         <div className={styles.meter}>{!data.packageReady?"Revise os itens":data.minimumReached?"Mínimo atingido":"Faltam "+money(data.remainingToMinimumCents)+" para o mínimo"}

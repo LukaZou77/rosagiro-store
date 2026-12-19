@@ -98,6 +98,14 @@
     padding-bottom: calc(148px + env(safe-area-inset-bottom));
   }
 
+  html:has(.mobilePurchaseBar [data-detail-cart-progress]) {
+    scroll-padding-bottom: calc(216px + env(safe-area-inset-bottom));
+  }
+
+  html:has(.mobilePurchaseBar [data-detail-cart-progress]) :global(.site-footer) {
+    padding-bottom: calc(216px + env(safe-area-inset-bottom));
+  }
+
   .mobilePurchaseBar {
     position: fixed;
     /* Sit flush with the 48px tab targets, 2 × 3px padding and top rule. */

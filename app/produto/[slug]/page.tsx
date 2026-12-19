@@ -1,5 +1,5 @@
 import { ShoppingTools } from "@/components/ShoppingLibrary";
-import { ReturnToResults } from "@/components/StoreEnhancements";
+import { ProductCartProgressSlot, ReturnToResults } from "@/components/StoreEnhancements";
 import { verifiedOrderCopy } from "@/lib/verified-order-copy";
 import { reviewedSearchMetadata } from "@/lib/reviewed-search-metadata";
 import type { Metadata } from "next";
@@ -329,6 +329,7 @@ export default async function ProductPage({ params }: PageProps) {
                         label={`Adicionar 1 embalagem (${packagePieces} ${isKitDisplay(product.slug, packagePieces) ? "kits" : "un."})`}
                         wide
                       />
+                      <ProductCartProgressSlot />
                     </div>
                   ) : (
                     <span className="button primary wide disabled" aria-disabled="true">

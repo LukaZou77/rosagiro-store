@@ -200,6 +200,50 @@
 .notice span { flex: 1 1 100px; }
 .notice button { min-width: 44px; }
 .notice [role="alert"] { color: #9e1e3b; }
+.review {
+  padding: 14px;
+  border: 1px solid #e8cbd2;
+  border-radius: 14px;
+  background: #fff8f9;
+  color: var(--ink);
+  font-size: .875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 96px 140px;
+}
+.drawer .review { scroll-margin-block: 10px; }
+.review:focus, .drawer .row:focus { outline: 2px solid var(--promo-deep); outline-offset: 2px; }
+.review h3 { margin: 0; color: var(--promo-deep); font-size: 1rem; }
+.review ul { list-style: none; padding: 0; margin: 4px 0 8px; }
+.review li + li { border-top: 1px solid #eddbdf; }
+.review button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  padding: 8px 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.review li button { width: 100%; text-align: left; justify-content: space-between; }
+.review li button:hover b { text-decoration: underline; }
+.review svg { flex-shrink: 0; color: var(--promo-deep); }
+.review small { display: block; margin-top: 3px; font-size: .82rem; color: #674655; }
+.review p { margin: 4px 0 10px; }
+.review > div { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+.review > div button { justify-content: center; color: var(--promo-deep); font-weight: 700; }
+.review > div button:first-child {
+  flex: 1 1 auto;
+  padding-inline: 10px;
+  border: 1px solid currentColor;
+  background: white;
+  border-radius: 10px;
+}
+.review > div button:first-child:hover { background: #fceef1; }
+.review button:disabled { opacity: .55; cursor: wait; }
 .batch { gap: 4px; }
 .batch small { flex-basis: 100%; color: var(--muted); }
 .more, .choices button, .batch button {

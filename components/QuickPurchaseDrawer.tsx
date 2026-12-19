@@ -72,6 +72,7 @@ export function QuickPurchaseDrawer() {
   const { summary, loading, error, refresh } = useCartReview(drawerOpen || needsBadge ? cart : empty, requestCycle, !drawerOpen);
   const plans = useMemo(() => summary ? completionPlans(summary) : [], [summary]);
   const hasValidLines = summary?.lines.some(line => line.available && line.packageValid);
+  const issues = !loading && summary ? summary.lines.filter(line => !line.available || !line.packageValid) : [];
   const progress =
     summary && summary.minimumOrderCents > 0
       ? Math.min(100, Math.round((summary.subtotalCents / summary.minimumOrderCents) * 100))
@@ -148,7 +149,7 @@ export function QuickPurchaseDrawer() {
                 <button type="button" className="button secondary" onClick={refresh}>Tentar novamente</button>
               </div>
             ) : summary ? (
-                <section className="quick-minimum" aria-label="Pedido mínimo" data-reached={summary.minimumReached}>
+                <section className="quick-minimum" aria-label="Pedido mínimo" data-reached={summary.minimumReached && summary.packageReady}>
                   <div>
                     <span>{siteConfig.wholesale.minimumOrderTitle}</span>
                     <strong>{money(summary.minimumOrderCents)}</strong>
@@ -156,7 +157,9 @@ export function QuickPurchaseDrawer() {
                   <div className="minimum-order-meter" aria-hidden="true">
                     <span style={{ width: `${progress}%` }} />
                   </div>
-                  <p aria-live="polite">{summary.minimumReached
+                  <p aria-live="polite">{loading ? "Conferindo pedido..." : summary.orderLimitNotice ? summary.orderLimitNotice
+                    : issues.length && summary.minimumReached ? "Mínimo atingido. Revise os itens abaixo."
+                    : summary.minimumReached
                     ? "Pedido mínimo para atacado atingido."
                     : `Faltam ${money(summary.remainingToMinimumCents)} para o pedido mínimo.`}</p>
                 </section>
@@ -164,9 +167,9 @@ export function QuickPurchaseDrawer() {
             {drawerOpen && <div className={styles.switch}>
               <ContinuousSwitch saveCart={summary?.lines.length ? closeDrawer : undefined} />
             </div>}
-            {drawerOpen && <CartEditor cart={cart} summary={summary} refresh={refresh} close={closeDrawer} suggestions={plans} />}
+            {drawerOpen && <CartEditor cart={cart} summary={summary} loading={loading} refresh={refresh} close={closeDrawer} suggestions={plans} />}
             {summary && <>
-                {summary.minimumReached && !loading && <CartCompletionRecommendations
+                {summary.minimumReached && summary.packageReady && !loading && <CartCompletionRecommendations
                   compact recommendations={summary.recommendations}
                   title={siteConfig.productConversion.completionReachedTitle}
                   body={siteConfig.productConversion.completionReachedBody}
@@ -197,7 +200,15 @@ export function QuickPurchaseDrawer() {
               <span>Total sem frete <Info size={16} aria-hidden /></span>
               <strong id="quick-order-total">{summary ? money(summary.totalCents) : cart.length ? "—" : money(0)}</strong>
             </Link>
-            {plans.length > 0 ? (
+            {issues.length ? (
+              <button type="button" className="button primary wide" onClick={() => {
+                const panel = drawerRef.current?.querySelector<HTMLElement>("#quick-issues");
+                panel?.focus({ preventScroll: true });
+                panel?.scrollIntoView({ block: "start" });
+              }}>
+                {issues.length === 1 ? "Revisar 1 item" : `Revisar ${issues.length} itens`}
+              </button>
+            ) : plans.length > 0 ? (
               <button type="button" className="button primary wide" onClick={showSuggestions}>
                 Ver sugestões para completar
               </button>

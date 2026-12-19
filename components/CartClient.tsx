@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { readCart, useCart } from "./CartCount";
 import { rememberCart } from "./CartReminder";
 import { useShopScope } from "./ShopScope";
-import { adjustedQuantity, CartEditor } from "./CartEditor";
+import { CartEditor } from "./CartEditor";
 import { CartInquiry } from "./CartInquiry";
 import { useCartReview } from "./CartReview";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
@@ -35,24 +35,9 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
   const progress = minimum ? Math.min(100, Math.round(subtotal / minimum * 100)) : 100;
   const packageReady = summary?.packageReady ?? false;
   const hasValidLines = lines.some(line => line.available && line.packageValid);
-  const reviewedLines = lines.map((line) => {
-    if (line.available && line.packageValid) return { line, issue: null };
-    const adjustment = adjustedQuantity(line);
-    return {
-      line,
-      issue: {
-        slug: line.slug,
-        name: line.name,
-        adjustment,
-        details: adjustment
-          ? `Ajuste de ${line.requestedQuantity} para ${adjustment} un.`
-          : "Remova o item para continuar."
-      }
-    };
-  });
-  const lineIssues = reviewedLines.flatMap(({ issue }) => issue ? [issue] : []);
-  const firstIssue = lineIssues[0];
-  const requiresReview = Boolean(firstIssue || summary?.orderLimitNotice);
+  const issueCount = verified?.lines.filter(line => !line.available || !line.packageValid).length ?? 0;
+  const requiresReview = Boolean(issueCount || summary?.orderLimitNotice);
+  const reviewLabel = issueCount === 1 ? "Revisar 1 item" : `Revisar ${issueCount} itens`;
   const checkoutDisabled = loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
   const checkoutLabel = loading
     ? "Conferindo pedido..."
@@ -120,7 +105,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             </div>
           </div>
         ) : null}
-        <CartEditor cart={cart} summary={summary} refresh={refresh} />
+        <CartEditor cart={cart} summary={summary} loading={loading} refresh={refresh} />
       </div>
       <aside className="summary-panel">
         <div className="summary-block">
@@ -140,22 +125,9 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           <p>Você paga os produtos no site. O atendimento informa o frete e o prazo pelo WhatsApp; o frete é pago separadamente, após sua aprovação.</p>
           {summary?.orderLimitNotice ? <p role="status">{summary.orderLimitNotice}</p> : null}
         </div>
-        {firstIssue ? (
-          <section className="cart-issues" id="cart-issues" tabIndex={-1} aria-labelledby="cart-issues-title">
-            <h3 id="cart-issues-title">Revise os itens para continuar</h3>
-            <ul>
-              {lineIssues.map((issue) => (
-                <li key={issue.slug}>
-                  <a href={`#cart-item-${encodeURIComponent(issue.slug)}`}>
-                    <strong>{issue.name}</strong>
-                    <span>{issue.details}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        {cart.length > 0 ? (
+        {issueCount ? (
+          <a className="button primary wide" href="#cart-issues">{reviewLabel}</a>
+        ) : cart.length > 0 ? (
           <CustomerCheckoutButton className="button primary wide" disabled={checkoutDisabled}>
             {checkoutLabel}
           </CustomerCheckoutButton>
@@ -168,7 +140,7 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
           <Link href="/entrega">Entrega, retirada e outras opções</Link>
         </div>
         <StoreTrustSignals signals={trustSignals} compact />
-        {hasValidLines && minimumReached && !loading ? (
+        {hasValidLines && minimumReached && packageReady && !loading ? (
           <CartCompletionRecommendations
             compact
             recommendations={recommendations}
@@ -180,20 +152,15 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
       </aside>
       {cart.length > 0 ? (
         <div className="mobile-checkout-bar cart-checkout-bar" role="region" aria-label="Continuar pedido de atacado">
-          {firstIssue ? (
-            <a className="cart-checkout-issue" href={lineIssues.length > 1 ? "#cart-issues" : `#cart-item-${encodeURIComponent(firstIssue.slug)}`}>
-              <strong>{lineIssues.length > 1 ? `Revisar ${lineIssues.length} itens` : firstIssue.name}</strong>
-              <small>{lineIssues.length > 1 ? "Ver itens e quantidades" : firstIssue.details}</small>
-            </a>
-          ) : null}
           <div>
             <span>Total sem frete</span>
             <strong>{verified ? money(verified.totalCents) : "—"}</strong>
             <small>Frete pago separadamente</small>
           </div>
+          {issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> :
           <CustomerCheckoutButton className="button primary" disabled={checkoutDisabled}>
             {checkoutLabel}
-          </CustomerCheckoutButton>
+          </CustomerCheckoutButton>}
         </div>
       ) : null}
     </section>
