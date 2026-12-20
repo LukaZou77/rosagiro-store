@@ -88,7 +88,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
   const [analytics, operations, launchSnapshotResult] = await Promise.all([
     getAdminBusinessAnalytics(period, compare),
     getAdminOperationsDashboard(7),
-    getLaunchReadinessSnapshot().catch((error) => {
+    getLaunchReadinessSnapshot({ dashboard: true }).catch((error) => {
       console.error("[admin-dashboard] readiness unavailable", {
         message: error instanceof Error ? error.message : String(error)
       });

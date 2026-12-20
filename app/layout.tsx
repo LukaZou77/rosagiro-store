@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { WhatsAppAnalyticsTracker } from "@/components/WhatsAppAnalyticsTracker";
 import { SiteAnalyticsTracker } from "@/components/SiteAnalyticsTracker";
 import { siteConfig, siteUrl } from "@/lib/site-config";
+import { storefrontChunkNotice } from "@/lib/storefront-chunk-notice";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -41,6 +42,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt-BR">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: storefrontChunkNotice }} />
+      </head>
       <body>
         <WhatsAppAnalyticsTracker />
         <Suspense fallback={null}>

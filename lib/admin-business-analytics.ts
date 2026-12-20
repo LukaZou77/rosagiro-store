@@ -1,3 +1,5 @@
+import { trackCacheRefresh } from "@/lib/cache-refresh";
+import { dashboardReads, finishDashboardReads } from "@/lib/dashboard-reads";
 import {
   adminAnalyticsWindow,
   analyticsChange,
@@ -189,8 +191,8 @@ async function collectTrendWindow(start: Date, end: Date, bucket: AdminAnalytics
   const startEventDate = analyticsEventDate(saoPauloDateKey(start));
   const endEventDate = analyticsEventDate(endDateKey(end, start));
   const usePageViewDetails = bucket === "hour";
-  const [visitorRows, visitorSummaryRows, orders, payments, clicks, sessions, leads] = await Promise.all([
-    usePageViewDetails
+  const [visitorRows, visitorSummaryRows, orders, payments, clicks, sessions, leads] = await dashboardReads([
+    () => usePageViewDetails
       ? prisma.sitePageView.findMany({
           where: { occurredAt: { gte: start, lt: end } },
           select: { occurredAt: true, visitorHash: true }
@@ -199,26 +201,26 @@ async function collectTrendWindow(start: Date, end: Date, bucket: AdminAnalytics
           where: { eventDate: { gte: startEventDate, lte: endEventDate } },
           select: { eventDate: true, visitorHash: true, pageViews: true, whatsappClicks: true }
         }),
-    usePageViewDetails
+    () => usePageViewDetails
       ? prisma.analyticsVisitorDay.findMany({
           where: { eventDate: { gte: startEventDate, lte: endEventDate } },
           select: { visitorHash: true, pageViews: true, whatsappClicks: true }
         })
       : Promise.resolve([]),
-    prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { createdAt: true, status: true } }),
-    prisma.payment.findMany({
+    () => prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { createdAt: true, status: true } }),
+    () => prisma.payment.findMany({
       where: { ...confirmedPaymentWhere, paidAt: { gte: start, lt: end } },
       select: { paidAt: true, amountCents: true }
     }),
-    prisma.whatsAppClickEvent.findMany({
+    () => prisma.whatsAppClickEvent.findMany({
       where: { occurredAt: { gte: start, lt: end } },
       select: { occurredAt: true, sessionHash: true }
     }),
-    prisma.whatsAppSessionDay.findMany({
+    () => prisma.whatsAppSessionDay.findMany({
       where: { firstSeenAt: { gte: start, lt: end } },
       select: { firstSeenAt: true, sessionHash: true }
     }),
-    prisma.whatsAppLead.findMany({
+    () => prisma.whatsAppLead.findMany({
       where: {
         OR: [
           { qualifiedAt: { gte: start, lt: end } },
@@ -371,9 +373,9 @@ async function productPeriodRows(start: Date, end: Date) {
 }
 
 async function productLeaderboards(currentStart: Date, currentEnd: Date, previousStart: Date, previousEnd: Date) {
-  const [currentRows, previousRows] = await Promise.all([
-    productPeriodRows(currentStart, currentEnd),
-    productPeriodRows(previousStart, previousEnd)
+  const [currentRows, previousRows] = await dashboardReads([
+    () => productPeriodRows(currentStart, currentEnd),
+    () => productPeriodRows(previousStart, previousEnd)
   ]);
 
   const result = {} as Record<ProductLeaderboardKey, Array<(typeof currentRows)[number] & { rank: number; previousRank: number | null; rankChange: number | null }>>;
@@ -399,12 +401,12 @@ async function productLeaderboards(currentStart: Date, currentEnd: Date, previou
 }
 
 async function metricStartDates() {
-  const [visitor, whatsappSession, order, payment, lead] = await Promise.all([
-    prisma.analyticsVisitorDay.findFirst({ orderBy: { eventDate: "asc" }, select: { eventDate: true } }),
-    prisma.whatsAppSessionDay.findFirst({ orderBy: { firstSeenAt: "asc" }, select: { firstSeenAt: true } }),
-    prisma.order.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
-    prisma.payment.findFirst({ where: confirmedPaymentWhere, orderBy: { paidAt: "asc" }, select: { paidAt: true } }),
-    prisma.whatsAppLead.findFirst({ orderBy: { qualifiedAt: "asc" }, select: { qualifiedAt: true } })
+  const [visitor, whatsappSession, order, payment, lead] = await dashboardReads([
+    () => prisma.analyticsVisitorDay.findFirst({ orderBy: { eventDate: "asc" }, select: { eventDate: true } }),
+    () => prisma.whatsAppSessionDay.findFirst({ orderBy: { firstSeenAt: "asc" }, select: { firstSeenAt: true } }),
+    () => prisma.order.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    () => prisma.payment.findFirst({ where: confirmedPaymentWhere, orderBy: { paidAt: "asc" }, select: { paidAt: true } }),
+    () => prisma.whatsAppLead.findFirst({ orderBy: { qualifiedAt: "asc" }, select: { qualifiedAt: true } })
   ]);
   return {
     visitors: visitor?.eventDate || null,
@@ -434,7 +436,7 @@ async function calculateAdminBusinessAnalytics(
   now: Date
 ) {
   const window = adminAnalyticsWindow(period, comparison, now);
-  const [currentWindow, previousWindow, starts, leaderboards] = await Promise.all([
+  const [currentWindow, previousWindow, starts, leaderboards] = await finishDashboardReads([
     collectTrendWindow(window.currentStart, window.currentEnd, window.bucket),
     collectTrendWindow(window.comparisonStart, window.comparisonEnd, window.bucket),
     metricStartDates(),
@@ -527,7 +529,7 @@ function unavailableAdminBusinessAnalytics(
 
 const getCachedAdminBusinessAnalytics = unstable_cache(
   async (period: AdminAnalyticsPeriod, comparison: AdminAnalyticsComparison) =>
-    calculateAdminBusinessAnalytics(period, comparison, new Date()),
+    trackCacheRefresh(calculateAdminBusinessAnalytics(period, comparison, new Date())),
   ["admin-business-analytics-v2"],
   { revalidate: 30 }
 );

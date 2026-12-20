@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { observeMediaProgress } from "./StoreMediaProgress";
 
 // One capture listener for the storefront, including streamed recommendations.
-// No extra image requests, placeholders in the SSR tree or per-card React state.
+// No extra requests on successful loads or per-card React state.
 const selector = [
   ".cart-row img", ".quick-line img", ".completion-item img", "[data-reference] img",
   ".hero-campaign-visual img", ".hero-product img", ".product-image img",
@@ -16,6 +16,11 @@ const selector = [
 // images until React has attached the corresponding boundary, even on errors.
 const readySections = new WeakSet<Element>();
 const mediaReady = "rg:streamed-media-ready";
+
+function usesLocalOptimizer(image: HTMLImageElement) {
+  return image.getAttribute("src")?.startsWith("/_next/image?") &&
+    (!image.srcset || image.srcset.split(",").every(entry => entry.trim().startsWith("/_next/image?")));
+}
 
 export function StreamedMediaReady() {
   useEffect(() => {
@@ -32,6 +37,9 @@ export function StoreMediaFeedback() {
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     const progress = observeMediaProgress(setLoading);
+    // A broken origin must not cause a second wave of requests for a whole grid.
+    let automaticRetries = 0;
+    const retried = new WeakSet<HTMLImageElement>();
     const failed = new Map<HTMLImageElement, { remove: () => void; report: () => void }>();
     function reset(image: HTMLImageElement) {
       failed.get(image)?.remove();
@@ -80,9 +88,11 @@ export function StoreMediaFeedback() {
         observer.observe(image);
       }
 
-      function retry(event: Event) {
-        event.preventDefault();
-        event.stopPropagation();
+      let timer: number | undefined;
+      function retry(event?: Event) {
+        event?.preventDefault();
+        event?.stopPropagation();
+        window.clearTimeout(timer);
         if (image.dataset.rgImage === "loading") return;
         image.dataset.rgImage = "loading";
         trigger.setAttribute("aria-busy", "true");
@@ -91,18 +101,30 @@ export function StoreMediaFeedback() {
         // WebKit can reuse a failed preload when assigning the same src. For
         // our own optimizer both modes use same-origin credentials. Switching
         // mode starts a fresh selection without altering src, srcset or sizes.
-        const src = image.getAttribute("src") || image.src;
-        const localOptimizer = src.startsWith("/_next/image?") &&
-          (!image.srcset || image.srcset.split(",").every(entry => entry.trim().startsWith("/_next/image?")));
-        if (localOptimizer) {
+        if (usesLocalOptimizer(image)) {
           image.crossOrigin = image.crossOrigin === "anonymous" ? "use-credentials" : "anonymous";
         } else {
-          image.src = src;
+          image.src = image.getAttribute("src") || image.src;
         }
       }
 
+      if (usesLocalOptimizer(image) && !retried.has(image) && automaticRetries < 3) {
+        const { src, srcset, sizes, currentSrc } = image;
+        timer = window.setTimeout(() => {
+          if (automaticRetries >= 3 || !image.isConnected || !image.complete || image.naturalWidth ||
+              image.src !== src || image.srcset !== srcset || image.sizes !== sizes || image.currentSrc !== currentSrc ||
+              !navigator.onLine || document.hidden || image.closest("[inert]")) return;
+          const rect = image.getBoundingClientRect();
+          if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 ||
+              rect.top >= window.innerHeight || rect.left >= window.innerWidth) return;
+          retried.add(image);
+          automaticRetries++;
+          retry();
+        }, 900);
+      }
       trigger.addEventListener("click", retry, true);
       failed.set(image, { report, remove: () => {
+        window.clearTimeout(timer);
         observer?.disconnect();
         trigger.removeEventListener("click", retry, true);
         trigger.removeAttribute("aria-busy");

@@ -90,8 +90,7 @@ function orderableProduct(overrides: Record<string, unknown> = {}) {
     stockStatus: "Em estoque",
     weightGrams: 10,
     image: "/test/product.webp",
-    brand: { name: "Marca Teste" },
-    category: { slug: "categoria-teste" },
+    brandId: "brand-test-1",
     inventory: { quantity: 1_000 },
     skus: [],
     ...overrides
@@ -118,6 +117,12 @@ const transactionClient = {
   },
   product: {
     findMany: async () => products
+  },
+  brand: {
+    findMany: async () => [{ id: "brand-test-1", name: "Marca Teste" }]
+  },
+  inventory: {
+    findMany: async () => products.flatMap(({ id, inventory }) => inventory ? [{ productId: id, ...inventory }] : [])
   },
   customer: {
     upsert: async () => ({

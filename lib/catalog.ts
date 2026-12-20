@@ -12,6 +12,7 @@ import type { Prisma } from "@/src/generated/prisma/client";
 import { SOURCE_CATALOG_CONSULTATION_STATUS } from "@/lib/source-catalog-product";
 import { STOREFRONT_CATALOG_CACHE_TAG } from "@/lib/cache-tags";
 import { cachedCatalogRead } from "@/lib/catalog-cache-read";
+import { trackCacheRefresh } from "@/lib/cache-refresh";
 import { prisma } from "@/lib/db";
 import { BODY_AREA_CATEGORY_ORDER } from "@/lib/category-taxonomy";
 import { customerDisplayText, isMissingBrand, isStorefrontBrand, productDisplayName } from "@/lib/display-text";
@@ -257,7 +258,7 @@ export async function getSavedProducts(slugs: string[]) {
 }
 
 const getCategoriesCached = unstable_cache(async function getCategories() {
-  const categories = await prisma.category.findMany();
+  const categories = await trackCacheRefresh(prisma.category.findMany());
   return categories
     .sort((a, b) => {
       const aIndex = BODY_AREA_CATEGORY_ORDER.indexOf(a.slug);
@@ -587,10 +588,10 @@ export async function getProductAvailabilityCounts(options: Omit<ProductQueryOpt
 
 const getSubcategoryOptionsCached = unstable_cache(async function getSubcategoryOptions(categorySlug: string) {
   if (categorySlug === "all") return [];
-  const rows = await prisma.product.groupBy({
+  const rows = await trackCacheRefresh(prisma.product.groupBy({
     where: productWhere({ categorySlug }),
     by: ["subcategory"]
-  });
+  }));
   return rows
     .map(({ subcategory }) => ({ value: subcategory, label: customerDisplayText(subcategory) }))
     .filter(({ label }) => label)

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { trackCacheRefresh } from "@/lib/cache-refresh";
+import { dashboardReads } from "@/lib/dashboard-reads";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db";
 import {
@@ -127,13 +129,13 @@ async function calculateAdminOperationsDashboard(range: SiteAnalyticsRange) {
   const firstEventDate = eventDateFromKey(dateKeys[0]);
   const lastEventDate = eventDateFromKey(dateKeys[dateKeys.length - 1]);
 
-  const [locationRows, recentOrders, productCount, outOfStockCount, outOfStockProducts, pendingOrders] = await Promise.all([
-    prisma.sitePageView.groupBy({
+  const [locationRows, recentOrders, productCount, outOfStockCount, outOfStockProducts, pendingOrders] = await dashboardReads([
+    () => prisma.sitePageView.groupBy({
       by: ["countryCode", "regionCode", "city", "visitorHash"],
       where: { eventDate: { gte: firstEventDate, lte: lastEventDate } },
       _count: { id: true }
     }),
-    prisma.order.findMany({
+    () => prisma.order.findMany({
       orderBy: { createdAt: "desc" },
       take: 6,
       select: {
@@ -147,17 +149,17 @@ async function calculateAdminOperationsDashboard(range: SiteAnalyticsRange) {
         _count: { select: { items: true } }
       }
     }),
-    prisma.product.count({ where: { deletedAt: null } }),
-    prisma.product.count({
+    () => prisma.product.count({ where: { deletedAt: null } }),
+    () => prisma.product.count({
       where: { active: true, deletedAt: null, OR: [{ inventory: null }, { inventory: { quantity: 0 } }] }
     }),
-    prisma.product.findMany({
+    () => prisma.product.findMany({
       where: { active: true, deletedAt: null, OR: [{ inventory: null }, { inventory: { quantity: 0 } }] },
       orderBy: { updatedAt: "desc" },
       take: 6,
       select: { slug: true, name: true, image: true, brand: { select: { name: true } } }
     }),
-    prisma.order.count({ where: { status: "PENDING_PAYMENT" } })
+    () => prisma.order.count({ where: { status: "PENDING_PAYMENT" } })
   ]);
 
   const locations = new Map<string, { countryCode: string | null; regionCode: string | null; city: string | null; views: number; visitors: Set<string> }>();
@@ -201,7 +203,7 @@ async function calculateAdminOperationsDashboard(range: SiteAnalyticsRange) {
 }
 
 const getCachedAdminOperationsDashboard = unstable_cache(
-  async (range: SiteAnalyticsRange) => calculateAdminOperationsDashboard(range),
+  async (range: SiteAnalyticsRange) => trackCacheRefresh(calculateAdminOperationsDashboard(range)),
   ["admin-operations-dashboard-v2"],
   { revalidate: 15 }
 );

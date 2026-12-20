@@ -3,6 +3,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { STORE_PROFILE_CACHE_TAG } from "@/lib/cache-tags";
+import { trackCacheRefresh } from "@/lib/cache-refresh";
 import { prisma } from "@/lib/db";
 import { defaultMercadoPagoInstallments, normalizeMercadoPagoInstallments, storefrontPaymentLabel, storefrontPaymentNote } from "@/lib/payments";
 import { siteConfig } from "@/lib/site-config";
@@ -81,9 +82,9 @@ export const defaultStoreProfile = {
 } satisfies StoreProfileView;
 
 const getStoreProfileCached = unstable_cache(async (): Promise<StoreProfileView> => {
-  const profile = await prisma.storeProfile.findUnique({
+  const profile = await trackCacheRefresh(prisma.storeProfile.findUnique({
     where: { id: STORE_PROFILE_ID }
-  });
+  }));
 
   if (!profile) return defaultStoreProfile;
 

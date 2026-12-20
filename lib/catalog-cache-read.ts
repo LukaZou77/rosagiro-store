@@ -2,7 +2,7 @@ import "server-only";
 
 import { setImmediate as nextTurn, setTimeout as delay } from "node:timers/promises";
 import { unstable_cache } from "next/cache";
-import { after } from "next/server";
+import { trackCacheRefresh } from "./cache-refresh";
 import { STOREFRONT_CATALOG_CACHE_TAG } from "./cache-tags";
 
 function isEarlyDisconnect(error: unknown) {
@@ -26,8 +26,6 @@ async function readOnceOrReconnect<T>(read: () => Promise<T>) {
   }
 }
 
-let reportedMissingContext = false;
-
 // Only for the public, single-key catalog lookups below. Never wrap mutations,
 // transactions, payment settings or data that depends on a customer session.
 export function cachedCatalogRead<K extends string | undefined, T>(
@@ -47,20 +45,7 @@ export function cachedCatalogRead<K extends string | undefined, T>(
       queued.set(key, result);
     }
 
-    if (process.env.VERCEL === "1") {
-      // Streamed components can start a refresh after the render's snapshot
-      // of pending work. Track the running read even when Next serves stale data.
-      try {
-        after(result.then(() => undefined, () => undefined));
-      } catch {
-        // A script without a Next request scope can still await the real result.
-        if (!reportedMissingContext) {
-          reportedMissingContext = true;
-          console.warn("[catalog-read] Background lifetime tracking unavailable");
-        }
-      }
-    }
-    return result;
+    return trackCacheRefresh(result);
   }
 
   // Keep the original loader in the cache identity, not just the shared wrapper.

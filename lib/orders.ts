@@ -201,16 +201,29 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     throw new OrderError("Confirme que o frete será combinado e pago separadamente, fora do site.");
   }
   const slugs = [...new Set(input.items.map((item) => boxParent(item.slug)))];
+  // Prisma reads sibling includes concurrently. Keep one include and await the
+  // other batches separately on the checkout transaction's single pg connection.
   const products = await tx.product.findMany({
     where: { slug: { in: slugs }, active: true, deletedAt: null },
     include: {
-      brand: true,
-      category: true,
-      inventory: true,
       skus: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }
     }
   });
-  const productBySlug = new Map(products.map((product) => [product.slug, product]));
+  const brands = await tx.brand.findMany({
+    where: { id: { in: [...new Set(products.map((product) => product.brandId))] } },
+    select: { id: true, name: true }
+  });
+  const inventories = await tx.inventory.findMany({
+    where: { productId: { in: products.map((product) => product.id) } },
+    select: { productId: true, quantity: true }
+  });
+  const brandById = new Map(brands.map((brand) => [brand.id, brand]));
+  const inventoryByProduct = new Map(inventories.map((row) => [row.productId, row]));
+  const productBySlug = new Map(products.map((product) => {
+    const brand = brandById.get(product.brandId);
+    if (!brand) throw new Error("Checkout product brand unavailable.");
+    return [product.slug, { ...product, brand, inventory: inventoryByProduct.get(product.id) ?? null }];
+  }));
 
   const lines = input.items.map((item) => {
     const resolved = resolveBox(item.slug, productBySlug.get(boxParent(item.slug)));

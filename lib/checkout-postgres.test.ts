@@ -297,7 +297,13 @@ describe("checkout API with isolated PostgreSQL", {
     };
   }
 
-  test("eight concurrent submissions create one order, notification, metric increment and provider preference", async () => {
+  test("eight concurrent submissions create one order, notification, metric increment and provider preference without queuing pg queries", async (t) => {
+    const warnings: string[] = [];
+    const onWarning = (warning: Error) => {
+      if (warning.message.includes("Calling client.query() when the client is already executing")) warnings.push(warning.message);
+    };
+    process.on("warning", onWarning);
+    t.after(() => { process.off("warning", onWarning); });
     await withFixture(async ({ productId, payload, orders }) => {
       const request = payload();
       providerReply = async (preference) => {
@@ -306,6 +312,7 @@ describe("checkout API with isolated PostgreSQL", {
       };
       const results = await Promise.all(Array.from({ length: 8 }, () => post(request)));
       const saved = await orders();
+      assert.deepEqual(warnings, []);
       assert.equal(saved.length, 1);
       const order = saved[0];
       for (const result of results) {
@@ -333,6 +340,7 @@ describe("checkout API with isolated PostgreSQL", {
       assert.equal(freight.freightAmountCents, null);
       assert.equal(freight.collectedOnWebsiteCents, 0);
       assert.equal(order.items.length, 1);
+      assert.equal(order.items[0].productBrand, request.items[0].slug);
       assert.equal(order.items[0].quantity, 200);
       assert.equal(order.items[0].packagePieces, 200);
       assert.equal(order.items[0].packageCount, 1);

@@ -1,3 +1,4 @@
+import { dashboardReads } from "@/lib/dashboard-reads";
 import type { StoreProfile } from "@/src/generated/prisma/client";
 import { buildPaymentConfigDiagnostics } from "@/lib/payment-config-diagnostics";
 import type { ProductQualitySummary } from "@/lib/product-quality";
@@ -248,7 +249,7 @@ export const launchReadinessSignalLabels: Record<LaunchReadinessSignalStatus, st
   ACTION_REQUIRED: "Ação necessária"
 };
 
-export async function getLaunchReadinessSnapshot() {
+export async function getLaunchReadinessSnapshot({ dashboard = false } = {}) {
   const { prisma } = await import("@/lib/db");
   const { getProductQualitySummary } = await import("@/lib/product-quality");
   const [
@@ -257,13 +258,13 @@ export async function getLaunchReadinessSnapshot() {
     policyPageCount,
     readinessDoneCount,
     readinessTotalCount
-  ] = await Promise.all([
-    prisma.storeProfile.findUnique({ where: { id: "main" } }),
-    getProductQualitySummary(),
-    prisma.siteInfoPage.count({ where: { active: true } }),
-    prisma.launchReadinessItem.count({ where: { status: "DONE" } }),
-    prisma.launchReadinessItem.count()
-  ]);
+  ] = await dashboardReads([
+    () => prisma.storeProfile.findUnique({ where: { id: "main" } }),
+    () => getProductQualitySummary(),
+    () => prisma.siteInfoPage.count({ where: { active: true } }),
+    () => prisma.launchReadinessItem.count({ where: { status: "DONE" } }),
+    () => prisma.launchReadinessItem.count()
+  ], { limitConcurrency: dashboard });
 
   return buildLaunchReadinessSnapshot({
     profile,
