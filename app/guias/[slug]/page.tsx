@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
+import { PickupAddress } from "@/components/PickupLocation";
 import { StoreShell } from "@/components/StoreShell";
 import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
@@ -21,6 +22,13 @@ const guideAnchors: Readonly<Record<string, string>> = {
 };
 
 function guideParagraph(slug: string, text: string, paragraphs: string[]) {
+  // The published guide predates the pickup CEP. Only update the original address in that paragraph.
+  const pickupPrefix = "A retirada pode ser feita na LA BELLA, ";
+  const oldAddress = pickupPrefix + "Rua Paula Sousa, 529, Box A01, São Paulo - SP";
+  if (slug === "como-funciona-frete-e-retirada-no-atacado" && text.startsWith(oldAddress + ", somente")) {
+    return <p>{pickupPrefix}<PickupAddress />{text.slice(oldAddress.length)}</p>;
+  }
+
   const original = <p>{text}</p>;
   if (text !== guideAnchors[slug] || paragraphs.indexOf(text) !== paragraphs.lastIndexOf(text)) return original;
 

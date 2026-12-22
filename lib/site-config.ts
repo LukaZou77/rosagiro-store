@@ -29,6 +29,7 @@ export const siteConfig = {
   pickupLocation: {
     name: "LA BELLA",
     streetAddress: "Rua Paula Sousa, 529, Box A01",
+    postalCode: "01027-001",
     city: "São Paulo",
     state: "SP",
     country: "BR",
@@ -247,6 +248,9 @@ export const siteConfig = {
     }
   }
 };
+
+const pickup = siteConfig.pickupLocation;
+export const pickupAddressLine = `${pickup.streetAddress}, ${pickup.city} - ${pickup.state}`;
 
 export const orderTrackingPath = "/acompanhar-pedido";
 

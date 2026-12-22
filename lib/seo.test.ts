@@ -279,7 +279,9 @@ test("links the published Brazil return policy without duplicating editable rule
   assert.equal(data.parentOrganization.address.streetAddress, "Rua Conselheiro Dantas, 408, Loja 2088");
   assert.equal(data.parentOrganization.location.length, 1);
   assert.match(data.parentOrganization.location[0].name, /LA BELLA/);
-  assert.equal("postalCode" in data.address, false);
+  assert.equal(data.address.postalCode, "01027-001");
+  assert.equal(data.parentOrganization.location[0].address.postalCode, "01027-001");
+  assert.equal(data.parentOrganization.address.postalCode, "03032-020");
 });
 
 test("builds ItemList JSON-LD with absolute product URLs", () => {

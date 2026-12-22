@@ -11,7 +11,7 @@ import { productOrderQuantityLimit } from "@/lib/product-conversion";
 import { productEditorialDescription, productWholesalePackagePieces, productWholesalePackagePriceCents } from "@/lib/product-wholesale";
 import { productDisplayName, shouldDisplayProductBrand } from "@/lib/display-text";
 import { isProductStockConsultationRequired, isSourceCatalogConsultationProduct, sourceCatalogPriceLabel } from "@/lib/source-catalog-product";
-import { siteConfig, siteUrl } from "@/lib/site-config";
+import { pickupAddressLine, siteConfig, siteUrl } from "@/lib/site-config";
 import type { StoreProfileView } from "@/lib/store-profile-public";
 import { storeSocialLinks } from "@/lib/store-profile-public";
 import { wholesaleReferenceUnitPriceCents } from "@/lib/wholesale-order";
@@ -105,6 +105,7 @@ function pickupAddress() {
     streetAddress: pickup.streetAddress,
     addressLocality: pickup.city,
     addressRegion: pickup.state,
+    postalCode: pickup.postalCode,
     addressCountry: pickup.country
   };
 }
@@ -528,7 +529,7 @@ export function storeSummaryForLlms(profile: StoreProfileView) {
   return {
     name: profile.storeName || siteConfig.name,
     description: siteConfig.description,
-    address: `${pickup.name}, ${pickup.streetAddress}, ${pickup.city} - ${pickup.state}. ${pickup.note}`,
+    address: `${pickup.name}, ${pickupAddressLine}, CEP ${pickup.postalCode}. ${pickup.note}`,
     whatsapp: publicPhone(profile.whatsapp) || "",
     email: publicEmail(profile.email) || ""
   };

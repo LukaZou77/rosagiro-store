@@ -6014,7 +6014,11 @@ legend {
   background: var(--surface);
 }
 
-.store-info-card span {
+.pickup-postal-code {
+  white-space: nowrap;
+}
+
+.store-info-card > span {
   color: var(--brass);
   font-size: 0.74rem;
   font-weight: 950;
