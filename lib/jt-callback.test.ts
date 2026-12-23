@@ -99,6 +99,34 @@ test("valid status and weight, wrong route, malformed and mixed batch", async ()
   assert.deepEqual(saved.map(row => row.kind), ["status", "weight"]);
 });
 
+test("temporary registration transport confirms only a scoped, fresh test example, without writes", async () => {
+  let writes = 0;
+  const save = async () => { writes++; };
+  const nonce = randomBytes(24).toString("hex");
+  const challenge = "?registration=" + nonce;
+  const trial = {
+    JT_CALLBACK_REGISTRATION: JSON.stringify({
+      expires: now + 1200000,
+      tracking: createHash("sha256").update("jt-registration:tracking:" + nonce).digest("hex")
+    })
+  };
+  const sample = () => post(raw, demo, challenge);
+  const receive = (request: Request, settings = trial, instant = now) =>
+    receiveJtCallback(request, "tracking", save, settings, instant);
+  assert.equal((await receive(sample())).status, 200);
+  assert.equal((await receive(sample(), {...env, ...trial})).status, 403);
+  assert.equal((await receive(sample(), trial, now + 1200000)).status, 403);
+  assert.equal((await receive(sample(), trial, now + 300001)).status, 401);
+  assert.equal((await receive(post(raw, demo, "?registration=" + "a".repeat(48)))).status, 403);
+  assert.equal((await receive(post("{}", demo, challenge))).status, 400);
+  assert.equal((await receive(post(raw, demo))).status, 503);
+  const unsigned = sample();
+  unsigned.headers.delete("digest");
+  assert.equal((await receive(unsigned)).status, 401);
+  assert.equal((await receiveJtCallback(sample(), "weight", save, trial, now)).status, 403);
+  assert.equal(writes, 0);
+});
+
 test("rejects oversized, ambiguous and unsupported bodies", async () => {
   assert.equal((await submit(post("x".repeat(524289)))).status, 400);
   const p = post();

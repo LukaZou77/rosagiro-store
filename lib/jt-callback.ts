@@ -88,7 +88,12 @@ function sampleShape(body: string, kind: JtKind) {
       return "valid";
     } catch {
       const keys = ["billCode", "billCodes", "details", "txlogisticId", "jtOrderId", "scanType",
-        "time", "height", "length", "width", "packageInsideChargeWeight", "weight", "data"];
+        "time", "height", "length", "width", "packageInsideChargeWeight", "weight", "data",
+        "code", "msg", "orderId", "orderStatus", "status", "orderNo", "orderCode", "waybillCode",
+        "waybillNo", "billNo", "trackingNo", "logisticId", "txLogisticId", "bizContent", "list",
+        "orders", "order", "orderList", "logistics", "detail", "orderInfos", "orderInfo", "scanTime",
+        "statusCode", "statusTime", "orderTime", "eventType", "eventTime", "timestamp", "carrierCode",
+        "customerCode", "customerOrderId", "logisticsId", "trackingNumber", "orderStatusList"];
       const present = keys.filter(k => Object.hasOwn(sample, k));
       const scan = Array.isArray(sample.details) && sample.details[0];
       if (scan && typeof scan === "object") {
@@ -97,7 +102,7 @@ function sampleShape(body: string, kind: JtKind) {
         if ("scanType" in scan) present.push("eventType");
         if ("scanCode" in scan) present.push("eventCode");
       }
-      return present.join("-") || "unknown";
+      return present.join("-") || ("unknown-" + Math.min(50, Object.keys(sample).length));
     }
   } catch {
     return "json";
@@ -113,6 +118,34 @@ function rowFor(kind: JtKind, accountRef: string, event: JtEvent): JtRow {
     occurredAt: occurredAt === null ? null : new Date(occurredAt) };
 }
 
+// J&T's registration console sends its own test fixtures, separately from
+// signed business notifications. Authenticate a short-lived per-URL test
+// challenge, verify the posted sample format and discard it. This diagnostic
+// has no persistence dependency and cannot run alongside live credentials.
+async function registrationTest(request: Request, kind: JtKind, challenge: string, env: Env, now: number) {
+  const reject = (status: number) =>
+    Response.json({ code: "0", msg: "rejected", data: null }, { status, headers });
+  if (env.JT_CALLBACK_ACCOUNT || env.JT_CALLBACK_PRIVATE_KEY) return reject(403);
+  try {
+    const trial = JSON.parse(env.JT_CALLBACK_REGISTRATION || "null");
+    if (!Number.isSafeInteger(trial?.expires) || trial.expires <= now ||
+        trial.expires - now > 30 * 60_000 || !/^[a-f0-9]{64}$/.test(trial[kind])) return reject(403);
+    const reference = sha256("jt-registration:" + kind + ":" + challenge);
+    if (!timingSafeEqual(Buffer.from(trial[kind]), Buffer.from(reference))) return reject(403);
+    const time = request.headers.get("timestamp") ?? "";
+    if (!/^\d{13}$/.test(time) || Math.abs(Number(time) - now) > MAX_SKEW ||
+        !/^[A-Za-z0-9+/]{22}==$/.test(request.headers.get("digest") ?? "")) return reject(401);
+    const raw = await readForm(request);
+    if (!raw) return reject(400);
+    const shape = sampleShape(raw, kind);
+    console.info("jt.sandbox", kind, "registration:" + shape);
+    if (shape !== "valid") return reject(400);
+    return Response.json({ code: "1", msg: "success", data: "SUCCESS" }, { headers });
+  } catch {
+    return reject(400);
+  }
+}
+
 export async function receiveJtCallback(
   request: Request, kind: JtKind, save: Save, env: Env = process.env, now = Date.now()
 ) {
@@ -124,11 +157,13 @@ export async function receiveJtCallback(
     return Response.json({ code: "0", msg: "rejected", data: null }, { status, headers });
   }
   if (request.method !== "POST") return failure(405, "method");
-  if (search && !sandbox) return failure(400, "query");
+  const challenge = /^\?registration=([a-f0-9]{48})$/.exec(search)?.[1];
+  if (search && !sandbox && !challenge) return failure(400, "query");
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (type !== "application/x-www-form-urlencoded") return failure(415, "format");
   if (!request.headers.get("digest") || !request.headers.get("apiAccount") ||
       !request.headers.get("timestamp")) return failure(401, "headers");
+  if (challenge) return registrationTest(request, kind, challenge, env, now);
   const production = config(env.JT_CALLBACK_ACCOUNT, env.JT_CALLBACK_PRIVATE_KEY);
   const auth = sandbox ? testConfig(env, now) : production;
   if (!auth || (sandbox && (auth.account === production?.account || auth.key === production?.key)))
