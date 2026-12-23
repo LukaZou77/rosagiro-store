@@ -232,6 +232,26 @@
 .review li button:hover b { text-decoration: underline; }
 .review svg { flex-shrink: 0; color: var(--promo-deep); }
 .review small { display: block; margin-top: 3px; font-size: .82rem; color: #674655; }
+.adjustment {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 10px 8px;
+  border-inline-start: 2px solid #e8cbd2;
+  color: #674655;
+}
+.adjustment strong { color: var(--ink); }
+.adjustmentQuantity { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-bottom: 3px; }
+.review .adjustment button {
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: white;
+  color: var(--promo-deep);
+  font-weight: 750;
+}
 .review p { margin: 4px 0 10px; }
 .review > div { display: flex; gap: 4px 12px; flex-wrap: wrap; }
 .review > div button { justify-content: center; color: var(--promo-deep); font-weight: 700; }

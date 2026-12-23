@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { ChevronRight, Clock3, ListPlus, Trash2 } from "lucide-react";
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { completionPlans, type CompletionPlan } from "@/lib/cart-completion-plans";
+import { matchesPackageAdjustment, packageAdjustment } from "@/lib/cart-package-adjustment";
 import type { CartSummary, CartSummaryLine } from "@/lib/cart-summary";
 import { money } from "@/lib/money";
 import { trackShoppingStage } from "@/lib/shopping-journey-client";
 import { cartContentsLabel, isKitDisplay, isStoreSalesLot, referenceQuantityUnit, salesLotNote } from "@/lib/store-sales-lot";
-import { roundUpToWholesalePackage } from "@/lib/wholesale-order";
+import { MAX_WHOLESALE_ORDER_TOTAL_CENTS, wholesaleOrderTotalLimitNotice } from "@/lib/wholesale-order";
 import { normalizeCartLines, readCart, writeCart, type CartLine } from "./CartCount";
 import { applyEdits, edit, matchesQuote, type Basket, type CartEdit } from "./CartEditing";
 import { CartInquiry } from "./CartInquiry";
@@ -58,12 +59,6 @@ function saveChanges(key: string, before: Basket, next: Basket) {
   }
 }
 
-export function adjustedQuantity(line: CartSummaryLine) {
-  if ((line.available && line.packageValid) || !line.active || !line.packagePriceCents) return 0;
-  const next = roundUpToWholesalePackage(line.requestedQuantity, line.packagePieces, line.quantityLimit);
-  return next !== line.requestedQuantity ? next : 0;
-}
-
 type RowProps = {
   line: CartSummaryLine;
   drawer: boolean;
@@ -76,7 +71,6 @@ type RowProps = {
 
 const CartRow = memo(function CartRow({ line, drawer, selected, editing, toggle, move, close }: RowProps) {
   const pieces = line.packagePieces;
-  const adjusted = adjustedQuantity(line);
   const lot = line.referenceUnit === "lote";
   const issue = !line.available || !line.packageValid;
   const rows = [{ slug: line.slug, quantity: line.requestedQuantity }];
@@ -115,22 +109,18 @@ const CartRow = memo(function CartRow({ line, drawer, selected, editing, toggle,
       <CartInquiry lines={[line]} single />
     </div>}
     <div className={styles.bottom}>
-      {adjusted ? <button type="button" className="button secondary cart-line-adjust" onClick={() => {
-        const cart = readCart();
-        if (cart.some(item => item.slug === line.slug && item.quantity === line.requestedQuantity)) {
-          writeCart(cart.map(item => item.slug === line.slug ? { ...item, quantity: adjusted } : item));
-        }
-      }}>Ajustar para {adjusted} un.</button> : !issue ? <CartQuantity line={line} /> : null}
+      {!issue && <CartQuantity line={line} />}
       {line.lineTotalCents > 0 && <strong>{money(line.lineTotalCents)}</strong>}
     </div>
   </article>;
 });
 
-function ReviewItems({ summary, drawer, disabled, move }: {
+function ReviewItems({ summary, drawer, disabled, move, adjust }: {
   summary: CartSummary;
   drawer: boolean;
   disabled: boolean;
   move: RowProps["move"];
+  adjust: (line: CartSummaryLine) => void;
 }) {
   const [pendingQuote, setPendingQuote] = useState<CartSummary | null>(null);
   const issues = summary.lines.filter(line => !line.available || !line.packageValid);
@@ -143,8 +133,15 @@ function ReviewItems({ summary, drawer, disabled, move }: {
     <h3 id={panelId + "-title"}>{title} para continuar</h3>
     <ul>
       {issues.map(line => {
-        const adjustment = adjustedQuantity(line);
+        const adjustment = packageAdjustment(line);
+        const exceedsLimit = adjustment && summary.subtotalCents + adjustment.totalCents > MAX_WHOLESALE_ORDER_TOTAL_CENTS;
+        function quantityLabel(quantity: number) {
+          const label = line.referenceUnit === "lote" ? `${quantity} ${referenceQuantityUnit(line.slug)}`
+            : cartContentsLabel(line.slug, quantity, line.packagePieces);
+          return quantity === 1 ? label.replace(/s$/, "") : label;
+        }
         const target = (drawer ? "quick-item-" : "cart-item-") + line.slug;
+        const descriptionId = panelId + "-offer-" + line.slug;
         return <li key={line.slug}>
           <button type="button" onClick={() => {
             const row = document.getElementById(target);
@@ -152,10 +149,22 @@ function ReviewItems({ summary, drawer, disabled, move }: {
             row?.scrollIntoView({ block: "center" });
           }}>
             <span><b>{line.name}</b>
-              <small>{adjustment ? `Ajuste de ${line.requestedQuantity} para ${adjustment} un.` : line.warning || "Indisponível"}</small>
+              <small>{line.warning || (adjustment ? "Ajuste a quantidade para a embalagem atual." : "Indisponível")}</small>
             </span>
             <ChevronRight aria-hidden size={18} />
           </button>
+          {exceedsLimit ? <small className={styles.adjustment}>{wholesaleOrderTotalLimitNotice}</small> : adjustment && <div className={styles.adjustment}>
+            <div id={descriptionId}>
+              <div className={styles.adjustmentQuantity}>
+                <span>No carrinho: {quantityLabel(line.requestedQuantity)}</span><span aria-hidden="true">→</span>
+                <strong>Após ajuste: {quantityLabel(adjustment.quantity)}</strong>
+              </div>
+              <div>Total deste item após o ajuste: <strong>{money(adjustment.totalCents)}</strong></div>
+            </div>
+            <button type="button" disabled={disabled} aria-describedby={descriptionId} onClick={() => adjust(line)}>
+              Confirmar ajuste para {quantityLabel(adjustment.quantity)}
+            </button>
+          </div>}
         </li>;
       })}
     </ul>
@@ -209,7 +218,7 @@ function Editor({ cart, summary, loading, refresh, close, scope, confirm, sugges
   const inFlight = useRef<AbortController | null>(null);
   const alert = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDetailsElement>(null);
-  useEffect(() => () => { inFlight.current?.abort(); inFlight.current = null; }, []);
+  useLayoutEffect(() => () => { inFlight.current?.abort(); inFlight.current = null; }, []);
   useEffect(() => { if (notice) alert.current?.focus(); }, [notice]);
   const toggle = useCallback((slug: string) => select(previous => {
     const next = new Set(previous);
@@ -248,6 +257,57 @@ function Editor({ cart, summary, loading, refresh, close, scope, confirm, sugges
     apply(basket, changes, save ? "Itens guardados para depois." : "Itens removidos do pedido.");
   }, [apply, storageKey]);
 
+  async function withFreshCart(next: CartLine[], errorMessage: string, verified: (fresh: CartSummary) => void) {
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setBusy(true);
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const fresh = await reviewCart(next, controller.signal);
+      if (inFlight.current !== controller) return;
+      if (controller.signal.aborted) throw new Error(errorMessage);
+      verified(fresh);
+    } catch {
+      if (inFlight.current === controller) setNotice({ text: errorMessage, error: true });
+    } finally {
+      clearTimeout(timer);
+      if (inFlight.current === controller) {
+        inFlight.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function adjust(line: CartSummaryLine) {
+    if (!scope || inFlight.current) return;
+    const proposal = packageAdjustment(line);
+    const basket = { cart: readCart(), later: parseLater(readLater(storageKey)) };
+    if (!proposal || JSON.stringify(basket.cart) !== JSON.stringify(cart) ||
+        !basket.cart.some(item => item.slug === line.slug && item.quantity === line.requestedQuantity)) {
+      setNotice({ text: "O pedido mudou. Confira a quantidade antes de ajustar.", error: true });
+      return;
+    }
+    const changes = [edit(basket, { slug: line.slug, cart: proposal.quantity - line.requestedQuantity, later: 0 })];
+    const next = applyEdits(basket, changes);
+    if (!next) {
+      setNotice({ text: "Confira os limites de quantidade.", error: true });
+      return;
+    }
+    await withFreshCart(next.cart, "Não foi possível conferir o ajuste. Tente novamente.", fresh => {
+      if (fresh.orderLimitNotice || fresh.subtotalCents > MAX_WHOLESALE_ORDER_TOTAL_CENTS) {
+        setNotice({ text: wholesaleOrderTotalLimitNotice, error: true });
+        refresh();
+        return;
+      }
+      if (!matchesPackageAdjustment(line, fresh.lines.find(item => item.slug === line.slug))) {
+        setNotice({ text: "O preço, a embalagem ou a disponibilidade mudou. Confira a nova quantidade e o valor antes de confirmar.", error: true });
+        refresh();
+        return;
+      }
+      apply(basket, changes, "Quantidade ajustada no carrinho.");
+    });
+  }
+
   async function addChecked(changes: CartEdit[], plan?: CompletionPlan) {
     if (inFlight.current) return;
     const basket = { cart, later };
@@ -256,13 +316,7 @@ function Editor({ cart, summary, loading, refresh, close, scope, confirm, sugges
       setNotice({ text: "Confira os limites de quantidade.", error: true });
       return;
     }
-    const controller = new AbortController();
-    inFlight.current = controller;
-    setBusy(true);
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const fresh = await reviewCart(next.cart, controller.signal);
-      if (inFlight.current !== controller) return;
+    await withFreshCart(next.cart, "Não foi possível conferir os itens. Tente adicionar de novo.", fresh => {
       const quotes = [...(summary?.lines ?? []), ...(plan?.items ?? saved.summary?.lines.filter(
         line => changes.some(change => change.before.slug === line.slug)) ?? [])];
       if (!matchesQuote(next.cart, fresh, quotes) || (plan && (!fresh.minimumReached ||
@@ -275,15 +329,7 @@ function Editor({ cart, summary, loading, refresh, close, scope, confirm, sugges
       if (apply(basket, changes, plan ? "Sugestão adicionada ao pedido." : "Produto de volta ao pedido.")) {
         trackShoppingStage("cart_add");
       }
-    } catch {
-      if (inFlight.current === controller) setNotice({ text: "Não foi possível conferir os itens. Tente adicionar de novo.", error: true });
-    } finally {
-      clearTimeout(timer);
-      if (inFlight.current === controller) {
-        inFlight.current = null;
-        setBusy(false);
-      }
-    }
+    });
   }
 
   useImperativeHandle(confirm, () => (plan, before, customerId) => {
@@ -312,7 +358,7 @@ function Editor({ cart, summary, loading, refresh, close, scope, confirm, sugges
       <button type="button" aria-label="Fechar aviso" onClick={() => setNotice(null)}>×</button>
     </div>}
     {lines.length > 0 && <>
-      {summary && !loading && <ReviewItems summary={summary} drawer={!!close} disabled={busy || !scope} move={move} />}
+      {summary && !loading && <ReviewItems summary={summary} drawer={!!close} disabled={busy || !scope} move={move} adjust={adjust} />}
       <div className={styles.bar}>
         <span aria-live="polite"><b>{lines.length} {lines.length === 1 ? "SKU" : "SKUs"}</b> · {packs} emb. · {units} un.</span>
         <button type="button" aria-pressed={!!selection} onClick={() => select(selection ? null : new Set())}>

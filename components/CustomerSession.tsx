@@ -49,7 +49,15 @@ function readStoredCustomer() {
   }
 }
 
+// A private tab may accept identification but refuse localStorage. Such an
+// identity is only valid in this document and cannot resume a saved addition.
+let temporaryOwner = "";
+export function isTemporaryCartOwner(owner: string) {
+  return temporaryOwner === owner;
+}
+
 function writeStoredCustomer(customer: CustomerSession) {
+  temporaryOwner = "";
   try { localStorage.setItem(
     CUSTOMER_SESSION_KEY,
     JSON.stringify({
@@ -58,7 +66,10 @@ function writeStoredCustomer(customer: CustomerSession) {
     } satisfies StoredCustomerSession)
   );
     return true;
-  } catch { return false; /* Private browsing still supports this in-memory session. */ }
+  } catch {
+    temporaryOwner = "customer:" + customer.id;
+    return false;
+  }
 }
 
 function cleanPhoneInput(value: string) {
@@ -100,6 +111,7 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key && event.key !== CUSTOMER_SESSION_KEY) return;
+      temporaryOwner = "";
       const next = readStoredCustomer();
       setCustomer(next);
       setName(next?.name ?? "");

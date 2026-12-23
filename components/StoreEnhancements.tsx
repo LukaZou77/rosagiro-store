@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { notifyQuickPurchaseOpen, openQuickCart, readCart, useCart, type CartLine } from "./CartCount";
 import { useContinuous, useShopScope } from "./ShopScope";
+import { AdditionStatus } from "./PendingAdditions";
 import { ShoppingLibrary } from "./ShoppingLibrary";
 import { show } from "@/lib/shopping-library-client";
 import { missingLines, parseDraft } from "@/lib/restore-shopping";
@@ -229,6 +230,7 @@ export function StoreEnhancements(){
   const eligible=path==="/"||detail||path==="/promocoes"||path==="/minha-selecao"||path.startsWith("/categoria/");
   return <>
     <Suspense fallback={null}><Navigation/></Suspense>
+    <AdditionStatus/>
     <ShoppingLibrary/>
     {scope&&eligible?<BasketProgress key={scope} scope={scope} detail={detail} home={path==="/"}/>:null}
   </>;

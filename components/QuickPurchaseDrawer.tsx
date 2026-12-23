@@ -10,6 +10,7 @@ import { useCartReview } from "./CartReview";
 import { ContinuousSwitch } from "@/components/StoreEnhancements";
 import styles from "./CartEditor.module.css";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
+import { AdditionStatus, useChecking } from "./PendingAdditions";
 import { CustomerCheckoutButton } from "@/components/CustomerSession";
 import { closeStoreDialog, trapStoreDialogFocus } from "@/components/storeDialog";
 import { completionPlans } from "@/lib/cart-completion-plans";
@@ -23,6 +24,7 @@ const empty: CartLine[] = [];
 export function QuickPurchaseDrawer() {
   const pathname = usePathname();
   const cart = useCart();
+  const checkingAdd = useChecking();
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDialogElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -132,6 +134,7 @@ export function QuickPurchaseDrawer() {
           </header>
 
           <div className="quick-drawer-body">
+            {drawerOpen && <AdditionStatus drawer />}
             {!cart.length ? (
               <div className="quick-empty">
                 <strong>Pedido vazio</strong>
@@ -157,7 +160,7 @@ export function QuickPurchaseDrawer() {
                   <div className="minimum-order-meter" aria-hidden="true">
                     <span style={{ width: `${progress}%` }} />
                   </div>
-                  <p aria-live="polite">{loading ? "Conferindo pedido..." : summary.orderLimitNotice ? summary.orderLimitNotice
+                  <p aria-live="polite">{checkingAdd || loading ? "Conferindo pedido..." : summary.orderLimitNotice ? summary.orderLimitNotice
                     : issues.length && summary.minimumReached ? "Mínimo atingido. Revise os itens abaixo."
                     : summary.minimumReached
                     ? "Pedido mínimo para atacado atingido."
@@ -215,10 +218,10 @@ export function QuickPurchaseDrawer() {
             ) : hasValidLines ? (
               <CustomerCheckoutButton
                 className="button primary wide"
-                disabled={loading || !summary?.minimumReached || !summary?.packageReady}
+                disabled={checkingAdd || loading || !summary?.minimumReached || !summary?.packageReady}
                 onProceed={closeDrawer}
               >
-                {loading ? "Conferindo pedido..." : summary?.orderLimitNotice ? "Reduza a quantidade" : !summary?.packageReady ? "Ajuste o pedido" : summary.minimumReached ? "Continuar pedido" : "Complete o pedido mínimo"}
+                {checkingAdd || loading ? "Conferindo pedido..." : summary?.orderLimitNotice ? "Reduza a quantidade" : !summary?.packageReady ? "Ajuste o pedido" : summary.minimumReached ? "Continuar pedido" : "Complete o pedido mínimo"}
               </CustomerCheckoutButton>
             ) : (
               <span className="button primary wide disabled" aria-disabled="true">

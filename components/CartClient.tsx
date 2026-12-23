@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { readCart, useCart } from "./CartCount";
 import { rememberCart } from "./CartReminder";
 import { useShopScope } from "./ShopScope";
+import { useChecking } from "./PendingAdditions";
 import { CartEditor } from "./CartEditor";
 import { CartInquiry } from "./CartInquiry";
 import { useCartReview } from "./CartReview";
@@ -38,8 +39,9 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
   const issueCount = verified?.lines.filter(line => !line.available || !line.packageValid).length ?? 0;
   const requiresReview = Boolean(issueCount || summary?.orderLimitNotice);
   const reviewLabel = issueCount === 1 ? "Revisar 1 item" : `Revisar ${issueCount} itens`;
-  const checkoutDisabled = loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
-  const checkoutLabel = loading
+  const checkingAdd = useChecking();
+  const checkoutDisabled = checkingAdd || loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
+  const checkoutLabel = checkingAdd || loading
     ? "Conferindo pedido..."
     : error
       ? "Resumo indisponível"

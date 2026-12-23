@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
 import { AssistedTransfer } from "@/components/AssistedTransfer";
 import { cartLineKey, readCart, recordPackages, useCart, writeCart } from "@/components/CartCount";
+import { checking, useChecking } from "@/components/PendingAdditions";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
 import { useCustomerSession } from "@/components/CustomerSession";
@@ -137,6 +138,7 @@ export function CheckoutClient({
   const whatsappPhone = useWhatsAppPhone();
   const cart = useCart();
   const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
+  const checkingAdd = useChecking();
   const { customer, requireCustomerSession } = useCustomerSession();
   const [contact, setContact] = useState(emptyContact);
   const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
@@ -1019,6 +1021,10 @@ export function CheckoutClient({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (checking()) {
+      setError("Aguarde a confirmação dos itens no carrinho.");
+      return;
+    }
     if (composingRef.current || compositionEnterRef.current || !recoveryReady || submittingRef.current || getCheckoutRecovery().recovery) return;
     if (activeStep !== "payment") {
       goToNextStep();
@@ -1599,7 +1605,7 @@ export function CheckoutClient({
               <button
                 className="button primary wide"
                 type="submit"
-                disabled={!recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightSeparateAccepted || addressLookupPending}
+                disabled={checkingAdd || !recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightSeparateAccepted || addressLookupPending}
               >
                 {submitting ? "Criando pedido..." : submitLabel}
               </button>
@@ -1668,7 +1674,8 @@ export function CheckoutClient({
             !items.length ||
             !minimumReached ||
             !packageReady ||
-            (activeStep !== "contact" && addressLookupPending) ||
+              checkingAdd ||
+              (activeStep !== "contact" && addressLookupPending) ||
             (activeStep === "payment" && !freightSeparateAccepted)
           }
           onClick={handleMobileCheckoutAction}
