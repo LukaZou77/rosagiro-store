@@ -88,12 +88,7 @@ function sampleShape(body: string, kind: JtKind) {
       return "valid";
     } catch {
       const keys = ["billCode", "billCodes", "details", "txlogisticId", "jtOrderId", "scanType",
-        "time", "height", "length", "width", "packageInsideChargeWeight", "weight", "data",
-        "code", "msg", "orderId", "orderStatus", "status", "orderNo", "orderCode", "waybillCode",
-        "waybillNo", "billNo", "trackingNo", "logisticId", "txLogisticId", "bizContent", "list",
-        "orders", "order", "orderList", "logistics", "detail", "orderInfos", "orderInfo", "scanTime",
-        "statusCode", "statusTime", "orderTime", "eventType", "eventTime", "timestamp", "carrierCode",
-        "customerCode", "customerOrderId", "logisticsId", "trackingNumber", "orderStatusList"];
+        "time", "height", "length", "width", "packageInsideChargeWeight", "weight", "data"];
       const present = keys.filter(k => Object.hasOwn(sample, k));
       const scan = Array.isArray(sample.details) && sample.details[0];
       if (scan && typeof scan === "object") {
@@ -102,7 +97,7 @@ function sampleShape(body: string, kind: JtKind) {
         if ("scanType" in scan) present.push("eventType");
         if ("scanCode" in scan) present.push("eventCode");
       }
-      return present.join("-") || ("unknown-" + Math.min(50, Object.keys(sample).length));
+      return present.join("-") || "unknown";
     }
   } catch {
     return "json";
@@ -118,11 +113,16 @@ function rowFor(kind: JtKind, accountRef: string, event: JtEvent): JtRow {
     occurredAt: occurredAt === null ? null : new Date(occurredAt) };
 }
 
-// The registration console sends the same static test packet twice, once
-// during a scoped sandbox trial, then to the unsuffixed URL before issuing
-// production credentials. Only an exact duplicate of an observed test packet
-// can be acknowledged in this short window. Live routes never consult it.
-const samples = new Map<JtKind, { fingerprint: string; expires: number }>();
+// Stable public routing labels for J&T. A label never authorizes storing a notification.
+const channels: Record<JtKind, string> = {
+  tracking: "acbaf71cf0a65cec5a3b172ffcc06edbd4f31ae095c7fe3c353940c16e5e4c57",
+  status: "d610622ea95dbf3685be40994c22dcbcf6f441153cfdbb44b3cd07d9a8fffa4c",
+  weight: "8487c0b27bd37e595d88ec5e08181727af7ae6dbbb3598043c4ba36be11268e0",
+};
+function isChannel(kind: JtKind, search: string) {
+  const route = /^\?channel=([a-f0-9]{48})$/.exec(search)?.[1];
+  return !!route && sha256("rg-jt-channel:" + kind + ":" + route) === channels[kind];
+}
 
 function testPacket(kind: JtKind, raw: string) {
   const shape = sampleShape(raw, kind);
@@ -154,39 +154,30 @@ function testPacket(kind: JtKind, raw: string) {
   }
 }
 
-async function registrationTest(request: Request, kind: JtKind, challenge: string | undefined, env: Env, now: number) {
+// Before issuing a key, the J&T portal checks connectivity to the final URL.
+// Enrollment is strictly time limited and disabled with any live configuration.
+// This no-storage check is separate from the signed callback handler.
+async function checkEnrollment(request: Request, kind: JtKind, env: Env, now: number) {
   const reject = (status: number) =>
     Response.json({ code: "0", msg: "rejected", data: null }, { status, headers });
   if (env.JT_CALLBACK_ACCOUNT || env.JT_CALLBACK_PRIVATE_KEY) return reject(403);
   try {
     const trial = JSON.parse(env.JT_CALLBACK_REGISTRATION || "null");
     if (!Number.isSafeInteger(trial?.expires) || trial.expires <= now ||
-        trial.expires - now > 30 * 60_000 || !/^[a-f0-9]{64}$/.test(trial[kind])) return reject(challenge ? 403 : 503);
-    if (challenge) {
-      const reference = sha256("jt-registration:" + kind + ":" + challenge);
-      if (!timingSafeEqual(Buffer.from(trial[kind]), Buffer.from(reference))) return reject(403);
-    }
+        trial.expires - now > 30 * 60_000 || !/^[a-f0-9]{64}$/.test(trial[kind])) return reject(503);
     const time = request.headers.get("timestamp") ?? "";
-    const digest = request.headers.get("digest") ?? "";
-    const account = request.headers.get("apiAccount") ?? "";
-    if (!/^\d{13}$/.test(time) || Math.abs(Number(time) - now) > MAX_SKEW ||
-        !/^[A-Za-z0-9+/]{22}==$/.test(digest)) return reject(401);
+    if (request.headers.get("x-vercel-ip-country") !== "BR" ||
+        !request.headers.get("user-agent")?.startsWith("Apache-HttpClient/") ||
+        !/^\d{13}$/.test(time) || Math.abs(Number(time) - now) > MAX_SKEW ||
+        !/^[A-Za-z0-9+/]{22}==$/.test(request.headers.get("digest") ?? "")) {
+      console.info("jt.sandbox", kind, "registration-format-mismatch");
+      return reject(401);
+    }
     const raw = await readForm(request);
     if (!raw) return reject(400);
-    const fingerprint = sha256(JSON.stringify([trial[kind], kind, account, digest, raw]));
-    if (challenge) {
-      const shape = testPacket(kind, raw);
-      console.info("jt.sandbox", kind, "registration:" + shape);
-      if (shape !== "valid" && shape !== "test-envelope") return reject(400);
-      samples.set(kind, { fingerprint, expires: Math.min(now + 600000, trial.expires) });
-    } else {
-      const record = samples.get(kind);
-      if (!record || record.expires <= now || !timingSafeEqual(Buffer.from(record.fingerprint), Buffer.from(fingerprint))) {
-        console.info("jt.sandbox", kind, record ? "sample-different" : "sample-not-in-memory");
-        return reject(503);
-      }
-      console.info("jt.sandbox", kind, "same-sandbox-test-packet");
-    }
+    const shape = testPacket(kind, raw);
+    console.info("jt.sandbox", kind, "enrollment:" + shape);
+    if (shape !== "valid" && shape !== "test-envelope") return reject(400);
     return Response.json({ code: "1", msg: "success", data: "SUCCESS" }, { headers });
   } catch {
     return reject(400);
@@ -204,14 +195,14 @@ export async function receiveJtCallback(
     return Response.json({ code: "0", msg: "rejected", data: null }, { status, headers });
   }
   if (request.method !== "POST") return failure(405, "method");
-  const challenge = /^\?registration=([a-f0-9]{48})$/.exec(search)?.[1];
-  if (search && !sandbox && !challenge) return failure(400, "query");
+  const channel = isChannel(kind, search);
+  if (search && !sandbox && !channel) return failure(400, "query");
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (type !== "application/x-www-form-urlencoded") return failure(415, "format");
   if (!request.headers.get("digest") || !request.headers.get("apiAccount") ||
       !request.headers.get("timestamp")) return failure(401, "headers");
-  if (challenge || (!search && env.JT_CALLBACK_REGISTRATION && !env.JT_CALLBACK_ACCOUNT && !env.JT_CALLBACK_PRIVATE_KEY)) {
-    return registrationTest(request, kind, challenge, env, now);
+  if (channel && env.JT_CALLBACK_REGISTRATION && !env.JT_CALLBACK_ACCOUNT && !env.JT_CALLBACK_PRIVATE_KEY) {
+    return checkEnrollment(request, kind, env, now);
   }
   const production = config(env.JT_CALLBACK_ACCOUNT, env.JT_CALLBACK_PRIVATE_KEY);
   const auth = sandbox ? testConfig(env, now) : production;

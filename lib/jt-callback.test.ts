@@ -99,45 +99,6 @@ test("valid status and weight, wrong route, malformed and mixed batch", async ()
   assert.deepEqual(saved.map(row => row.kind), ["status", "weight"]);
 });
 
-test("temporary registration transport confirms only a scoped, fresh test example, without writes", async () => {
-  let writes = 0;
-  const save = async () => { writes++; };
-  const nonce = randomBytes(24).toString("hex");
-  const challenge = "?registration=" + nonce;
-  const trial = {
-    JT_CALLBACK_REGISTRATION: JSON.stringify({
-      expires: now + 1200000,
-      tracking: createHash("sha256").update("jt-registration:tracking:" + nonce).digest("hex")
-    })
-  };
-  const sample = () => post(raw, demo, challenge);
-  const receive = (request: Request, settings = trial, instant = now) =>
-    receiveJtCallback(request, "tracking", save, settings, instant);
-  assert.equal((await receive(sample())).status, 200);
-  assert.equal((await receive(sample(), {...env, ...trial})).status, 403);
-  assert.equal((await receive(sample(), trial, now + 1200000)).status, 403);
-  assert.equal((await receive(sample(), trial, now + 300001)).status, 401);
-  assert.equal((await receive(post(raw, demo, "?registration=" + "a".repeat(48)))).status, 403);
-  assert.equal((await receive(post("{}", demo, challenge))).status, 400);
-  assert.equal((await receive(post(raw, demo))).status, 200);
-  assert.equal((await receive(post(raw + " ", demo))).status, 503);
-  assert.equal((await receive(post(raw, live))).status, 503);
-  assert.equal((await receive(post(raw, demo), { ...env, ...trial })).status, 401);
-  assert.equal((await receive(post(raw, demo, "", now + 600001), trial, now + 600001)).status, 503);
-  const ephemeral = { JT_CALLBACK_REGISTRATION: JSON.stringify({ expires: now + 1000000,
-    status: createHash("sha256").update("jt-registration:status:" + nonce).digest("hex") }) };
-  const shape = JSON.stringify({ waybillNo: "DEMO-1", customerCode: "TEST" });
-  assert.equal((await receiveJtCallback(post(shape, demo), "status", save, ephemeral, now)).status, 503);
-  assert.equal((await receiveJtCallback(post(shape, demo, challenge), "status", save, ephemeral, now)).status, 200);
-  assert.equal((await receiveJtCallback(post(shape, demo), "status", save, ephemeral, now)).status, 200);
-  assert.equal((await receiveJtCallback(post(shape, live), "status", save, env, now)).status, 400);
-  const unsigned = sample();
-  unsigned.headers.delete("digest");
-  assert.equal((await receive(unsigned)).status, 401);
-  assert.equal((await receiveJtCallback(sample(), "weight", save, trial, now)).status, 403);
-  assert.equal(writes, 0);
-});
-
 test("rejects oversized, ambiguous and unsupported bodies", async () => {
   assert.equal((await submit(post("x".repeat(524289)))).status, 400);
   const p = post();
@@ -147,4 +108,14 @@ test("rejects oversized, ambiguous and unsupported bodies", async () => {
   p.headers.set("Content-Type", "application/json");
   assert.equal((await submit(p)).status, 415);
   assert.equal((await submit(new Request(p.url))).status, 405);
+});
+
+test("unknown, mixed or cross-channel addresses cannot authorize delivery", async () => {
+  let writes = 0;
+  for (const search of ["?channel=" + "a".repeat(48), "?channel=fake", "?registration=1",
+    "?channel=wrong&sandbox=1", "?sandbox=1&channel=wrong"]) {
+    const response = await submit(post(raw, live, search), async () => { writes++; });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(writes, 0);
 });
