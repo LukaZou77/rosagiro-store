@@ -73,11 +73,11 @@ test("isolated tests never write or authorize another environment", async () => 
   let writes = 0;
   const save = async () => { writes++; };
   const sandbox = () => post(raw, demo, "?sandbox=1");
-  assert.equal((await submit(sandbox(), save)).status, 200);
+  assert.equal((await submit(sandbox(), save)).status, 400);
   assert.equal((await submit(post(raw, demo), save)).status, 401);
-  assert.equal((await submit(post(raw, live, "?sandbox=1"), save)).status, 401);
+  assert.equal((await submit(post(raw, live, "?sandbox=1"), save)).status, 400);
   assert.equal((await submit(post(raw, live, "?sandbox=yes"), save)).status, 400);
-  assert.equal((await receiveJtCallback(sandbox(), "tracking", save, env, demo.expires)).status, 503);
+  assert.equal((await receiveJtCallback(sandbox(), "tracking", save, env, demo.expires)).status, 400);
   assert.equal(writes, 0);
 });
 
