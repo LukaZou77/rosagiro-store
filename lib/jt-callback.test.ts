@@ -119,7 +119,18 @@ test("temporary registration transport confirms only a scoped, fresh test exampl
   assert.equal((await receive(sample(), trial, now + 300001)).status, 401);
   assert.equal((await receive(post(raw, demo, "?registration=" + "a".repeat(48)))).status, 403);
   assert.equal((await receive(post("{}", demo, challenge))).status, 400);
-  assert.equal((await receive(post(raw, demo))).status, 503);
+  assert.equal((await receive(post(raw, demo))).status, 200);
+  assert.equal((await receive(post(raw + " ", demo))).status, 503);
+  assert.equal((await receive(post(raw, live))).status, 503);
+  assert.equal((await receive(post(raw, demo), { ...env, ...trial })).status, 401);
+  assert.equal((await receive(post(raw, demo, "", now + 600001), trial, now + 600001)).status, 503);
+  const ephemeral = { JT_CALLBACK_REGISTRATION: JSON.stringify({ expires: now + 1000000,
+    status: createHash("sha256").update("jt-registration:status:" + nonce).digest("hex") }) };
+  const shape = JSON.stringify({ waybillNo: "DEMO-1", customerCode: "TEST" });
+  assert.equal((await receiveJtCallback(post(shape, demo), "status", save, ephemeral, now)).status, 503);
+  assert.equal((await receiveJtCallback(post(shape, demo, challenge), "status", save, ephemeral, now)).status, 200);
+  assert.equal((await receiveJtCallback(post(shape, demo), "status", save, ephemeral, now)).status, 200);
+  assert.equal((await receiveJtCallback(post(shape, live), "status", save, env, now)).status, 400);
   const unsigned = sample();
   unsigned.headers.delete("digest");
   assert.equal((await receive(unsigned)).status, 401);

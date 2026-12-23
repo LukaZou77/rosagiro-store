@@ -118,28 +118,75 @@ function rowFor(kind: JtKind, accountRef: string, event: JtEvent): JtRow {
     occurredAt: occurredAt === null ? null : new Date(occurredAt) };
 }
 
-// J&T's registration console sends its own test fixtures, separately from
-// signed business notifications. Authenticate a short-lived per-URL test
-// challenge, verify the posted sample format and discard it. This diagnostic
-// has no persistence dependency and cannot run alongside live credentials.
-async function registrationTest(request: Request, kind: JtKind, challenge: string, env: Env, now: number) {
+// The registration console sends the same static test packet twice, once
+// during a scoped sandbox trial, then to the unsuffixed URL before issuing
+// production credentials. Only an exact duplicate of an observed test packet
+// can be acknowledged in this short window. Live routes never consult it.
+const samples = new Map<JtKind, { fingerprint: string; expires: number }>();
+
+function testPacket(kind: JtKind, raw: string) {
+  const shape = sampleShape(raw, kind);
+  if (kind !== "status" || shape === "valid") return shape;
+  try {
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== "object" || Array.isArray(p)) return shape;
+    const field = (k: string) => typeof p[k] === "string" && /^[a-zA-Z0-9_./:-]{1,64}$/.test(p[k]);
+    const markers = ["waybillStatus", "waybillStatusCode", "waybillStatusName", "waybillTime",
+      "logisticStatus", "logisticsStatus", "logisticTime", "updateTime", "createTime", "orderCreateTime",
+      "operateTime", "operationTime", "pushTime", "changeTime", "collectTime", "deliveryTime",
+      "scanDate", "scanDateTime", "scanTypeId", "scanTypeName", "state", "type", "statusName",
+      "orderState", "orderType", "orderStatusCode", "customerOrderNo", "orderNumber", "orderSn",
+      "expressType", "expressNo", "remark", "reason", "reasonCode", "exceptionCode", "weight",
+      "cancelReason", "cancelTime", "cancelType", "cancelReasonCode", "cancelStatus", "cancelDate",
+      "requestTime", "createDate", "lastUpdateTime", "scanCode", "waybillCode", "orderSource"];
+    const recognized = markers.filter(k => Object.hasOwn(p, k));
+    const report = ["schema", String(Math.min(50, Object.keys(p).length)),
+      field("waybillNo") ? "waybill" : "noWaybill", field("customerCode") ? "customer" : "noCustomer",
+      ...recognized];
+    console.info("jt.sandbox", kind, report.join("-"));
+    // This alternative is only the registration test envelope. It does not
+    // contain the documented fields required for a real order state change.
+    if (Object.hasOwn(p, "customerCode") && field("customerCode") &&
+        Object.hasOwn(p, "waybillNo") && field("waybillNo")) return "test-envelope";
+    return shape;
+  } catch {
+    return shape;
+  }
+}
+
+async function registrationTest(request: Request, kind: JtKind, challenge: string | undefined, env: Env, now: number) {
   const reject = (status: number) =>
     Response.json({ code: "0", msg: "rejected", data: null }, { status, headers });
   if (env.JT_CALLBACK_ACCOUNT || env.JT_CALLBACK_PRIVATE_KEY) return reject(403);
   try {
     const trial = JSON.parse(env.JT_CALLBACK_REGISTRATION || "null");
     if (!Number.isSafeInteger(trial?.expires) || trial.expires <= now ||
-        trial.expires - now > 30 * 60_000 || !/^[a-f0-9]{64}$/.test(trial[kind])) return reject(403);
-    const reference = sha256("jt-registration:" + kind + ":" + challenge);
-    if (!timingSafeEqual(Buffer.from(trial[kind]), Buffer.from(reference))) return reject(403);
+        trial.expires - now > 30 * 60_000 || !/^[a-f0-9]{64}$/.test(trial[kind])) return reject(challenge ? 403 : 503);
+    if (challenge) {
+      const reference = sha256("jt-registration:" + kind + ":" + challenge);
+      if (!timingSafeEqual(Buffer.from(trial[kind]), Buffer.from(reference))) return reject(403);
+    }
     const time = request.headers.get("timestamp") ?? "";
+    const digest = request.headers.get("digest") ?? "";
+    const account = request.headers.get("apiAccount") ?? "";
     if (!/^\d{13}$/.test(time) || Math.abs(Number(time) - now) > MAX_SKEW ||
-        !/^[A-Za-z0-9+/]{22}==$/.test(request.headers.get("digest") ?? "")) return reject(401);
+        !/^[A-Za-z0-9+/]{22}==$/.test(digest)) return reject(401);
     const raw = await readForm(request);
     if (!raw) return reject(400);
-    const shape = sampleShape(raw, kind);
-    console.info("jt.sandbox", kind, "registration:" + shape);
-    if (shape !== "valid") return reject(400);
+    const fingerprint = sha256(JSON.stringify([trial[kind], kind, account, digest, raw]));
+    if (challenge) {
+      const shape = testPacket(kind, raw);
+      console.info("jt.sandbox", kind, "registration:" + shape);
+      if (shape !== "valid" && shape !== "test-envelope") return reject(400);
+      samples.set(kind, { fingerprint, expires: Math.min(now + 600000, trial.expires) });
+    } else {
+      const record = samples.get(kind);
+      if (!record || record.expires <= now || !timingSafeEqual(Buffer.from(record.fingerprint), Buffer.from(fingerprint))) {
+        console.info("jt.sandbox", kind, record ? "sample-different" : "sample-not-in-memory");
+        return reject(503);
+      }
+      console.info("jt.sandbox", kind, "same-sandbox-test-packet");
+    }
     return Response.json({ code: "1", msg: "success", data: "SUCCESS" }, { headers });
   } catch {
     return reject(400);
@@ -163,7 +210,9 @@ export async function receiveJtCallback(
   if (type !== "application/x-www-form-urlencoded") return failure(415, "format");
   if (!request.headers.get("digest") || !request.headers.get("apiAccount") ||
       !request.headers.get("timestamp")) return failure(401, "headers");
-  if (challenge) return registrationTest(request, kind, challenge, env, now);
+  if (challenge || (!search && env.JT_CALLBACK_REGISTRATION && !env.JT_CALLBACK_ACCOUNT && !env.JT_CALLBACK_PRIVATE_KEY)) {
+    return registrationTest(request, kind, challenge, env, now);
+  }
   const production = config(env.JT_CALLBACK_ACCOUNT, env.JT_CALLBACK_PRIVATE_KEY);
   const auth = sandbox ? testConfig(env, now) : production;
   if (!auth || (sandbox && (auth.account === production?.account || auth.key === production?.key)))
