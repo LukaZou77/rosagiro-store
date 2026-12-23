@@ -6,7 +6,8 @@ import { CatalogPagePicker } from "@/components/CatalogPagePicker";
 import { StoreShell } from "@/components/StoreShell";
 import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
-import { CATALOG_PAGE_SIZE, getActiveBrandSummary, getCategories, getProductPage } from "@/lib/catalog";
+import { CATALOG_PAGE_SIZE, getActiveBrandSummary, getCategories, getProduct, getProductPage } from "@/lib/catalog";
+import { isisMousseLink } from "@/lib/isis-mousse-link";
 import {
   MIN_INDEXABLE_BRAND_PRODUCTS,
   brandIntroText,
@@ -129,6 +130,7 @@ export default async function BrandPage({ params, searchParams }: PageProps) {
   if (requestedPage > Math.max(1, productPage.totalPages)) notFound();
 
   const intro = brandIntroText(brand.name, productPage.total);
+  const mousseHref = await isisMousseLink(brand.slug, requestedPage, productPage.products, getProduct);
   const whatsappHref = buildGeneralWhatsAppHref(storeProfile.whatsapp);
 
   return (
@@ -150,7 +152,14 @@ export default async function BrandPage({ params, searchParams }: PageProps) {
         </IntentLink>
         <p className="eyebrow">Marca no atacado</p>
         <h1>{brand.name} no atacado para revenda</h1>
-        <p>{intro}</p>
+        <p>
+          {intro}
+          {mousseHref ? (
+            <> Além da mousse IS1035, consulte a <IntentLink className="catalog-guide-link" href={mousseHref}>
+              mousse de limpeza IS104 com ácido hialurônico
+            </IntentLink>.</>
+          ) : null}
+        </p>
         <div className="catalog-service-bar">
           <span>{productPage.products.some(item => choiceUnit(item.slug))
             ? `Pedido mínimo ${wholesaleMinimumOrderLabel} para compras no atacado. Nos itens com opções, escolha a referência na página do produto. Respeite a quantidade indicada por caixa ou lote.`

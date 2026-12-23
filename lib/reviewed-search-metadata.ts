@@ -1,6 +1,8 @@
 import type { CatalogProduct } from "@/lib/catalog";
 import { createHash } from "node:crypto";
 import { requiresCatalogConfirmation } from "./catalog-review";
+import { reviewedCopy } from "./product-copy-reviewed";
+import snippetCopy from "./reviewed-search-snippets.json";
 import consultationCopy from "./reviewed-consultation-search.json";
 import data from "./reviewed-search-data.json";
 import catalogSkus from "./reviewed-catalog-skus.json";
@@ -12,6 +14,7 @@ const summaries = new Map<string, Identity & { label: string }>(Object.entries(d
 const skus = new Map(Object.entries(data.skus));
 const packCopy = new Map(Object.entries(packs));
 const consultations = new Map<string, { source: string; description: string }>(Object.entries(consultationCopy));
+const snippets = new Map(Object.entries(snippetCopy));
 
 // An editorial description is valid only for the reviewed listing and variants.
 // Hash just these fields so we don't ship duplicate supplier copy and photo URLs.
@@ -44,6 +47,23 @@ function matches(product: CatalogProduct, entry: Identity) {
 export function reviewedSearchMetadata(product: CatalogProduct, title: string, description: string) {
   const current = { title, description };
   if (!product.active || product.promotionEnabled) return current;
+  // Use the photo-reviewed identity and the actual order pack, never quantities in a photo.
+  // Only extend the two standard live purchase sentences. Keep price, status and minimum intact.
+  const snippet = snippets.get(product.slug);
+  if (snippet && product.promotionPackagePriceCents == null && product.stockStatus === "Em estoque"
+    && !product.gtin && product.skus.length === 0 && product.gallery.length === 1 && product.gallery[0] === product.image
+    && product.brand.name === snippet.brand && product.volume === snippet.volume
+    && product.baseBoxPieces === snippet.qty && reviewedCopy(product)
+    && (title === product.name || title === `${product.name} | ${product.brand.name}`)
+    && description.startsWith(product.name)) {
+    const terms = description.slice(product.name.length).match(
+      /^(?: no atacado)?\. (R\$ [\d.]+,\d{2} por embalagem)((?:, disponível|\. Disponível) para pedido\. Pedido mínimo R\$ [\d.]+,\d{2}\.)$/
+    );
+    if (terms) {
+      const text = `${snippet.lead}. ${terms[1]} com ${snippet.qty} ${snippet.unit}${terms[2]}`;
+      if (text.length <= 130) return { title: snippet.title, description: text };
+    }
+  }
   const consultation = consultations.get(product.slug);
   if (consultation && product.promotionPackagePriceCents == null && requiresCatalogConfirmation(product)
     && description === "Confirme estoque, preço e quantidade por embalagem pelo WhatsApp."
