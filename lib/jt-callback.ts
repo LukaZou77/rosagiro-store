@@ -59,15 +59,49 @@ async function readForm(request: Request): Promise<string | null> {
   }
 }
 
-function validSignature(request: Request, body: string, auth: Account, now: number) {
+function signatureIssue(request: Request, body: string, auth: Account, now: number) {
   const digest = request.headers.get("digest") ?? "";
   const timestamp = request.headers.get("timestamp") ?? "";
-  if (request.headers.get("apiAccount") !== auth.account ||
-      !/^\d{13}$/.test(timestamp) || Math.abs(Number(timestamp) - now) > MAX_SKEW ||
-      !/^[A-Za-z0-9+/]{22}==$/.test(digest)) return false;
-  // J&T signs the decoded form field exactly as transmitted, before JSON parsing.
-  const expected = createHash("md5").update(body, "utf8").update(auth.key, "utf8").digest("base64");
-  return timingSafeEqual(Buffer.from(expected, "ascii"), Buffer.from(digest, "ascii"));
+  const issues: string[] = [];
+  if (request.headers.get("apiAccount") !== auth.account) issues.push("account");
+  if (!/^\d{13}$/.test(timestamp)) issues.push("timeformat");
+  else if (Math.abs(Number(timestamp) - now) > MAX_SKEW) issues.push("clock");
+  if (!/^[A-Za-z0-9+/]{22}==$/.test(digest)) {
+    issues.push("format");
+  } else {
+    // J&T signs the decoded form field exactly as transmitted, before JSON parsing.
+    const expected = createHash("md5").update(body, "utf8").update(auth.key, "utf8").digest("base64");
+    if (!timingSafeEqual(Buffer.from(expected, "ascii"), Buffer.from(digest, "ascii"))) issues.push("signature");
+  }
+  return issues.join("-");
+}
+
+// Summarize the *shape* of failed sandbox examples only. No identifiers, unknown
+// field names, raw values, hashes or submitted credentials leave the handler.
+function sampleShape(body: string, kind: JtKind) {
+  try {
+    const sample = JSON.parse(body);
+    if (Array.isArray(sample)) return "array";
+    if (!sample || typeof sample !== "object") return "scalar";
+    try {
+      parseJtPayload(kind, sample);
+      return "valid";
+    } catch {
+      const keys = ["billCode", "billCodes", "details", "txlogisticId", "jtOrderId", "scanType",
+        "time", "height", "length", "width", "packageInsideChargeWeight", "weight", "data"];
+      const present = keys.filter(k => Object.hasOwn(sample, k));
+      const scan = Array.isArray(sample.details) && sample.details[0];
+      if (scan && typeof scan === "object") {
+        if (scan.billCode && scan.billCode !== sample.billCode) present.push("differentBill");
+        if ("scanTime" in scan) present.push("scanTime");
+        if ("scanType" in scan) present.push("eventType");
+        if ("scanCode" in scan) present.push("eventCode");
+      }
+      return present.join("-") || "unknown";
+    }
+  } catch {
+    return "json";
+  }
 }
 
 function rowFor(kind: JtKind, accountRef: string, event: JtEvent): JtRow {
@@ -103,8 +137,13 @@ export async function receiveJtCallback(
   try {
     const body = await readForm(request);
     if (!body) return failure(400, "body");
-    if (!validSignature(request, body, auth, now)) return failure(401, "signature");
-    events = parseJtPayload(kind, JSON.parse(body));
+    const issue = signatureIssue(request, body, auth, now);
+    if (issue) return failure(401, sandbox ? issue + ":" + sampleShape(body, kind) : "signature");
+    try {
+      events = parseJtPayload(kind, JSON.parse(body));
+    } catch {
+      return failure(400, sandbox ? "payload:" + sampleShape(body, kind) : "payload");
+    }
   } catch {
     return failure(400, "payload");
   }
