@@ -779,6 +779,21 @@ model YCloudInboundMessage {
   @@index([recipient, id])
 }
 
+// Authenticated carrier events only. Isolate from checkout, freight and payment state.
+model JtCallbackEvent {
+  eventKey   String   @id @db.VarChar(64)
+  accountRef String   @db.VarChar(64)
+  kind       String   @db.VarChar(12)
+  billCode   String?  @db.VarChar(32)
+  orderRef   String?  @db.VarChar(60)
+  occurredAt DateTime?
+  fields     Json
+  receivedAt DateTime @default(now())
+
+  @@index([accountRef, billCode, occurredAt])
+  @@index([accountRef, orderRef, receivedAt])
+}
+
 model OrderRecoveryChallenge {
   tokenHash      String    @id @db.VarChar(64)
   codeHash       String    @unique @db.VarChar(64)
