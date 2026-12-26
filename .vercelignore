@@ -1,0 +1,15 @@
+# Private offline engine, test database and local J&T fixtures.
+freight-engine/
+.local/
+output/jt-lab-248/
+output/jt-lab-250/
+output/jt-lab-251/
+output/jt-lab-252/
+output/jt-lab-253/
+public/uploads/products/jt-demo-248.jpg
+scripts/jt-lab/
+
+# Keep local environment values and logs outside the upload.
+.env
+.env.*
+*.log

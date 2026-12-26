@@ -552,6 +552,7 @@ model Order {
   items                   OrderItem[]
   payment                 Payment?
   paymentReviewIssues     PaymentReviewIssue[]
+  jtDispatch              JtDispatch?
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
 
@@ -560,6 +561,29 @@ model Order {
   @@index([customerId])
   @@index([addressMatchStatus])
   @@index([gclid])
+}
+
+// Admin-only. Order.trackingCode is the public copy. Never include cost data in buyer views.
+model JtDispatch {
+  orderId         String   @id
+  trackingCode    String   @unique @db.VarChar(120)
+  actualCostCents Int?
+  version         Int      @default(1)
+  updatedAt       DateTime @updatedAt
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  revisions       JtDispatchRevision[]
+}
+
+model JtDispatchRevision {
+  orderId         String
+  version         Int
+  trackingCode    String     @db.VarChar(120)
+  actualCostCents Int?
+  adminId         String
+  createdAt       DateTime   @default(now())
+  dispatch        JtDispatch @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+
+  @@id([orderId, version])
 }
 
 model OrderItem {

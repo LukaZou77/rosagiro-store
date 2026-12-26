@@ -14,10 +14,13 @@ import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/li
 import { getCategories } from "@/lib/catalog";
 import { formatCep } from "@/lib/cep";
 import { prisma } from "@/lib/db";
-import { isSeparateFreight } from "@/lib/freight-policy";
+import { hasConsistentFreightTotal, isSeparateFreight } from "@/lib/freight-policy";
+import { jtPaymentMethodLabels } from "@/lib/jt-paid-method";
 import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
 import { hasOrderAccess } from "@/lib/order-access";
+import { orderPickupDisplay } from "@/lib/order-pickup-display";
+import { PickupCard } from "../PickupCard";
 import { recoveryOrderNumber } from "@/lib/order-recovery-core";
 import {
   isPaymentConfirmed,
@@ -77,26 +80,31 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
 
   if (!order) notFound();
   const adjustment = deriveBuyerPaymentAdjustment(order);
-  const assistedTransfer = !adjustment && isPendingAssistedTransfer(order);
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const simulated = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
   const shipped = order.status === "SHIPPED";
   const closed = canceled || shipped;
+  const reviewTotal = !closed && !paymentConfirmed && !simulated && !hasConsistentFreightTotal(order);
+  const assistedTransfer = !reviewTotal && !adjustment && isPendingAssistedTransfer(order);
   const isMercadoPago = order.payment?.provider === "MERCADO_PAGO";
   const showTracker = !adjustment && !simulated && order.payment?.providerStatus !== simulatedPaymentPendingStatus;
-  const awaitingMercadoPago = isMercadoPago && !adjustment && !paymentConfirmed && !closed;
+  const awaitingMercadoPago = isMercadoPago && !reviewTotal && !adjustment && !paymentConfirmed && !closed;
   const returnedFromMercadoPago = awaitingMercadoPago && Boolean(mercadoPagoReturnMessage(query.mp));
   const displayPaymentStatus = canceled ? "Pedido cancelado" : simulated ? "Simulação concluída" :
     isMercadoPago && paymentConfirmed ? "Pagamento confirmado" :
     paymentStatusLabel(paymentConfirmed ? "PAID" : order.payment?.status === "FAILED" ? "FAILED" : "PENDING");
   const showPaymentStatus = Boolean(adjustment) || (!awaitingMercadoPago && (!shipped || paymentConfirmed || simulated));
   const separateFreight = isSeparateFreight(order);
+  const pickup = orderPickupDisplay(order.shippingQuoteStatus);
+  const goodsOnly = separateFreight || Boolean(pickup);
+  const quotedJt = order.shippingQuoteStatus === "JT_QUOTED";
+  const methods = jtPaymentMethodLabels(order);
   const streetLine = [order.street, order.number, order.complement].filter(Boolean).join(", ");
   const localityLine = [order.district, [order.city, order.state].filter(Boolean).join("/"),
     order.cep && `CEP ${formatCep(order.cep)}`].filter(Boolean).join(" · ");
   const pixAccount =
-    order.payment?.method === "PIX"
+    !reviewTotal && !adjustment && order.payment?.method === "PIX"
       ? pixPaymentAccountFromPayload(order.payment.providerPayload) || getPublicPixPaymentAccount(storeProfile)
       : null;
   const paymentWhatsAppHref = buildOrderPaymentWhatsAppHref(order.orderNumber, order.totalCents, storeProfile.whatsapp);
@@ -119,7 +127,7 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         /> : null}
       <section className="confirmation order-confirmation">
         <p className="eyebrow">Pedido RosaGiro</p>
-        <h1>{shipped ? "Pedido enviado." : canceled ? "Pedido cancelado." :
+        <h1>{shipped ? (pickup ? "Pedido retirado." : "Pedido enviado.") : canceled ? "Pedido cancelado." :
           paymentConfirmed && order.status === "FULFILLING" ? "Pedido em separação." :
           adjustment ? `${adjustment.label}.` :
           paymentConfirmed ? "Pagamento confirmado." : simulated ? "Pagamento de teste concluído." : "Pedido criado."}</h1>
@@ -129,15 +137,24 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
         ) : null}
         <div className="confirmation-card">
           <CopyOrderNumber orderNumber={order.orderNumber} />
-          <strong>{separateFreight ? "Pagamento dos produtos" : "Pagamento do pedido"}</strong>
+          <strong>{goodsOnly ? "Pagamento dos produtos" : "Pagamento do pedido"}</strong>
           <small>
-            {assistedTransfer ? "Transferência bancária" : simulated ? "Pagamento de teste" :
+            {assistedTransfer ? "Transferência bancária" : simulated ? "Pagamento de teste" : methods ? "Mercado Pago" :
               `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
             <span role="status">{showPaymentStatus ? ` / ${adjustment?.label ?? displayPaymentStatus}` : null}</span>
-            {` / ${separateFreight ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
+            {` / ${goodsOnly ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
+          {methods && <small>{methods.actual}</small>}
           {adjustment ? <p>{adjustment.description}</p> : null}
         </div>
+        {reviewTotal && (
+          <div className="address-match-card needs-review">
+            <p role="alert">Precisamos conferir o total do pedido. Aguarde a confirmação antes de pagar.</p>
+            <WhatsAppLink className="button whatsapp" href={`${buildWhatsAppBaseHref(storeProfile.whatsapp)}?text=${encodeURIComponent(`Oi, podem conferir o total do pedido ${order.orderNumber} antes de eu pagar?`)}`}>
+              Conferir o total pelo WhatsApp
+            </WhatsAppLink>
+          </div>
+        )}
         {assistedTransfer ? <AssistedTransfer orderNumber={order.orderNumber} whatsappPhone={storeProfile.whatsapp} /> : null}
         {awaitingMercadoPago ? (
           <div className="order-payment-recovery">
@@ -150,11 +167,11 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             />
           </div>
         ) : null}
-        {order.trackingCode ? (
+        {!pickup && order.trackingCode ? (
           <div className="address-match-card">
             <span>Rastreamento da entrega</span>
             <strong>{order.fulfillmentCarrier}</strong>
-            <small>Código de rastreio: {order.trackingCode}</small>
+            {quotedJt ? <CopyOrderNumber tracking orderNumber={order.trackingCode} /> : <small>Código de rastreio: {order.trackingCode}</small>}
           </div>
         ) : null}
         <OrderFulfillmentProgress order={order} closed={closed} whatsappPhone={storeProfile.whatsapp} showContact={!assistedTransfer} />
@@ -167,14 +184,22 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
           </>
         ) : null}
         <div className={`address-match-card ${order.addressMatchStatus.toLowerCase().replace("_", "-")}`}>
-          <span>{order.shippingMethod === "RETIRADA_LOCAL" ? "Endereço informado no pedido" : "Endereço de entrega"}</span>
+          <span>{pickup ? "Endereço de cadastro e faturamento" : order.shippingMethod === "RETIRADA_LOCAL" ? "Endereço informado no pedido" : "Endereço de entrega"}</span>
           {streetLine && <strong>{streetLine}</strong>}
           {localityLine && <strong>{localityLine}</strong>}
           {!streetLine && !localityLine && order.addressMatchFormatted && <strong>{order.addressMatchFormatted}</strong>}
           {order.addressMatchStatus === "VALIDATED" && <small>Endereço validado.</small>}
-          {order.addressMatchStatus === "NEEDS_REVIEW" && !closed && <small>Confira os dados do endereço antes do envio.</small>}
+          {order.addressMatchStatus === "NEEDS_REVIEW" && !closed && <small>{pickup ? "Confira os dados do seu cadastro." : "Confira os dados do endereço antes do envio."}</small>}
         </div>
-        {!separateFreight ? (
+        {pickup ? (
+          <PickupCard pickup={pickup} orderNumber={order.orderNumber} whatsappPhone={storeProfile.whatsapp} closed={closed} />
+        ) : quotedJt ? (
+          <div className="address-match-card">
+            <span>Frete · J&amp;T Express</span>
+            <strong>{money(order.shippingCents)}</strong>
+            {order.shippingEstimate && !canceled && <small>Prazo informado na compra · {order.shippingEstimate}</small>}
+          </div>
+        ) : !separateFreight ? (
           <div className={`address-match-card ${order.shippingQuoteStatus.toLowerCase().replace("_", "-")}`}>
             <span>{order.shippingServiceLabel || "Entrega"}</span>
             <strong>
@@ -206,6 +231,12 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             </div>
           ))}
         </div>
+        {quotedJt && <div className="summary-block">
+          <div><span>Produtos</span><strong>{money(order.subtotalCents)}</strong></div>
+          {order.discountCents > 0 && <div><span>Desconto</span><strong>−{money(order.discountCents)}</strong></div>}
+          <div><span>Frete</span><strong>{money(order.shippingCents)}</strong></div>
+          <div className="summary-total"><span>Total do pedido</span><strong>{money(order.totalCents)}</strong></div>
+        </div>}
         <Link className="button primary" href="/">
           Voltar ao início
         </Link>

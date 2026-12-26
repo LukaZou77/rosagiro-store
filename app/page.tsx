@@ -1,3 +1,4 @@
+import { combinedFreightCopy } from "@/lib/freight-copy";
 import { ArrowRight, ArrowDownNarrowWide, ClipboardList, Package, ShoppingBag, Tags, Truck } from "lucide-react";
 import { HomeShowcase } from "@/components/HomeShowcase";
 import { HomeRecentProvider, HomeRecentShelf } from "@/components/HomeRecent";
@@ -125,7 +126,7 @@ export default async function HomePage() {
       <aside className="rg-assurance" aria-label="Condições de compra no atacado">
         <div><Package aria-hidden /><div><strong>Embalagem fechada</strong><span>Confira a quantidade em cada item.</span></div></div>
         <div><ShoppingBag aria-hidden /><div><strong>Pedido mínimo de {money(siteConfig.wholesale.minimumOrderCents)}</strong><span>Combine produtos de várias marcas.</span></div></div>
-        <div><Truck aria-hidden /><div><strong>{siteConfig.wholesale.nationalDeliveryLabel}</strong><span>Frete calculado e pago à parte.</span></div></div>
+        <div><Truck aria-hidden /><div><strong>{siteConfig.wholesale.nationalDeliveryLabel}</strong><span>{combinedFreightCopy ? "Consulte o frete pelo CEP no carrinho." : "Frete calculado e pago à parte."}</span></div></div>
       </aside>
 
       <section className="section shelf-section home-first-shelf">

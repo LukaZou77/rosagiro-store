@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { orderDetailFeedbackPath, orderListReturnPath } from "@/lib/admin-order-navigation";
 import { prisma } from "@/lib/db";
+import { allowedJtStatusChange, hasSettledJtFreight, jtSettlementSelect } from "@/lib/jt-dispatch";
+import { jtDispatchAccess } from "@/lib/jt-dispatch-access";
 import { canUpdateOrderStatus, orderStatuses } from "@/lib/order-fulfillment";
 import { validateFulfillmentProgress } from "@/lib/order-fulfillment-progress";
 import { markOrderPaid, OrderError } from "@/lib/orders";
@@ -38,10 +40,22 @@ export async function updateOrderStatusAction(formData: FormData) {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
     const current = await tx.order.findUnique({
       where: { orderNumber },
-      select: { id: true, status: true, payment: { select: { status: true, paidAt: true, providerStatus: true } } }
+      select: { ...jtSettlementSelect, id: true, paymentReviewIssues: false }
     });
     if (!current) return { error: "Pedido não encontrado. / 未找到订单。" } as const;
-    const confirmed = isPaymentConfirmed(current.payment?.status, current.payment?.paidAt, current.payment?.providerStatus);
+    const jt = current.shippingQuoteStatus === "JT_QUOTED";
+    // Read the second relation sequentially on this transaction connection.
+    const paymentReviewIssues = jt && current.payment?.provider === "MERCADO_PAGO"
+      ? await tx.paymentReviewIssue.findMany({
+        select: jtSettlementSelect.paymentReviewIssues.select,
+        where: { orderId: current.id, ...jtSettlementSelect.paymentReviewIssues.where }
+      }) : [];
+    const confirmed = jt ? hasSettledJtFreight({ ...current, paymentReviewIssues }, jtDispatchAccess().simulation)
+      : isPaymentConfirmed(current.payment?.status, current.payment?.paidAt, current.payment?.providerStatus);
+    if (jt && (hasShipment || formData.get("expectedStatus") !== current.status ||
+      !allowedJtStatusChange(current.status, status))) {
+      return { error: "Confira o pedido e o rastreio na seção J&T. / 请核对订单和 J&T 运单记录。" } as const;
+    }
     if (!canUpdateOrderStatus(current.status, status, confirmed)) {
       return { error: "Status incompatível com o pagamento. Confira o pagamento antes de seguir. / 状态与付款记录不符，请先核对款项。" } as const;
     }
@@ -62,6 +76,7 @@ export async function updateOrderStatusAction(formData: FormData) {
   }
   revalidatePath("/admin");
   revalidatePath("/admin/pedidos");
+  revalidatePath("/admin/frete");
   revalidatePath(detailPath);
   revalidatePath(`/pedido/${encodeURIComponent(orderNumber)}`);
   if (formData.get("detail") === "1") redirect(orderDetailFeedbackPath(detailPath, "saved", "1", returnTo));

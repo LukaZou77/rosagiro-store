@@ -27,3 +27,23 @@ Thumbs.db
 .DS_Store
 .vercel
 .local/
+
+# Local J&T 248 artifacts. Only the reviewable engine wrapper, checks and
+# source inventory may enter Git. The complete private model stays local.
+/freight-engine/*
+!/freight-engine/.dockerignore
+!/freight-engine/.gitattributes
+!/freight-engine/Dockerfile
+!/freight-engine/README.md
+!/freight-engine/model.lock.json
+!/freight-engine/validation.json
+!/freight-engine/server.py
+!/freight-engine/test_engine.py
+!/freight-engine/replay.py
+!/freight-engine/package_engine.py
+/output/jt-lab-248/
+/output/jt-lab-250/
+/output/jt-lab-251/
+/output/jt-lab-252/
+/output/jt-lab-253/
+/public/uploads/products/jt-demo-248.jpg

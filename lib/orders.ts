@@ -32,7 +32,12 @@ import {
   productWholesaleOrderQuantityLimit
 } from "@/lib/product-wholesale";
 import { isProductStockConsultationRequired } from "@/lib/source-catalog-product";
-import { hasAcceptedSeparateFreight, separateFreightForOrder } from "@/lib/freight-policy";
+import {
+  hasAcceptedSeparateFreight, hasConsistentFreightTotal, jtFreightForOrder, jtFreightReviewNotice,
+  collectionForOrder, isCollectionStatus, matchesDeliveryCep, separateFreightForOrder, type DeliveryMode, type ReviewedFreight
+} from "@/lib/freight-policy";
+import { profilesFor, type Profiles } from "@/lib/jt-profiles";
+import { allowsJtDemoPayment, releaseUnavailable, isJtCheckoutEnabled, isJtDemoDatabase, quoteJtFreight } from "@/lib/jt-freight";
 import { getPublicPixPaymentAccount, getStoreProfile } from "@/lib/store-profile";
 import { siteConfig } from "@/lib/site-config";
 import {
@@ -69,7 +74,9 @@ export type CheckoutInput = {
     number: string;
     complement?: string;
   };
-  freightSeparateAccepted: true;
+  deliveryMode?: DeliveryMode;
+  freightSeparateAccepted?: true;
+  freight?: ReviewedFreight;
   paymentMethod: PaymentMethodValue;
   attribution?: OrderAttribution;
 };
@@ -113,6 +120,49 @@ function readCheckoutQuantity(value: unknown) {
     quantity > 0 && quantity <= MAX_WHOLESALE_LINE_QUANTITY ? quantity : null;
 }
 
+function reviewedDelivery(data: Partial<CheckoutInput>, cep: string, creating = false) {
+  if (releaseUnavailable()) {
+    throw new OrderError("Não foi possível confirmar a entrega. Atualize a página ou fale com o atendimento.", 503);
+  }
+  if (!allowsJtDemoPayment(data.paymentMethod)) {
+    throw new OrderError("Somente o pagamento simulado está disponível nesta demonstração.", 403);
+  }
+  if ("separateFreightAccepted" in data) throw new OrderError("Confira a forma de entrega selecionada.", 422);
+  if (isJtCheckoutEnabled()) {
+    if (isCollectionStatus(data.deliveryMode)) {
+      if (data.freight !== undefined || data.freightSeparateAccepted !== undefined) {
+        throw new OrderError("Confira a forma de retirada. O pagamento no site inclui somente os produtos.", 422);
+      }
+      return { deliveryMode: data.deliveryMode };
+    }
+    if (data.deliveryMode !== undefined && data.deliveryMode !== "JT") {
+      throw new OrderError("Escolha uma forma de entrega válida.", 422);
+    }
+    if (data.freightSeparateAccepted !== undefined || !matchesDeliveryCep(data.freight, cep)) {
+      throw new OrderError(jtFreightReviewNotice, 422);
+    }
+    const { freteCentavos, prazoDias } = data.freight;
+    return { deliveryMode: "JT" as const, freight: { cep: digits(cep), freteCentavos, prazoDias } };
+  }
+  if (data.deliveryMode !== undefined || data.freight !== undefined || !hasAcceptedSeparateFreight(data.freightSeparateAccepted)) {
+    throw new OrderError(creating
+      ? "Confirme que o frete será combinado e pago separadamente, fora do site."
+      : "Confirme que o frete não está incluído e será combinado e pago separadamente, fora do site. Se necessário, atualize a página de pagamento.");
+  }
+  return { freightSeparateAccepted: true as const };
+}
+
+async function quoteReviewedFreight(reviewed: ReviewedFreight, items: CartInput[], goodsCents: number, profiles: Profiles | null | undefined) {
+  const quote = await quoteJtFreight({ cep: reviewed.cep, items, goodsCents, profiles }).catch(() => null);
+  if (!quote) {
+    throw new OrderError("Não foi possível confirmar o frete. Recalcule no carrinho ou fale com o atendimento.", 422);
+  }
+  if (quote.freteCentavos !== reviewed.freteCentavos || quote.prazoDias !== reviewed.prazoDias) {
+    throw new OrderError(jtFreightReviewNotice, 422);
+  }
+  return jtFreightForOrder(reviewed, goodsCents);
+}
+
 export function parseCheckoutPayload(payload: unknown): CheckoutInput {
   const data = (payload && typeof payload === "object" ? payload : {}) as Partial<CheckoutInput>;
   const itemsBySlug = new Map<string, CartInput>();
@@ -150,9 +200,7 @@ export function parseCheckoutPayload(payload: unknown): CheckoutInput {
     complement: cleanText(data.address?.complement)
   };
 
-  if (!hasAcceptedSeparateFreight(data.freightSeparateAccepted)) {
-    throw new OrderError("Confirme que o frete não está incluído e será combinado e pago separadamente, fora do site. Se necessário, atualize a página de pagamento.");
-  }
+  const delivery = reviewedDelivery(data, address.cep);
   const rawPaymentMethod = cleanText((data as Partial<CheckoutInput>).paymentMethod).toUpperCase();
   if (!isPaymentMethod(rawPaymentMethod)) {
     throw new OrderError("Escolha uma forma de pagamento válida.");
@@ -181,7 +229,7 @@ export function parseCheckoutPayload(payload: unknown): CheckoutInput {
       reviewedSubtotalCents <= 0 || reviewedSubtotalCents > MAX_WHOLESALE_ORDER_TOTAL_CENTS) {
     throw new OrderError("Atualize a página do checkout e confira o total antes de finalizar.");
   }
-  return { items, reviewedSubtotalCents, customer: { ...customer, cpf: document.number }, address, freightSeparateAccepted: true, paymentMethod, attribution };
+  return { items, reviewedSubtotalCents, customer: { ...customer, cpf: document.number }, address, ...delivery, paymentMethod, attribution };
 }
 
 function makeOrderNumber() {
@@ -197,9 +245,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     (input.paymentMethod === "PIX" || input.paymentMethod === "CREDIT_CARD");
   const pixAccount = input.paymentMethod === "PIX" && !gatewayPayment ? getPublicPixPaymentAccount(await getStoreProfile()) : null;
   const result = await runCheckoutCreation(attempt, async (tx) => {
-  if (!hasAcceptedSeparateFreight(input.freightSeparateAccepted)) {
-    throw new OrderError("Confirme que o frete será combinado e pago separadamente, fora do site.");
-  }
+  const { deliveryMode, freight } = reviewedDelivery(input, input.address.cep, true);
   const slugs = [...new Set(input.items.map((item) => boxParent(item.slug)))];
   // Prisma reads sibling includes concurrently. Keep one include and await the
   // other batches separately on the checkout transaction's single pg connection.
@@ -276,8 +322,13 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     );
   }
   const discount = discountCents();
-  const shippingQuote = separateFreightForOrder();
+  // All keys (including #ref-* choices), pack sizes and quantities passed resolveBox above.
+  // Only the winning attempt can reprice. Replays use the saved quote and payment.
+  const shippingQuote = freight
+    ? await quoteReviewedFreight(freight, input.items, subtotal, profilesFor(input.items, productBySlug))
+    : isCollectionStatus(deliveryMode) ? collectionForOrder(deliveryMode, subtotal) : separateFreightForOrder();
   const total = totalCents(subtotal, discount, shippingQuote.shippingCents);
+  if (total > MAX_WHOLESALE_ORDER_TOTAL_CENTS) throw new OrderError(wholesaleOrderTotalLimitNotice);
   const customer = await upsertCustomerFromContact(input.customer.name, input.customer.phone, tx);
 
   const order = await tx.order.create({
@@ -316,6 +367,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
       shippingWeightGrams: shippingQuote.weightGrams,
       shippingEstimate: shippingQuote.estimate,
       shippingQuoteStatus: shippingQuote.status,
+      ...(freight || isCollectionStatus(deliveryMode) ? { separateFreightProgress: "NOT_REQUIRED" as const } : {}),
       shippingQuoteMessage: shippingQuote.message,
       shippingQuoteSnapshot: shippingQuote.snapshot,
       subtotalCents: subtotal,
@@ -379,21 +431,25 @@ type MercadoPagoConfirmation = {
   providerStatusDetail?: string | null;
   providerPayload?: Prisma.InputJsonValue;
   lastWebhookAt?: Date;
-  recheckTotalCents?: number;
+  verifiedTotalCents: number;
+  approvedOnly?: true;
   paidAt?: Date;
 };
 
 type PaymentConfirmation = MercadoPagoConfirmation | { source: "manual" } | { source: "simulation" };
 
 export async function markOrderPaid(orderNumber: string, confirmation: PaymentConfirmation) {
+  if (isJtDemoDatabase() && (confirmation.source !== "simulation" || !allowsJtDemoPayment("SIMULATED"))) {
+    throw new OrderError("Somente o pagamento simulado está disponível nesta demonstração.", 403);
+  }
   if (confirmation.source === "simulation" && !simulatedPaymentEnabled()) {
     throw new OrderError("Pagamento simulado não está disponível neste ambiente.", 403);
   }
   const { order, newlyPaid } = await prisma.$transaction(async (tx) => {
     // Order status and payment evidence share the same lock across all confirmation paths.
     await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
-    const recheck = confirmation.source === "mercado_pago" && confirmation.recheckTotalCents !== undefined;
-    if (recheck) {
+    const recheck = confirmation.source === "mercado_pago" && confirmation.approvedOnly;
+    if (confirmation.source === "mercado_pago") {
       await tx.$queryRaw`SELECT id FROM "Payment" WHERE "orderId" =
         (SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber}) FOR UPDATE`;
     }
@@ -404,6 +460,9 @@ export async function markOrderPaid(orderNumber: string, confirmation: PaymentCo
     if (!order) throw new OrderError("Pedido não encontrado.", 404);
     const payment = order.payment;
     if (!payment) throw new OrderError("Pagamento do pedido não encontrado.", 404);
+    if (!hasConsistentFreightTotal(order)) {
+      throw new OrderError("O valor do pedido com frete precisa ser conferido pelo atendimento.", 409);
+    }
     if (confirmation.source === "manual" && !canConfirmManualPayment(payment)) {
       throw new OrderError("Este pedido exige a confirmação pelo provedor de pagamento.", 403);
     }
@@ -411,12 +470,19 @@ export async function markOrderPaid(orderNumber: string, confirmation: PaymentCo
       throw new OrderError("Este pedido não está habilitado para testes de pagamento.", 403);
     }
     if (confirmation.source === "mercado_pago") {
+      // The provider read happens outside the transaction. A recalculated order can
+      // be internally consistent and still differ from the amount actually captured.
+      if (payment.provider !== "MERCADO_PAGO" || confirmation.providerExternalReference !== order.orderNumber ||
+          !Number.isSafeInteger(confirmation.verifiedTotalCents) || confirmation.verifiedTotalCents < 1 ||
+          order.totalCents !== confirmation.verifiedTotalCents || payment.amountCents !== confirmation.verifiedTotalCents) {
+        throw new OrderError("O valor ou a referência do pagamento precisa de conferência.", 409);
+      }
       const adjustment = await tx.paymentReviewIssue.findFirst({
         where: recheck ? { orderId: order.id } :
-          { orderId: order.id, kind: "PAYMENT_DISPUTE", providerPaymentId: confirmation.providerPaymentId },
+          { orderId: order.id, kind: { in: ["PAYMENT_DISPUTE", "AMOUNT_MISMATCH"] }, providerPaymentId: confirmation.providerPaymentId },
         select: { id: true }
       });
-      if (recheck && (order.totalCents !== confirmation.recheckTotalCents || !confirmation.paidAt ||
+      if (recheck && (!confirmation.paidAt ||
           confirmation.paidAt.getTime() < order.createdAt.getTime() ||
           !isMercadoPagoRecheckCandidate({ ...order, paymentReviewIssues: adjustment ? [adjustment] : [] },
             confirmation.providerPaymentId))) {
@@ -437,7 +503,15 @@ export async function markOrderPaid(orderNumber: string, confirmation: PaymentCo
     if (confirmation.source === "mercado_pago" && (!alreadyConfirmed || (
       payment.provider === "MERCADO_PAGO" && payment.providerPaymentId === confirmation.providerPaymentId
     ))) {
-      paymentData = {
+      // A second approval can omit the tender. Keep the original captured
+      // receipt together with its paidAt, after checking amounts and holds.
+      const hasTender = (value: unknown) => !!value && typeof value === "object" &&
+        "payment_method_id" in value && typeof value.payment_method_id === "string" && !!value.payment_method_id &&
+        "payment_type_id" in value && typeof value.payment_type_id === "string" && !!value.payment_type_id;
+      const keepReceipt = alreadyConfirmed && payment.providerStatus === "approved" &&
+        payment.providerStatusDetail === "accredited" && hasTender(payment.providerPayload) &&
+        !hasTender(confirmation.providerPayload);
+      paymentData = keepReceipt ? { lastWebhookAt: confirmation.lastWebhookAt } : {
         provider: confirmation.provider,
         providerPaymentId: confirmation.providerPaymentId,
         providerExternalReference: confirmation.providerExternalReference,

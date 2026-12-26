@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { prisma } from "@/lib/db";
+import { freightTotalSelect, hasConsistentFreightTotal } from "@/lib/freight-policy";
+import { isJtDemoDatabase } from "@/lib/jt-freight";
 import { mercadoPagoPaymentHold, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import { getPaymentContinuationVersion, hasOrderRequestAccess, setPaymentContinuationCookie } from "@/lib/order-access";
 import type { Prisma } from "@/src/generated/prisma/client";
@@ -26,10 +28,12 @@ function findOrderPayment(orderNumber: string, db: Pick<Prisma.TransactionClient
     select: {
       id: true,
       status: true,
+      ...freightTotalSelect,
       paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues,
       payment: {
         select: {
           ...buyerPaymentAdjustmentSelect.payment.select,
+          amountCents: true,
           method: true,
           status: true,
           paidAt: true,
@@ -51,8 +55,9 @@ function paymentStatusForOrder(order: NonNullable<Awaited<ReturnType<typeof find
   const hold = mercadoPagoPaymentHold(payment);
   if (isPaymentConfirmed(payment?.status, payment?.paidAt, payment?.providerStatus)) return "PAID";
   if (payment?.providerStatus === simulatedPaymentConfirmedStatus) return "TEST_CONFIRMED";
+  if (!hasConsistentFreightTotal(order)) return "REVIEW";
   if (hold === "processing") return "PROCESSING";
-  if (!hold && savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment())) return "MERCADO_PAGO";
+  if (!isJtDemoDatabase() && !hold && savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment())) return "MERCADO_PAGO";
   if (!hold && order.status === "PENDING_PAYMENT" && payment && payment.status !== "PAID" && !payment.paidAt) return "PENDING";
   return "REVIEW";
 }
@@ -85,12 +90,13 @@ export async function GET(request: Request, { params }: RouteContext) {
 
   const trackingUrl = new URL(`/pedido/${encodeURIComponent(orderNumber)}`, request.url);
   const version = getPaymentContinuationVersion(request, orderNumber);
-  if (version === null) return NextResponse.redirect(trackingUrl, { headers });
+  if (version === null || isJtDemoDatabase()) return NextResponse.redirect(trackingUrl, { headers });
 
   const checkoutUrl = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
     const order = await findOrderPayment(orderNumber, tx);
     if (!order?.payment || order.payment.continuationVersion !== version || deriveBuyerPaymentAdjustment(order)) return null;
+    if (!hasConsistentFreightTotal(order)) return null;
     const url = savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment());
     if (!url) return null;
     // All tabs that verified before this handoff share one opportunity to open the hosted checkout.

@@ -4,8 +4,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { parseBrazilianDocument } from "@/lib/brazilian-document";
 import { prisma } from "@/lib/db";
 import { legacyReceipt, rejectedNoticePrefix } from "@/lib/mercado-pago-notice";
-import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
+import { hasConsistentFreightTotal, isSeparateFreight, jtFreightChargeMode, jtFreightStatus, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
+import { allowsJtDemoPayment, isJtDemoDatabase } from "@/lib/jt-freight";
 import { isMercadoPagoProcessingStatus, mercadoPagoCheckoutUrl, mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { verifyMercadoPagoPaymentEvidence } from "@/lib/mercado-pago-payment-evidence";
 import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
@@ -118,6 +119,7 @@ function unavailablePaymentMessage() {
 }
 
 export function mercadoPagoReady() {
+  if (isJtDemoDatabase()) return false;
   const mode = currentPaymentMode();
   return (
     isMercadoPagoMode(mode) &&
@@ -128,6 +130,7 @@ export function mercadoPagoReady() {
 }
 
 export function mercadoPagoConfig(): { accessToken: string; publicUrl: string; mode: MercadoPagoMode } {
+  if (isJtDemoDatabase()) throw new MercadoPagoError(unavailablePaymentMessage(), 503);
   const mode = currentPaymentMode();
   const accessToken = cleanText(process.env.MERCADO_PAGO_ACCESS_TOKEN);
   const publicUrl = siteUrl();
@@ -162,6 +165,7 @@ function canStartOrderPayment(order: {
 }
 
 export function assertPaymentCanStart(method: PaymentMethodValue | string | null | undefined) {
+  if (!allowsJtDemoPayment(method)) throw new MercadoPagoError(unavailablePaymentMessage(), 403);
   const mode = currentPaymentMode();
   if (method === "CREDIT_CARD" && !isMercadoPagoMode(mode)) {
     throw new MercadoPagoError(unavailablePaymentMessage(), 503);
@@ -187,6 +191,9 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
     external: false
   };
   if (!canStartOrderPayment(order)) return orderResult;
+  if (!hasConsistentFreightTotal(order)) {
+    throw new MercadoPagoError("O valor do pedido com frete precisa ser conferido pelo atendimento.", 409);
+  }
   assertPaymentCanStart(order.payment.method);
   if (!shouldUseMercadoPago(order.payment.method) || !isMercadoPagoMode(mode)) {
     return localPaymentResult(order.orderNumber);
@@ -262,12 +269,20 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
       order_number: order.orderNumber,
       payment_method_requested: order.payment.method,
       max_installments: maxInstallments,
-      ...(isSeparateFreight(order) ? { freight_charge_mode: "OUTSIDE_WEBSITE" } : {})
+      ...(isSeparateFreight(order) ? { freight_charge_mode: "OUTSIDE_WEBSITE" } : {}),
+      ...(order.shippingQuoteStatus === jtFreightStatus ? { freight_charge_mode: jtFreightChargeMode } : {})
     }
   };
 
-  // Recheck after preparing the preference, which can await other database reads.
-  if (!canStartOrderPayment(await prisma.order.findUnique(orderQuery))) return orderResult;
+  // Revalidate the exact amount sent to the provider before sending, while
+  // saving and before handing off. Never reopen a checkout for a changed order.
+  const expectedCents = order.totalCents;
+  const requestedMethod = order.payment.method;
+  const samePendingPayment = (current: typeof order | null) => current !== null &&
+    canStartOrderPayment(current) && current.totalCents === expectedCents &&
+    current.payment?.method === requestedMethod && hasConsistentFreightTotal(current);
+  const ready = await prisma.order.findUnique(orderQuery);
+  if (!samePendingPayment(ready) || ready?.payment?.providerPreferenceId) return orderResult;
   const response = await fetch(`${MERCADO_PAGO_API_BASE}/checkout/preferences`, {
     method: "POST",
     signal: AbortSignal.timeout(10_000),
@@ -295,7 +310,7 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
     // Settlement and administrative status changes acquire this same order lock.
     await tx.$queryRaw`SELECT id FROM "Order" WHERE "orderNumber" = ${orderNumber} FOR UPDATE`;
     const current = await tx.order.findUnique(orderQuery);
-    if (!current || !canStartOrderPayment(current)) return false;
+    if (!current || !samePendingPayment(current)) return false;
     if (current.payment?.providerPreferenceId && current.payment.providerPreferenceId !== preferenceId) return false;
     await tx.payment.update({
       where: { orderId: current.id },
@@ -320,7 +335,7 @@ export async function startOrderPayment(orderNumber: string): Promise<PaymentSta
         Boolean(mercadoPagoCheckoutUrl(redirectTo, config.mode))
     };
   });
-  if (!saved || !canStartOrderPayment(await prisma.order.findUnique(orderQuery))) return orderResult;
+  if (!saved || !samePendingPayment(await prisma.order.findUnique(orderQuery))) return orderResult;
   if (preferenceError) throw new MercadoPagoError(preferenceError);
 
   return {
@@ -426,26 +441,32 @@ async function fetchPaymentDetails(paymentId: string, accessToken: string) {
   return payload;
 }
 
+// Legacy receipts may omit metadata. An explicit second order number must
+// agree with the reference on every path, including late signed webhooks.
+function matchesOrderMetadata(metadata: unknown, orderNumber: string) {
+  return metadata == null || (typeof metadata === "object" && !Array.isArray(metadata) &&
+    (!("order_number" in metadata) || metadata.order_number === orderNumber));
+}
+
 export async function reconcileMercadoPagoPaymentForOrder(
   orderNumber: string, paymentId: string, totalCents: number, options?: { approvedOnly: true }
 ) {
   const { accessToken, mode } = mercadoPagoConfig();
   const details = await fetchPaymentDetails(paymentId, accessToken);
+  if (!matchesOrderMetadata(details?.metadata, orderNumber)) return "review";
   const evidence = verifyMercadoPagoPaymentEvidence(details, { orderNumber, paymentId, totalCents, mode });
   if (options?.approvedOnly) {
     // Only authoritative detail data may settle a missed callback. In particular
     // never let a stale search projection change a hold, failure or adjustment.
     if (evidence !== "approved" || !details.date_approved ||
         details.status_detail !== "accredited" || details.transaction_amount_refunded !== 0 ||
-        (details.notification_url != null && details.notification_url !== siteUrl() + "/api/webhooks/mercado-pago") ||
-        (details.metadata != null && (typeof details.metadata !== "object" || Array.isArray(details.metadata) ||
-          ("order_number" in details.metadata && details.metadata.order_number !== orderNumber)))) return "review";
+        (details.notification_url != null && details.notification_url !== siteUrl() + "/api/webhooks/mercado-pago")) return "review";
     try {
       await markOrderPaid(orderNumber, {
         source: "mercado_pago", provider: "MERCADO_PAGO", providerPaymentId: paymentId,
         providerExternalReference: orderNumber, providerStatus: "approved",
         providerStatusDetail: cleanText(details.status_detail) || null, providerPayload: toJsonValue(details),
-        paidAt: new Date(details.date_approved), recheckTotalCents: totalCents
+        paidAt: new Date(details.date_approved), verifiedTotalCents: totalCents, approvedOnly: true
       });
       return "paid";
     } catch (error) {
@@ -490,7 +511,8 @@ async function applyPaymentDetails(
   }
   const hasAdjustment = hasMercadoPagoRefundEvidence(paymentDetails) ||
     ["refunded", "charged_back", "in_mediation"].includes(providerStatus);
-  if (!isVerifiedPaymentReviewIdentity(order, paymentDetails, identity)) {
+  if (!matchesOrderMetadata(paymentDetails.metadata, order.orderNumber) ||
+      !isVerifiedPaymentReviewIdentity(order, paymentDetails, identity)) {
     return { status: "PAYMENT_IDENTITY_MISMATCH", orderNumber: externalReference };
   }
   const orderId = order.id;
@@ -529,8 +551,11 @@ async function applyPaymentDetails(
     }
   }
 
+  const legacyAmountHold = order.payment.status === "PAID" &&
+    order.payment.syncError?.startsWith("Valor Mercado Pago não confere:") &&
+    receivedAmountCents === order.totalCents;
   if (!hasAdjustment && order.payment.providerPaymentId === providerPaymentId &&
-      deriveBuyerPaymentAdjustment(order)) {
+      (deriveBuyerPaymentAdjustment(order) || legacyAmountHold)) {
     // Keep historical syncError-only evidence across delayed approved/pending/rejected notices.
     // Still record any independently verifiable mismatch for the admin review queue.
     await recordPaymentReviewIssues(order, paymentDetails, identity);
@@ -567,6 +592,7 @@ async function applyPaymentDetails(
       const settledOrder = await markOrderPaid(externalReference, {
         ...providerUpdate,
         source: "mercado_pago",
+        verifiedTotalCents: receivedAmountCents,
         providerPaymentId,
         providerStatus,
         paidAt: new Date(paymentDetails.date_approved)
@@ -594,6 +620,7 @@ async function applyPaymentDetails(
 }
 
 export async function processMercadoPagoWebhook(request: Request, payload: MercadoPagoWebhookPayload) {
+  if (isJtDemoDatabase()) return { httpStatus: 403, body: { ok: false, status: "DISABLED" } };
   const url = new URL(request.url);
   const providerEventId = cleanText(payload.id);
   const requestId = cleanText(request.headers.get("x-request-id"));

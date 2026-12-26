@@ -9,8 +9,12 @@ import { createAdminTranslator } from "@/lib/admin-i18n";
 import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { formatAdminDateTime } from "@/lib/date-format";
 import { prisma } from "@/lib/db";
+import { allowedJtStatusChange, hasSettledJtFreight, jtSettlementSelect } from "@/lib/jt-dispatch";
+import { jtDispatchAccess } from "@/lib/jt-dispatch-access";
+import { jtPaymentMethodLabels } from "@/lib/jt-paid-method";
 import { money } from "@/lib/money";
 import { confirmedPaymentWhere, orderStatuses, orderStatusChoices } from "@/lib/order-fulfillment";
+import { orderPickupDisplay } from "@/lib/order-pickup-display";
 import { isPaymentConfirmed, paymentMethodLabel, paymentProviderLabel, paymentStatusLabel } from "@/lib/payments";
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -59,6 +63,7 @@ function pageHref(params: URLSearchParams, page: number) {
 export default async function AdminOrdersPage({ searchParams }: PageProps) {
   const [admin, params, locale] = await Promise.all([requireAdmin(), searchParams, getAdminLocale()]);
   const t = createAdminTranslator(locale);
+  const { enabled: jtEnabled, simulation } = jtDispatchAccess();
   const localizedStatusLabels = locale === "zh-CN" ? statusLabelsZh : statusLabels;
   const query = single(params.q)?.trim().slice(0, 100) || "";
   const rawStatus = single(params.status) || "all";
@@ -93,11 +98,13 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
   const page = Math.min(requestedPage, totalPages);
   const orders = await prisma.order.findMany({
     where,
-    include: { _count: { select: { items: true } }, payment: true },
+    include: { _count: { select: { items: true } }, payment: true, paymentReviewIssues: jtSettlementSelect.paymentReviewIssues },
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * pageSize,
     take: pageSize
   });
+  const showInitialFilter = jtEnabled || orders.some(order =>
+    order.shippingQuoteStatus === "JT_QUOTED" && order.payment?.provider === "MERCADO_PAGO");
   const preserved = new URLSearchParams();
   if (query) preserved.set("q", query);
   if (status !== "all") preserved.set("status", status);
@@ -112,6 +119,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
         <h1>{t("Pedidos", "订单")}</h1>
         <p>{t("Busque clientes, confira pagamentos e atualize a etapa operacional sem alterar o estoque automaticamente.", "搜索客户、核对付款并更新订单状态；系统不会自动修改库存。")}</p>
         <div className="admin-actions">
+          {jtEnabled ? <Link className="button secondary" href="/admin/frete" prefetch={false}>{t("Fretes J&T", "J&T 运费统计")}</Link> : null}
           <Link className="button secondary" href="/admin/pedidos/exportar-conversoes" prefetch={false}><Download size={15} />{t("CSV Google Ads (histórico pago)", "Google Ads CSV（历史实收）")}</Link>
         </div>
         <p>{t("O CSV inclui o histórico pago com identificador Google, sem os filtros desta lista. O download não envia dados à plataforma.", "CSV 包含带 Google 点击标识的历史实收订单，不采用本页筛选；下载不会向广告平台发送数据。")}</p>
@@ -127,7 +135,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
       <form className="admin-order-filters" action="/admin/pedidos">
         <label className="admin-order-search"><span>{t("Buscar", "搜索")}</span><div><Search size={16} /><input name="q" defaultValue={query} placeholder={t("Pedido, cliente, e-mail ou WhatsApp", "订单、客户、邮箱或 WhatsApp")} /></div></label>
         <label><span>{t("Status", "状态")}</span><select name="status" defaultValue={status}><option value="all">{t("Todos", "全部")}</option>{statuses.map((item) => <option value={item} key={item}>{localizedStatusLabels[item]}</option>)}</select></label>
-        <label><span>{t("Pagamento", "付款方式")}</span><select name="payment" defaultValue={payment}><option value="all">{t("Todos", "全部")}</option><option value="PIX">Pix</option><option value="CREDIT_CARD">{t("Cartão", "银行卡")}</option><option value="SIMULATED">{t("Atendimento", "人工服务")}</option></select></label>
+        <label><span>{showInitialFilter ? t("Escolha inicial", "初选付款方式") : t("Pagamento", "付款方式")}</span><select name="payment" defaultValue={payment}><option value="all">{t("Todos", "全部")}</option><option value="PIX">Pix</option><option value="CREDIT_CARD">{t("Cartão", "银行卡")}</option><option value="SIMULATED">{t("Atendimento", "人工服务")}</option></select></label>
         <label><span>{t("De", "开始日期")}</span><input name="dateFrom" type="date" defaultValue={dateFrom} /></label>
         <label><span>{t("Até", "结束日期")}</span><input name="dateTo" type="date" defaultValue={dateTo} /></label>
         <button className="button primary" type="submit"><Filter size={15} />{t("Aplicar", "应用")}</button>
@@ -141,7 +149,14 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
             <thead><tr><th>{t("Pedido", "订单")}</th><th>{t("Cliente", "客户")}</th><th>{t("Pagamento", "付款")}</th><th>{t("Status", "状态")}</th><th>{t("Itens", "商品")}</th><th>{t("Total", "总额")}</th><th>{t("Atualizar", "更新")}</th></tr></thead>
             <tbody>
               {orders.map((order) => {
-                const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
+                const jt = order.shippingQuoteStatus === "JT_QUOTED";
+                const pickup = orderPickupDisplay(order.shippingQuoteStatus, locale);
+                const statusLabel = (status: typeof order.status) =>
+                  pickup && status === "SHIPPED" ? t("Retirado", "已取货") : localizedStatusLabels[status];
+                const methods = jtPaymentMethodLabels(order, locale);
+                const paymentConfirmed = jt ? hasSettledJtFreight(order, simulation) : isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
+                const statusChoices = orderStatusChoices(order.status, paymentConfirmed).filter(value =>
+                  !jt || allowedJtStatusChange(order.status, value));
                 const paymentNeedsReview = !paymentConfirmed && (
                   order.payment?.status === "PAID" || (order.status !== "PENDING_PAYMENT" && order.status !== "CANCELED")
                 );
@@ -149,15 +164,25 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
                 <tr key={order.id}>
                   <td><Link href={`/admin/pedidos/${order.orderNumber}?${new URLSearchParams({ returnTo: pageHref(preserved, page) })}`} prefetch={false}>{order.orderNumber}</Link><small>{formatAdminDateTime(order.createdAt, t("Sem registro", "未记录"), locale)}</small></td>
                   <td><strong>{order.customerName}</strong><small>{order.customerPhone}</small></td>
-                  <td><span>{paymentProviderLabel(order.payment?.provider)} / {paymentMethodLabel(order.payment?.method)}</span><small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small></td>
-                  <td><span className={`admin-status-dot status-${order.status.toLowerCase()}`}>{localizedStatusLabels[order.status]}</span></td>
+                  <td>
+                    <span>{paymentProviderLabel(order.payment?.provider)} / {methods?.actual ?? paymentMethodLabel(order.payment?.method)}</span>
+                    {methods?.initial && <small>{methods.initial}</small>}
+                    <small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small>
+                  </td>
+                  <td><span className={`admin-status-dot status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
+                    {pickup && <small>{pickup.label}</small>}
+                    {jt && jtEnabled && paymentConfirmed ? <small><Link prefetch={false} href={`/admin/pedidos/${order.orderNumber}?${new URLSearchParams({ returnTo: pageHref(preserved, page) })}#jt-envio`}>
+                      {simulation ? t("Teste · ", "测试 · ") : ""}{order.trackingCode ? t("Conferir J&T", "核对 J&T") : t("Registrar J&T", "录入 J&T")}
+                    </Link></small> : null}
+                  </td>
                   <td>{order._count.items}</td>
                   <td><strong>{money(order.totalCents)}</strong></td>
                   <td>
                     <form action={updateOrderStatusAction} className="admin-inline-status-form">
                       <input type="hidden" name="orderNumber" value={order.orderNumber} />
                       <input type="hidden" name="returnTo" value={pageHref(preserved, page)} />
-                      <select aria-label={t(`Status do pedido ${order.orderNumber}`, `订单 ${order.orderNumber} 的状态`)} name="status" defaultValue={order.status}>{orderStatusChoices(order.status, paymentConfirmed).map((item) => <option value={item} key={item}>{localizedStatusLabels[item]}</option>)}</select>
+                      <input type="hidden" name="expectedStatus" value={order.status} />
+                      <select aria-label={t(`Status do pedido ${order.orderNumber}`, `订单 ${order.orderNumber} 的状态`)} name="status" defaultValue={order.status}>{statusChoices.map((item) => <option value={item} key={item}>{statusLabel(item)}</option>)}</select>
                       <AdminProductSubmitButton className="" label={t("Salvar", "保存")} />
                     </form>
                   </td>

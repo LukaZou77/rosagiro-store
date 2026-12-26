@@ -347,6 +347,10 @@
 }
 /* Keep the controls under the pointer as the order crosses the threshold. */
 .cart :global(.minimum-order-copy) p { min-height: 2lh; }
+.cart [data-delivery-quoted] > :global(.button.primary.wide) { margin-bottom: 14px; }
+@media (max-width: 959px) {
+  .cart [data-delivery-quoted] > :global(.button.primary.wide) { display: none; }
+}
 @media (max-width: 370px) {
   .shopLinks > button { font-size: 12px; gap: 2px; }
   .drawer :global(.quick-minimum) p { min-height: 2lh; }

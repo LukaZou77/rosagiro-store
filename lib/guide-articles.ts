@@ -1,5 +1,6 @@
 import "server-only";
 
+import { publicFreightGuide } from "@/lib/freight-public-content";
 import { prisma } from "@/lib/db";
 import { withGuideCover } from "@/lib/guide-covers";
 import type { GuideArticle } from "@/src/generated/prisma/client";
@@ -43,7 +44,7 @@ export async function getPublishedGuideArticles(options: { take?: number } = {})
         updatedAt: true
       }
     });
-    return articles.map(withGuideCover);
+    return articles.map(article => publicFreightGuide(withGuideCover(article)));
   } catch {
     return [];
   }

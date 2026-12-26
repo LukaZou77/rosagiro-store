@@ -1,3 +1,4 @@
+import { combinedFreightCopy, hasSeparateFreightCopy } from "@/lib/freight-copy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StoreShell } from "@/components/StoreShell";
@@ -116,7 +117,7 @@ export default async function StoreInformationPage() {
           <span>Entrega</span>
           <h2>Transporte e excursão</h2>
           <strong>{siteConfig.wholesale.nationalDeliveryText}</strong>
-          <p>{profile.shippingNote}</p>
+          <p>{combinedFreightCopy && hasSeparateFreightCopy(profile.shippingNote) ? "Para combinar outra forma de envio, fale com a gente pelo WhatsApp." : profile.shippingNote}</p>
           <p>{siteConfig.wholesale.nationalDeliveryNote}</p>
           <Link href="/entrega">Ver política de entrega</Link>
         </article>

@@ -20,6 +20,7 @@ function fixture() {
     shippingCarrier: "Original quote", items: [],
     paymentReviewIssues: [] as ReviewIssue[],
     payment: {
+      amountCents: 62870,
       status: "PAID",
       paidAt: originalPaidAt as Date | null,
       method: "PIX",
@@ -57,9 +58,10 @@ const db = {
     update: async () => ({ id: "event-1" })
   },
   paymentReviewIssue: {
-    findFirst: async ({ where }: { where: Omit<ReviewIssue, "providerStatus"> }) =>
+    findFirst: async ({ where }: { where: { orderId: string; kind?: string | { in: string[] }; providerPaymentId?: string } }) =>
       order.paymentReviewIssues.find(issue => issue.orderId === where.orderId &&
-        issue.kind === where.kind && issue.providerPaymentId === where.providerPaymentId) ?? null,
+        (where.kind === undefined || (typeof where.kind === "string" ? issue.kind === where.kind : where.kind.in.includes(issue.kind))) &&
+        (where.providerPaymentId === undefined || issue.providerPaymentId === where.providerPaymentId)) ?? null,
     upsert: async ({ create, update }: { create: ReviewIssue; update: Record<string, unknown> }) => {
       const existing = order.paymentReviewIssues.find(issue => issue.kind === create.kind &&
         issue.providerPaymentId === create.providerPaymentId && issue.orderId === create.orderId);
@@ -109,6 +111,7 @@ beforeEach(() => {
 function mercadoPagoConfirmation() {
   return {
     source: "mercado_pago",
+    verifiedTotalCents: 62870,
     provider: "MERCADO_PAGO",
     providerStatus: "approved",
     providerPaymentId: "payment-1",

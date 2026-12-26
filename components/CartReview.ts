@@ -2,12 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CartSummary } from "@/lib/cart-summary";
-import { postStoreJson } from "@/lib/store-request";
+import { postCartReview } from "@/lib/jt-client-summary";
+import type { EarlyQuote } from "@/lib/early-cart";
+import type { RefObject } from "react";
 import { recordPackages, type CartLine } from "./CartCount";
 import { previewCart } from "./CartEditing";
 
-export async function reviewCart(items: CartLine[], signal: AbortSignal, summaryOnly = true) {
-  const { ok, data } = await postStoreJson<CartSummary>("/api/cart/summary", { items, summaryOnly }, signal);
+type ReviewScope = "cart" | "preview";
+
+// Direct checks validate a proposed edit. Only the committed cart should warm packing.
+export async function reviewCart(items: CartLine[], signal: AbortSignal, summaryOnly = true, scope: ReviewScope = "preview", slot?: RefObject<EarlyQuote | null>) {
+  const body = {
+    items, summaryOnly, ...(scope === "preview" ? { previewOnly: true } : {})
+  };
+  const { ok, data } = await postCartReview(body, signal, slot);
+  return checkedCart(items, signal, ok, data);
+}
+
+function checkedCart(items: CartLine[], signal: AbortSignal, ok: boolean, data: CartSummary) {
   if (!ok) throw new Error("Resumo indisponível.");
   if (data.error || items.length !== data.lines.length ||
       items.some((item, i) => item.slug !== data.lines[i].slug || item.quantity !== data.lines[i].requestedQuantity)) {
@@ -17,7 +29,7 @@ export async function reviewCart(items: CartLine[], signal: AbortSignal, summary
   return data;
 }
 
-export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false) {
+export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false, scope: ReviewScope = "cart", slot?: RefObject<EarlyQuote | null>) {
   const [attempt, retry] = useState(0);
   const refresh = useCallback(() => retry(n => n + 1), []);
   useEffect(() => {
@@ -36,7 +48,7 @@ export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false) 
     let active = true;
     async function refreshSummary() {
       try {
-        const data = await reviewCart(cart, controller.signal, summaryOnly);
+        const data = await reviewCart(cart, controller.signal, summaryOnly, scope, slot);
         if (active) setResult(previous => {
           const rows = previous?.data?.lines;
           if (!rows) return { request, data };
@@ -59,7 +71,7 @@ export function useCartReview(cart: CartLine[], cycle = 0, summaryOnly = false) 
     const timer = stepping ? setTimeout(refreshSummary, 210) : undefined;
     if (!stepping) void refreshSummary();
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [cart, request, summaryOnly]);
+  }, [cart, request, summaryOnly, scope, slot]);
   const current = request === result?.request;
   const loading = cart.length > 0 && !current;
   const error = cart.length > 0 && current && !result.data;

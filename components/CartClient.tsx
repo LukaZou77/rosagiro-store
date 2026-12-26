@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import styles from "./CartEditor.module.css";
-import { useEffect } from "react";
+import { memo, useEffect, useRef } from "react";
+import type { EarlyQuote } from "@/lib/early-cart";
 import { readCart, useCart } from "./CartCount";
 import { rememberCart } from "./CartReminder";
 import { useShopScope } from "./ShopScope";
@@ -13,12 +14,20 @@ import { useCartReview } from "./CartReview";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CustomerCheckoutButton } from "@/components/CustomerSession";
 import { StoreTrustSignals } from "@/components/StoreTrustSignals";
+import { JtDelivery, JtDeliverySupport, useDeliveryCep, useJtRate } from "./JtDelivery";
+import { DeliveryChoice, useDeliveryMode, chooseDelivery, deliveryName } from "./DeliveryChoice";
 import { money } from "@/lib/money";
 import { siteConfig } from "@/lib/site-config";
 
-export function CartClient({ trustSignals }: { trustSignals: string[] }) {
+// CEP input and quote updates must not re-render every line of a large unchanged cart.
+const StableEditor = memo(CartEditor);
+const StableRecommendations = memo(CartCompletionRecommendations);
+const StableInquiry = memo(CartInquiry);
+
+export function CartClient({ trustSignals, jtEnabled = false }: { trustSignals: string[]; jtEnabled?: boolean }) {
   const cart = useCart();
-  const { summary, loading, error, refresh } = useCartReview(cart);
+  const firstQuoteRef = useRef<EarlyQuote | null>(null);
+  const { summary, loading, error, refresh } = useCartReview(cart, 0, false, "cart", jtEnabled ? firstQuoteRef : undefined);
   const scope = useShopScope();
   const verified = loading ? null : summary;
   useEffect(() => {
@@ -39,10 +48,21 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
   const issueCount = verified?.lines.filter(line => !line.available || !line.packageValid).length ?? 0;
   const requiresReview = Boolean(issueCount || summary?.orderLimitNotice);
   const reviewLabel = issueCount === 1 ? "Revisar 1 item" : `Revisar ${issueCount} itens`;
+  const delivery = useDeliveryCep();
+  const mode = useDeliveryMode(jtEnabled);
+  const ready = true;
+  const shipping = jtEnabled && mode === "JT";
+  const totalLabel = shipping ? "Total com frete" : jtEnabled ? "Total dos produtos" : "Total sem frete";
+  const rate = useJtRate(ready && shipping && packageReady && !loading, delivery.cep, cart, subtotal, firstQuoteRef);
+  const total = verified && (!shipping || rate.quote)
+    ? money(verified.totalCents + (shipping ? rate.quote?.freteCentavos ?? 0 : 0)) : "—";
+  const needsCep = shipping && hasValidLines && packageReady && !rate.quote;
   const checkingAdd = useChecking();
-  const checkoutDisabled = checkingAdd || loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
+  const checkoutDisabled = checkingAdd || needsCep || loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
   const checkoutLabel = checkingAdd || loading
     ? "Conferindo pedido..."
+    : needsCep
+    ? rate.loading ? "Calculando…" : rate.manual ? "Frete a confirmar" : "Informe o CEP"
     : error
       ? "Resumo indisponível"
       : summary?.orderLimitNotice
@@ -107,24 +127,31 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             </div>
           </div>
         ) : null}
-        <CartEditor cart={cart} summary={summary} loading={loading} refresh={refresh} />
+        <StableEditor cart={cart} summary={summary} loading={loading} refresh={refresh} />
       </div>
-      <aside className="summary-panel">
+      <aside className="summary-panel" data-delivery-quoted={jtEnabled && (!shipping || rate.quote) ? "yes" : undefined}>
         <div className="summary-block">
           <h2>Resumo do pedido</h2>
           <div>
             <span>Subtotal</span>
             <strong>{verified ? money(subtotal) : "—"}</strong>
           </div>
-          <div>
-            <span>Frete</span>
-            <strong>Cobrado separadamente</strong>
-          </div>
+          {jtEnabled ? (cart.length > 0 && (packageReady || loading) ?
+            <>
+              <DeliveryChoice mode={mode} onChange={chooseDelivery} />
+              {shipping ? <JtDelivery rate={rate} input={delivery} lines={lines} onRetry={refresh} /> :
+                <div><span>Frete cobrado pela loja</span><strong>{money(0)}</strong></div>}
+            </> : null) : (
+            <div>
+              <span>Frete</span>
+              <strong>Cobrado separadamente</strong>
+            </div>
+          )}
           <div className="summary-total">
-            <span>Total sem frete</span>
-            <strong>{verified ? money(verified.totalCents) : "—"}</strong>
+            <span>{totalLabel}</span>
+            <strong>{total}</strong>
           </div>
-          <p>Você paga os produtos no site. O atendimento informa o frete e o prazo pelo WhatsApp; o frete é pago separadamente, após sua aprovação.</p>
+          {!jtEnabled && <p>Você paga os produtos no site. O atendimento informa o frete e o prazo pelo WhatsApp; o frete é pago separadamente, após sua aprovação.</p>}
           {summary?.orderLimitNotice ? <p role="status">{summary.orderLimitNotice}</p> : null}
         </div>
         {issueCount ? (
@@ -138,28 +165,40 @@ export function CartClient({ trustSignals }: { trustSignals: string[] }) {
             Montar pedido
           </Link>
         )}
-        <div className="delivery-note">
+        {!jtEnabled && <div className="delivery-note">
           <Link href="/entrega">Entrega, retirada e outras opções</Link>
-        </div>
+        </div>}
         <StoreTrustSignals signals={trustSignals} compact />
         {hasValidLines && minimumReached && packageReady && !loading ? (
-          <CartCompletionRecommendations
+          <StableRecommendations
             compact
             recommendations={recommendations}
             title={siteConfig.productConversion.completionReachedTitle}
             body={siteConfig.productConversion.completionReachedBody}
           />
         ) : null}
-        {lines.length > 0 && !loading && <CartInquiry lines={lines} />}
+        {lines.length > 0 && !loading && !rate.manual && (shipping && requiresReview
+          ? <JtDeliverySupport cep={delivery.cep} lines={lines} className="button secondary wide" />
+          : <StableInquiry lines={lines} />)}
       </aside>
       {cart.length > 0 ? (
         <div className="mobile-checkout-bar cart-checkout-bar" role="region" aria-label="Continuar pedido de atacado">
           <div>
-            <span>Total sem frete</span>
-            <strong>{verified ? money(verified.totalCents) : "—"}</strong>
-            <small>Frete pago separadamente</small>
+            <span>{totalLabel}</span>
+            <strong>{total}</strong>
+            <small>{mode !== "JT" ? deliveryName(mode) : jtEnabled ? rate.quote ? "Frete de " + money(rate.quote.freteCentavos) : verified ? "Produtos " + money(subtotal) : "Conferindo pedido…" : "Frete pago separadamente"}</small>
           </div>
-          {issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> :
+          {issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> : needsCep ? (
+            <a className="button primary" href="#rg-delivery-options" onClick={event => {
+              const group = document.getElementById("rg-delivery-options");
+              if (!group) return;
+              event.preventDefault();
+              group.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
+              group.scrollIntoView({ block: "start" });
+            }}>
+              {rate.loading ? "Calculando…" : "Escolher entrega"}
+            </a>
+          ) :
           <CustomerCheckoutButton className="button primary" disabled={checkoutDisabled}>
             {checkoutLabel}
           </CustomerCheckoutButton>}

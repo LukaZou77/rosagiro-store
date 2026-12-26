@@ -1,0 +1,24 @@
+.stage {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.stage strong { color: var(--admin-primary); }
+.stage span, .revisions small { color: var(--admin-muted); font-size: .78rem; }
+.revisions { margin: 10px 0 0; padding: 0; list-style: none; }
+.revisions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3px 12px;
+  padding: 10px 0;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.revisions li + li { border-top: 1px solid var(--admin-border); }
+.revisions small { grid-column: 1 / -1; }
+@media (max-width: 590px) {
+  .revisions li { grid-template-columns: minmax(0, 1fr); }
+}

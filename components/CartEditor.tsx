@@ -210,7 +210,7 @@ function Editor({ cart, summary, loading, refresh, close, scope, confirm, sugges
   const storageKey = scope ? "rg:later:v1:" + scope : "";
   const raw = useSyncExternalStore(subscribe, () => readLater(storageKey), noLines);
   const later = useMemo(() => parseLater(raw), [raw]);
-  const saved = useCartReview(later, 0, true);
+  const saved = useCartReview(later, 0, true, "preview");
   const [selection, select] = useState<Set<string> | null>(null);
   const [expanded, expand] = useState(false);
   const [notice, setNotice] = useState<{ text: string; undo?: CartEdit[]; error?: boolean } | null>(null);

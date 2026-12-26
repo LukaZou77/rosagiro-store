@@ -1,3 +1,4 @@
+import { combinedFreightCopy } from "@/lib/freight-copy";
 import { money } from "@/lib/money";
 
 const whatsappPhone = "5511970792390";
@@ -71,10 +72,10 @@ export const siteConfig = {
     headerStrip: `PEDIDO MÍNIMO ${wholesaleMinimumOrderLabel} - EMBALAGEM FECHADA - ENTREGA PARA TODO O BRASIL`,
     storeTrust: "Dados comerciais, atendimento e políticas reunidos para uma compra mais segura.",
     nationalDeliveryLabel: "Entrega para todo o Brasil",
-    nationalDeliveryText: "Enviamos para todo o Brasil, com frete calculado e cobrado separadamente pelo atendimento.",
-    nationalDeliveryNote: "O frete não faz parte do pagamento no site e só é cobrado separadamente após a aprovação do cliente.",
+    nationalDeliveryText: combinedFreightCopy ? "Enviamos para todo o Brasil. Consulte o frete e o prazo pelo CEP no carrinho." : "Enviamos para todo o Brasil, com frete calculado e cobrado separadamente pelo atendimento.",
+    nationalDeliveryNote: combinedFreightCopy ? "Quando houver cotação, o total do pedido inclui os produtos e o frete." : "O frete não faz parte do pagamento no site e só é cobrado separadamente após a aprovação do cliente.",
     deliveryModes: [
-      "Frete calculado pelo atendimento e cobrado separadamente após sua aprovação",
+      combinedFreightCopy ? "Frete e prazo pelo CEP no carrinho" : "Frete calculado pelo atendimento e cobrado separadamente após sua aprovação",
       "Retirada local mediante confirmação",
       "Transportadora própria ou excursão sob consulta"
     ]
@@ -170,7 +171,7 @@ export const siteConfig = {
       },
       {
         label: "Atacado local",
-        text: "Pedido mínimo, entrega nacional, retirada, transportadora e excursão continuam visíveis; o frete é cobrado separadamente após a aprovação do cliente."
+        text: combinedFreightCopy ? "Confira o frete e o prazo no carrinho. Para retirada, transportadora ou excursão, fale com a gente pelo WhatsApp." : "Pedido mínimo, entrega nacional, retirada, transportadora e excursão continuam visíveis; o frete é cobrado separadamente após a aprovação do cliente."
       }
     ]
   },
@@ -180,7 +181,7 @@ export const siteConfig = {
     minimumNote: "Pode combinar produtos diferentes; cada item é vendido em embalagem fechada.",
     stockLabel: "Disponibilidade",
     freightLabel: "Entrega",
-    freightText: "Frete calculado e pago separadamente",
+    freightText: combinedFreightCopy ? "Calcule o frete pelo CEP no carrinho" : "Frete calculado e pago separadamente",
     cardMinimumHint: `${wholesaleMinimumOrderShortLabel} mínimo`,
     detailPanelTitle: "Compra no atacado",
     detailPanelNote: "Confira o total e a quantidade da embalagem antes de comprar. O preço por unidade é uma referência; cores e variações seguem a composição original da embalagem.",
@@ -199,7 +200,7 @@ export const siteConfig = {
     galleryRichHint: "Use a galeria para ver embalagem, textura, frente, verso e detalhes antes de montar sua lista.",
     galleryLeanHint: "Consulte fotos do lote, validade e embalagem pelo WhatsApp antes de comprar em volume.",
     deliveryTitle: "Entrega e atendimento",
-    deliveryBody: "O checkout recebe somente o pagamento dos produtos. O frete é calculado pelo atendimento conforme o pacote real e cobrado separadamente após a aprovação do cliente; retirada, transportadora ou excursão continuam sob consulta."
+    deliveryBody: combinedFreightCopy ? "Informe o CEP no carrinho para ver o frete, o prazo estimado e o total do pedido. Para retirada, transportadora ou excursão, consulte o atendimento." : "O checkout recebe somente o pagamento dos produtos. O frete é calculado pelo atendimento conforme o pacote real e cobrado separadamente após a aprovação do cliente; retirada, transportadora ou excursão continuam sob consulta."
   },
   mobilePurchase: {
     filterTitle: "Filtrar e ordenar",
@@ -226,7 +227,7 @@ export const siteConfig = {
       },
       address: {
         title: "Endereço de entrega",
-        summary: "Endereço completo para calcular o frete depois da compra."
+        summary: combinedFreightCopy ? "Informe o CEP e confira o frete antes de finalizar." : "Endereço completo para calcular o frete depois da compra."
       },
       payment: {
         title: "Pagamento",
@@ -353,19 +354,19 @@ export const infoPages = {
     href: "/entrega",
     eyebrow: "Entrega",
     title: "Entrega e frete",
-    description: "Informações sobre entrega nacional e cobrança separada do frete para pedidos no Brasil.",
+    description: combinedFreightCopy ? "Consulte o frete e o prazo pelo CEP no carrinho e veja como combinar a retirada." : "Informações sobre entrega nacional e cobrança separada do frete para pedidos no Brasil.",
     sections: [
       {
         title: "Modalidades",
-        body: "Enviamos para todo o Brasil. O checkout coleta o endereço, mas recebe somente o pagamento dos produtos; o frete é calculado e cobrado separadamente pelo atendimento. Retirada local, transportadora e excursão continuam sob consulta pelo WhatsApp."
+        body: combinedFreightCopy ? "Enviamos para todo o Brasil. Para combinar retirada, transportadora ou excursão, fale com a gente pelo WhatsApp antes de finalizar o pedido." : "Enviamos para todo o Brasil. O checkout coleta o endereço, mas recebe somente o pagamento dos produtos; o frete é calculado e cobrado separadamente pelo atendimento. Retirada local, transportadora e excursão continuam sob consulta pelo WhatsApp."
       },
       {
         title: "Cálculo e cobrança do frete",
-        body: "Após a compra, o atendimento calcula o frete conforme o peso e as dimensões reais do pacote. O valor é informado ao cliente e cobrado fora do site somente depois de sua aprovação."
+        body: combinedFreightCopy ? "Informe seu CEP no carrinho. Quando houver cotação, você verá o frete e o total a pagar pelos produtos e pela entrega. O frete não conta para o pedido mínimo." : "Após a compra, o atendimento calcula o frete conforme o peso e as dimensões reais do pacote. O valor é informado ao cliente e cobrado fora do site somente depois de sua aprovação."
       },
       {
         title: "Cobertura e prazo",
-        body: "Cobertura, prazo e valor dependem do CEP, do peso, das dimensões e dos serviços disponíveis. O envio só é contratado depois que o cliente aprova o frete calculado pelo atendimento."
+        body: combinedFreightCopy ? "O valor e o prazo estimado dependem do CEP e dos itens do pedido. Se mudar o endereço ou o carrinho, confira a nova cotação. Se ela não aparecer, fale com a gente pelo WhatsApp." : "Cobertura, prazo e valor dependem do CEP, do peso, das dimensões e dos serviços disponíveis. O envio só é contratado depois que o cliente aprova o frete calculado pelo atendimento."
       }
     ]
   },

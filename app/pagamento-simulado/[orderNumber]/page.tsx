@@ -9,8 +9,11 @@ import { StoreShell } from "@/components/StoreShell";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCategories } from "@/lib/catalog";
 import { prisma } from "@/lib/db";
+import { isJtLocalSimulation } from "@/lib/jt-freight";
 import { money } from "@/lib/money";
 import { hasOrderAccess } from "@/lib/order-access";
+import { orderPickupDisplay } from "@/lib/order-pickup-display";
+import { PickupCard } from "@/app/pedido/PickupCard";
 import {
   canConfirmSimulatedPayment,
   isPaymentConfirmed,
@@ -68,6 +71,8 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
   const canceled = order.status === "CANCELED";
   const assistedTransfer = isPendingAssistedTransfer(order);
   const showSimulation = !canceled && !testConfirmed && simulatedPaymentEnabled() && canConfirmSimulatedPayment(order.payment);
+  const jtLocal = order.shippingQuoteStatus === "JT_QUOTED" && isJtLocalSimulation();
+  const pickup = orderPickupDisplay(order.shippingQuoteStatus);
   const pixAccount =
     order.payment?.method === "PIX"
       ? pixPaymentAccountFromPayload(order.payment.providerPayload) || getPublicPixPaymentAccount(storeProfile)
@@ -85,22 +90,31 @@ export default async function SimulatedPaymentPage({ params }: PageProps) {
       <section className="confirmation">
         <p className="eyebrow">Confirmação do pedido</p>
         <h1>{canceled ? "Pedido cancelado." : paymentConfirmed ? "Pagamento confirmado." : testConfirmed ? "Pagamento de teste concluído." : "Pedido recebido."}</h1>
-        {showSimulation ? <p>Use este botão para simular o pagamento no ambiente de teste.</p> : null}
+        {showSimulation ? <p>{jtLocal ? "Pagamento de teste, sem cobrança real." : "Use este botão para simular o pagamento no ambiente de teste."}</p> : null}
         {!canceled && !paymentConfirmed && !testConfirmed && !showSimulation && pix ? (
           <p>Aguarde a confirmação do estoque e dos dados de pagamento pelo atendimento no WhatsApp.</p>
         ) : null}
         <div className="confirmation-card">
           <CopyOrderNumber orderNumber={order.orderNumber} />
           <small>
-            {assistedTransfer ? "Transferência bancária" : showSimulation || testConfirmed ? "Pagamento de teste" : paymentMethodLabel(order.payment?.method)} / Total: {money(order.totalCents)}
+            {assistedTransfer ? "Transferência bancária" : showSimulation || testConfirmed ? "Pagamento de teste" : paymentMethodLabel(order.payment?.method)} / {pickup ? "Valor dos produtos" : "Total"}: {money(order.totalCents)}
           </small>
         </div>
+        {pickup && <PickupCard pickup={pickup} orderNumber={order.orderNumber} whatsappPhone={storeProfile.whatsapp} closed={canceled || order.status === "SHIPPED"} />}
+        {order.shippingQuoteStatus === "JT_QUOTED" && (
+          <div className="summary-block">
+            <div><span>Produtos</span><strong>{money(order.subtotalCents)}</strong></div>
+            {order.discountCents > 0 && <div><span>Desconto</span><strong>−{money(order.discountCents)}</strong></div>}
+            <div><span>Frete · J&amp;T Express</span><strong>{money(order.shippingCents)}</strong></div>
+            <div className="summary-total"><span>Total com frete</span><strong>{money(order.totalCents)}</strong></div>
+          </div>
+        )}
         {canceled || paymentConfirmed || testConfirmed ? (
           <Link className="button primary" href={`/pedido/${order.orderNumber}`}>
             Acompanhar pedido
           </Link>
         ) : showSimulation ? (
-          <SimulatePaymentButton orderNumber={order.orderNumber} />
+          <SimulatePaymentButton orderNumber={order.orderNumber} jtLocal={jtLocal} />
         ) : pixAccount ? (
           <>
             <PixPaymentInfo account={pixAccount} orderNumber={order.orderNumber} totalCents={order.totalCents} />

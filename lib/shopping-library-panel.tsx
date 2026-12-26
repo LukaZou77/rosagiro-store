@@ -607,7 +607,7 @@ function Review({ scope, initial, quotes, close, resume }: {
   const valid = !stale && selected.length > 0 && !selected.some(entry => entry.error) && total <= MAX_WHOLESALE_ORDER_TOTAL_CENTS;
   const additions = selected.map(entry => ({ slug: entry.original.slug, quantity: entry.quantity }));
   const next = useReviewLines(JSON.stringify(valid ? combineCart(cart, additions) : []));
-  const review = useCartReview(next, 0, true);
+  const review = useCartReview(next, 0, true, "preview");
   const preview = review.loading ? null : review.summary;
   const changed = !!previous || selected.some(entry => entry.changed);
   const fingerprint = JSON.stringify([cart, selected.map(entry => [entry.original.slug, entry.quantity, entry.price, entry.pieces]),

@@ -1,3 +1,4 @@
+import { combinedFreightCopy } from "@/lib/freight-copy";
 export type ProductDetailTone = "ready" | "review" | "assist";
 
 export type ProductDetailServiceCard = {
@@ -50,7 +51,7 @@ export function productDetailServiceCards(): ProductDetailServiceCard[] {
   return [
     {
       label: "Frete por CEP",
-      value: "Cotação por CEP para todo o Brasil; cobertura e taxas podem ser confirmadas pelo WhatsApp.",
+      value: combinedFreightCopy ? "Informe seu CEP no carrinho para consultar o frete e o prazo estimado." : "Cotação por CEP para todo o Brasil; cobertura e taxas podem ser confirmadas pelo WhatsApp.",
       tone: "ready"
     },
     {
@@ -65,7 +66,7 @@ export function productDetailServiceCards(): ProductDetailServiceCard[] {
     },
     {
       label: "Checkout",
-      value: "O site recebe o valor dos produtos. O frete é aprovado e cobrado separadamente pelo atendimento.",
+      value: combinedFreightCopy ? "Confira o total dos produtos com o frete antes de finalizar o pedido." : "O site recebe o valor dos produtos. O frete é aprovado e cobrado separadamente pelo atendimento.",
       tone: "assist"
     }
   ];

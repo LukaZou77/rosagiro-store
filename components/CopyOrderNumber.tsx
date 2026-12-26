@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 
-export function CopyOrderNumber({ orderNumber }: { orderNumber: string }) {
+export function CopyOrderNumber({ orderNumber, tracking = false }: { orderNumber: string; tracking?: boolean }) {
   const fieldId = useId();
   const field = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
@@ -11,7 +11,7 @@ export function CopyOrderNumber({ orderNumber }: { orderNumber: string }) {
   async function copyNumber() {
     try {
       await navigator.clipboard.writeText(orderNumber);
-      setMessage("Número do pedido copiado.");
+      setMessage(tracking ? "Código de rastreio copiado." : "Número do pedido copiado.");
     } catch {
       field.current?.focus();
       field.current?.select();
@@ -21,12 +21,12 @@ export function CopyOrderNumber({ orderNumber }: { orderNumber: string }) {
 
   return (
     <div className="order-number-block">
-      <label htmlFor={fieldId}>Número do pedido</label>
+      <label htmlFor={fieldId}>{tracking ? "Código de rastreio" : "Número do pedido"}</label>
       <div className="order-number-actions">
         <input id={fieldId} ref={field} type="text" value={orderNumber} readOnly spellCheck={false} />
         <button className="button secondary" type="button" onClick={copyNumber}>
           <Copy aria-hidden="true" size={16} />
-          Copiar número do pedido
+          {tracking ? "Copiar código" : "Copiar número do pedido"}
         </button>
       </div>
       <p className="order-number-feedback" role="status">{message}</p>

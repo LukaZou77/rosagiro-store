@@ -1,5 +1,7 @@
 import "server-only";
 
+import { combinedFreightCopy, hasSeparateFreightCopy } from "@/lib/freight-copy";
+
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { STORE_PROFILE_CACHE_TAG } from "@/lib/cache-tags";
@@ -125,6 +127,7 @@ export function publicLegalName(profile: StoreProfileView) {
 function cleanPublicSignal(signal: string) {
   const normalized = signal.trim();
   if (!normalized) return "";
+  if (combinedFreightCopy && hasSeparateFreightCopy(normalized)) return "Frete pelo CEP no carrinho";
   if (/pix|transfer[eê]ncia banc[aá]ria|cart[aã]o|cart[oõ]es|cr[eé]dito|parcelamento/i.test(normalized)) return storefrontPaymentLabel;
   if (/preparacao|prepara\u00e7\u00e3o|teste|simulad/i.test(normalized)) return "";
   if (/cnpj em revisao|cnpj em revisão/i.test(normalized)) return "Dados da loja";
@@ -160,8 +163,8 @@ export function publicStoreProfileNotes(profile: StoreProfileView) {
     : profile.stateRegistration;
 
   return {
-    paymentNote,
-    launchNote,
+    paymentNote: combinedFreightCopy && hasSeparateFreightCopy(paymentNote) ? storefrontPaymentNote : paymentNote,
+    launchNote: combinedFreightCopy && hasSeparateFreightCopy(launchNote) ? siteConfig.wholesale.nationalDeliveryNote : launchNote,
     stateRegistration
   };
 }

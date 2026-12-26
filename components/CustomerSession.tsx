@@ -217,9 +217,9 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
         }}
         onKeyDown={trapStoreDialogFocus}
       >
-        <form className="customer-login-modal" onSubmit={submit}>
+        <form className="customer-login-modal" onSubmit={submit} autoComplete={undefined}>
           <header>
-            <h2 id="customer-login-title">Informe seus dados para continuar</h2>
+            <h2 id="customer-login-title">{"Informe seus dados para continuar"}</h2>
             <button type="button" onClick={closeModal} aria-label="Fechar identificação">
               ×
             </button>
@@ -232,7 +232,7 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Seu nome"
-              autoComplete="name"
+              autoComplete={"name"}
               required
             />
           </label>
@@ -249,15 +249,17 @@ export function CustomerSessionProvider({ children }: { children: React.ReactNod
                 value={whatsapp}
                 onChange={(event) => setWhatsapp(cleanPhoneInput(event.target.value))}
                 inputMode="tel"
-                autoComplete="tel-national"
+                autoComplete={"tel-national"}
                 placeholder="11 99999-9999"
                 required
               />
             </div>
           </div>
           <p className="customer-login-note">
-            Informe seu nome e número de WhatsApp para continuar a compra aqui no site. Usaremos esses dados para identificar e acompanhar seu pedido.{" "}
-            <Link href="/politica-de-privacidade">Privacidade</Link>
+            {<>
+              Informe seu nome e número de WhatsApp para continuar a compra aqui no site. Usaremos esses dados para identificar e acompanhar seu pedido.{" "}
+              <Link href="/politica-de-privacidade">Privacidade</Link>
+            </>}
           </p>
           <div className="form-error" role="alert">
             {error}

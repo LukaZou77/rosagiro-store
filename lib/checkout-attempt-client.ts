@@ -2,6 +2,7 @@ import { backupGuardKey, coordinateCheckout, readBackup, type CheckoutBackup, ty
 import { mercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import type { CheckoutInput } from "@/lib/orders";
 import { isPaymentMethod } from "@/lib/payments";
+import { isCollectionStatus, matchesDeliveryCep } from "@/lib/freight-policy";
 import { bytesToHex, checkoutAttemptIdFromDigest, checkoutAttemptIdPattern, checkoutRecoveryKeyPattern } from "@/lib/checkout-recovery-key";
 
 const sessionRecoveryKey = "rosagiro:checkout-recovery:v1";
@@ -9,7 +10,7 @@ const sharedRecoveryKey = "rosagiro:checkout-recovery:v2";
 const sharedReceiptLifetimeMs = 24 * 60 * 60 * 1_000;
 const orderNumberPattern = /^RG-[A-Z0-9-]{1,60}$/;
 
-type CheckoutPayload = Pick<CheckoutInput, "items" | "customer" | "address" | "freightSeparateAccepted" | "paymentMethod" | "attribution">
+type CheckoutPayload = Pick<CheckoutInput, "items" | "customer" | "address" | "deliveryMode" | "freightSeparateAccepted" | "freight" | "paymentMethod" | "attribution">
   & Partial<Pick<CheckoutInput, "reviewedSubtotalCents">>;
 
 export type CheckoutAttempt = CheckoutPayload & { checkoutAttemptId: string };
@@ -121,6 +122,15 @@ function isCheckoutItems(value: unknown): value is CheckoutPayload["items"] {
   });
 }
 
+function validSavedDelivery(attempt: Record<string, unknown>, cep: unknown) {
+  if ("separateFreightAccepted" in attempt) return false;
+  const { deliveryMode, freight, freightSeparateAccepted } = attempt;
+  if (isCollectionStatus(deliveryMode)) return freight === undefined && freightSeparateAccepted === undefined;
+  if (deliveryMode === undefined && freight === undefined) return freightSeparateAccepted === true;
+  return (deliveryMode === undefined || deliveryMode === "JT") && freightSeparateAccepted === undefined &&
+    matchesDeliveryCep(freight, cep);
+}
+
 function readSessionRecovery(value: string): SessionRecovery {
   try {
     const data = asRecord(JSON.parse(value));
@@ -141,7 +151,7 @@ function readSessionRecovery(value: string): SessionRecovery {
         address && [address.cep, address.state, address.city, address.district, address.street, address.number]
           .every((field) => typeof field === "string") &&
         (address.complement === undefined || typeof address.complement === "string") &&
-        attempt.freightSeparateAccepted === true &&
+        validSavedDelivery(attempt, address.cep) &&
         typeof attempt.paymentMethod === "string" && isPaymentMethod(attempt.paymentMethod) &&
         (attempt.attribution === undefined || (attribution && Object.values(attribution).every((field) => typeof field === "string")))
       ) {
@@ -173,6 +183,19 @@ function readSharedRecovery(value: string): StoredSharedRecovery {
     // Keep a damaged shared record from releasing an unconfirmed checkout.
   }
   return { status: "unreadable" };
+}
+
+// Read the current shared record under the checkout lock. Never replay a full
+// payment payload when its original payment mode cannot be determined.
+export function checkoutRecoveryRequest(checkoutAttemptId: string) {
+  try {
+    const raw = sharedValueNow();
+    const shared = raw === null ? null : readSharedRecovery(raw);
+    if (shared?.status === "pending" && shared.attemptId === checkoutAttemptId) {
+      return { checkoutAttemptId, checkoutRecoveryKey: shared.checkoutRecoveryKey };
+    }
+  } catch { /* Do not fall back to creation when storage is unavailable. */ }
+  return null;
 }
 
 function activeCheckoutRecovery(shared: StoredSharedRecovery | null, sessionValue: string | null): CheckoutRecovery | null {

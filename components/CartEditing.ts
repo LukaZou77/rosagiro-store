@@ -1,3 +1,4 @@
+import { combinedFreightCopy } from "@/lib/freight-copy";
 import type { CartLine } from "./CartCount";
 import type { CartSummary, CartSummaryLine } from "@/lib/cart-summary";
 import { MAX_WHOLESALE_LINE_QUANTITY, MAX_WHOLESALE_ORDER_TOTAL_CENTS, wholesaleOrderTotalLimitNotice } from "@/lib/wholesale-order";
@@ -108,6 +109,6 @@ export function inquiryText(lines: CartSummaryLine[]) {
     parts.push("");
   }
   if (total) parts.push("Subtotal sem frete: " + money(total) + ".");
-  parts.push("Sei que o frete é pago à parte. Podem confirmar o estoque, o frete e o prazo para minha cidade?", "Cidade/UF: ");
+  parts.push(combinedFreightCopy ? "Podem confirmar o estoque, o frete e o prazo para minha cidade?" : "Sei que o frete é pago à parte. Podem confirmar o estoque, o frete e o prazo para minha cidade?", "Cidade/UF: ");
   return parts.join("\n");
 }

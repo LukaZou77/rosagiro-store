@@ -4,10 +4,20 @@ import { formatCep } from "@/lib/cep";
 import { createAdminTranslator } from "@/lib/admin-i18n";
 import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { getMelhorEnvioConfigStatus } from "@/lib/melhor-envio";
+import { jtDispatchAccess } from "@/lib/jt-dispatch-access";
+import { JtFreightReport } from "./JtFreightReport";
 
-export default async function AdminFreightPage() {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function AdminFreightPage({ searchParams }: Props) {
   const [admin, locale] = await Promise.all([requireAdmin(), getAdminLocale()]);
   const t = createAdminTranslator(locale);
+  const { enabled, simulation } = jtDispatchAccess();
+  if (enabled) {
+    return <AdminShell adminName={admin.name}>
+      <JtFreightReport locale={locale} simulation={simulation} query={await searchParams} />
+    </AdminShell>;
+  }
   const status = getMelhorEnvioConfigStatus();
   const futureConfigDetail = status.configured
     ? `${status.environment === "production" ? t("Produção", "正式") : "Sandbox"} · ${status.originConfigured ? formatCep(status.originCep) : t("origem não configurada", "未配置发货邮编")}`
@@ -17,11 +27,12 @@ export default async function AdminFreightPage() {
     <AdminShell adminName={admin.name}>
       <div className="admin-heading">
         <p className="eyebrow">{t("Frete", "运费")}</p>
-        <h1>{t("Frete cobrado separadamente", "运费单独收取")}</h1>
+        <h1>{t("Frete e retirada", "运费与取货")}</h1>
+        <p>{t("Na retirada na loja ou com transporte por conta do cliente, a loja cobra apenas os produtos. Combine a retirada pelo WhatsApp.", "到店自提或客户自安排运输时，店铺只收商品款。请通过 WhatsApp 确认取货时间。")}</p>
         <p>
           {t(
-            "O site recebe somente o pagamento dos produtos. O atendimento calcula o frete depois da compra e faz a cobrança separadamente, fora do site, somente após a aprovação do cliente.",
-            "网站只收取商品款。下单后由客服核算运费，待客户确认后再在网站外单独收取。"
+            "Nos pedidos com frete à parte, o atendimento calcula o frete depois da compra e faz a cobrança fora do site após a aprovação do cliente.",
+            "对于运费另收的订单，客服在下单后核算运费，待客户确认后再在网站外单独收取。"
           )}
         </p>
       </div>
@@ -29,7 +40,7 @@ export default async function AdminFreightPage() {
       <section className="metric-grid compact">
         <div>
           <span>{t("Política ativa", "当前政策")}</span>
-          <strong>{t("Cobrança separada", "运费另收")}</strong>
+          <strong>{t("Retirada ou frete à parte", "自提或运费另收")}</strong>
         </div>
         <div>
           <span>{t("Pagamento no site", "网站付款")}</span>
@@ -55,7 +66,7 @@ export default async function AdminFreightPage() {
 
       <section className="admin-form-section">
         <div className="admin-heading compact">
-          <p className="eyebrow">{t("Fluxo ativo", "当前流程")}</p>
+          <p className="eyebrow">{t("Pedidos com frete à parte", "运费另收的订单")}</p>
           <h2>{t("Produtos no site, frete fora do site", "网站收商品款，网站外收运费")}</h2>
         </div>
         <div className="field-helper">

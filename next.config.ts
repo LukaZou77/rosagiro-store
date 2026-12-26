@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 import { retiredProductRoutes } from "./lib/catalog-redirects";
 
+import { assertReleaseBuild } from "./lib/jt-release-config";
+
+assertReleaseBuild(process.env);
+
+if (process.env.NEXT_PUBLIC_RG_FREIGHT_COPY === "combined-local" ||
+    process.env.NEXT_PUBLIC_RG_STAGE7_TRIAL || process.env.NEXT_PUBLIC_RG_QUICK_LOCAL ||
+    process.env.RG_JT_CHECKOUT_LOCAL || process.env.RG_STAGE7_PRIVATE) {
+  throw Error("Rehearsal settings are not supported in the release package.");
+}
+
 const isDevelopment = process.env.NODE_ENV === "development";
 
 const contentSecurityPolicy = [
@@ -90,6 +100,7 @@ const nonIndexablePageHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   devIndicators: false,
   env: {
     NEXT_PUBLIC_GA4_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID ||

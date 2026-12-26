@@ -44,6 +44,7 @@ export function checkoutAttemptFromPayload(payload: unknown): CheckoutAttempt {
   // Keep the prior hash for CPF attempts, including saved attempts with an older document format.
   const documentNumber = parseBrazilianDocument(customer.cpf)?.number ?? digits(customer.cpf);
   const address = record(data.address);
+  const freight = record(data.freight);
   const items = Array.isArray(data.items) ? data.items.map((value) => {
     const item = record(value);
     return { slug: text(item.slug), quantity: Number(item.quantity) };
@@ -61,7 +62,17 @@ export function checkoutAttemptFromPayload(payload: unknown): CheckoutAttempt {
       number: text(address.number), complement: text(address.complement)
     },
     paymentMethod: text(data.paymentMethod).toUpperCase(),
-    freightSeparateAccepted: data.freightSeparateAccepted === true
+    freightSeparateAccepted: data.freightSeparateAccepted === true,
+    // Replays precede payload validation. Only an explicit JT with a quote can
+    // reuse an older implicit JT identity. Keep legacy separate payments intact.
+    ...(data.deliveryMode === undefined || (data.deliveryMode === "JT" && data.freight !== undefined)
+      ? {} : { deliveryMode: data.deliveryMode }),
+    ...(data.separateFreightAccepted !== undefined ||
+        (data.freightSeparateAccepted !== undefined && data.freightSeparateAccepted !== true)
+      ? { invalidFreightConsent: true } : {}),
+    ...(data.freight === undefined ? {} : {
+      freight: { cep: digits(freight.cep), freteCentavos: freight.freteCentavos, prazoDias: freight.prazoDias }
+    })
   };
   return { id, requestHash: createHash("sha256").update(JSON.stringify(identity)).digest("hex") };
 }

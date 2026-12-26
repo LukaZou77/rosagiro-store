@@ -1,5 +1,6 @@
 "use client";
 
+import { combinedFreightCopy } from "@/lib/freight-copy";
 import Link from "next/link";
 import { ChevronLeft, CircleHelp, Info, X } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -191,7 +192,7 @@ export function QuickPurchaseDrawer() {
               </>
             }
             <div className={"delivery-note " + styles.help}>
-              <p><CircleHelp size={15} aria-hidden /> Frete à parte, após sua aprovação.</p>
+              <p><CircleHelp size={15} aria-hidden /> {combinedFreightCopy ? "Calcule o frete no carrinho." : "Frete à parte, após sua aprovação."}</p>
               <Link href="/entrega" onClick={closeDrawer}>Entrega e retirada</Link>
               {" · "}<Link href="/informacoes-da-loja" onClick={closeDrawer}>Dados da loja e pagamento</Link>
             </div>

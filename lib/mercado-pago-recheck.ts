@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { freightTotalSelect, hasConsistentFreightTotal } from "@/lib/freight-policy";
 import { lookupMercadoPagoCheckout } from "@/lib/mercado-pago-recovery-lookup";
 import type { Prisma } from "@/src/generated/prisma/client";
 
@@ -16,7 +17,7 @@ const preferences = ["preference_created", "preference_reconciled"];
 const paymentId = /^[1-9]\d{0,29}$/;
 
 const select = {
-  orderNumber: true, createdAt: true, status: true, totalCents: true,
+  orderNumber: true, createdAt: true, status: true, ...freightTotalSelect,
   paymentReviewIssues: { take: 1, select: { id: true } },
   payment: { select: {
     provider: true, method: true, status: true, paidAt: true, amountCents: true,
@@ -36,7 +37,7 @@ export function isMercadoPagoRecheckCandidate(order: Candidate, newPaymentId?: s
       order.paymentReviewIssues.length || !p || p.provider !== "MERCADO_PAGO" ||
       (p.method !== "PIX" && p.method !== "CREDIT_CARD") || p.paidAt !== null ||
       p.providerExternalReference !== order.orderNumber || !Number.isSafeInteger(order.totalCents) ||
-      order.totalCents < 1 || p.amountCents !== order.totalCents || !p.providerStatus ||
+      !hasConsistentFreightTotal(order) || !p.providerStatus ||
       /refund|charged?_back|mediation|dispute/i.test(p.providerStatusDetail ?? "") ||
       (p.providerPaymentId !== null && !paymentId.test(p.providerPaymentId)) ||
       (newPaymentId !== undefined && !paymentId.test(newPaymentId))) return false;

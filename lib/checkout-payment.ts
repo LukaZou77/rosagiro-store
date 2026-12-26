@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { hasConsistentFreightTotal } from "@/lib/freight-policy";
 import { assertPaymentCanStart, startOrderPayment } from "@/lib/mercado-pago";
 import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { paymentModeForEnvironment } from "@/lib/payments";
@@ -25,7 +26,7 @@ export async function initializeCheckoutPayment(orderNumber: string) {
   if (order.status === "CANCELED" || (payment.status === "PAID" && payment.paidAt)) {
     return { orderNumber, orderCreated: true as const, redirectTo: `/pedido/${encodeURIComponent(orderNumber)}`, externalRedirect: false };
   }
-  if (mercadoPagoPaymentHold(payment)) return pendingCheckoutPayment(orderNumber);
+  if (mercadoPagoPaymentHold(payment) || !hasConsistentFreightTotal(order)) return pendingCheckoutPayment(orderNumber);
   try {
     if (payment.providerPreferenceId) {
       const mode = paymentModeForEnvironment();

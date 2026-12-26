@@ -1,3 +1,5 @@
+import { combinedFreightCopy } from "@/lib/freight-copy";
+import { combinedShippingIntro, combinedMixedIntro, publicFreightGuide } from "@/lib/freight-public-content";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -16,8 +18,8 @@ import { buildGeneralWhatsAppHref } from "@/lib/whatsapp";
 
 // Link only the reviewed paragraph. A later editorial change must not get an outdated insertion.
 const guideAnchors: Readonly<Record<string, string>> = {
-  "como-funciona-frete-e-retirada-no-atacado": "O pagamento feito no site inclui somente os produtos. O frete não está incluído nesse pagamento e não é cobrado pelo site.",
-  "como-montar-pedido-misto-atacado": "Na RosaGiro, o pedido mínimo atual para compras no atacado é de R$ 500,00 em produtos. Você pode combinar categorias, itens e marcas diferentes no mesmo carrinho para alcançar esse valor. O frete não entra nesse mínimo nem no total pago pelo site.",
+  "como-funciona-frete-e-retirada-no-atacado": combinedFreightCopy ? combinedShippingIntro : "O pagamento feito no site inclui somente os produtos. O frete não está incluído nesse pagamento e não é cobrado pelo site.",
+  "como-montar-pedido-misto-atacado": combinedFreightCopy ? combinedMixedIntro : "Na RosaGiro, o pedido mínimo atual para compras no atacado é de R$ 500,00 em produtos. Você pode combinar categorias, itens e marcas diferentes no mesmo carrinho para alcançar esse valor. O frete não entra nesse mínimo nem no total pago pelo site.",
   "entenda-caixa-fechada-caixa-master-e-minimo-por-item": "Caixa master é uma embalagem maior, normalmente usada para reunir unidades ou caixas menores. Esse termo só vale quando estiver informado para o produto ou confirmado pelo atendimento. Uma caixa master não substitui automaticamente a caixa fechada e também não define um mínimo único para todo o catálogo."
 };
 
@@ -39,7 +41,7 @@ function guideParagraph(slug: string, text: string, paragraphs: string[]) {
           {original}
           <p>Para começar, veja as opções de{" "}
           <Link href="/categoria/rosto" prefetch={false}>maquiagem para o rosto no atacado</Link>.</p>
-          <p>Para entender como a cotação é tratada depois da compra, consulte o{" "}
+          <p>{combinedFreightCopy ? "Para saber como calcular a entrega pelo CEP, consulte o" : "Para entender como a cotação é tratada depois da compra, consulte o"}{" "}
           <Link href="/guias/como-funciona-frete-e-retirada-no-atacado">guia sobre frete e retirada</Link>.</p>
         </>
       );
@@ -72,8 +74,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   return storefrontMetadata({
-    title: article.title,
-    description: article.excerpt,
+    title: publicFreightGuide(article).title,
+    description: publicFreightGuide(article).excerpt,
     path: `/guias/${article.slug}`,
     image: article.coverImage,
     type: "article"
@@ -87,13 +89,14 @@ export async function generateStaticParams() {
 
 export default async function GuideArticlePage({ params }: PageProps) {
   const { slug } = await params;
-  const [categories, article, storeProfile] = await Promise.all([
+  const [categories, storedArticle, storeProfile] = await Promise.all([
     getCategories(),
     getGuideArticleBySlug(slug),
     getStoreProfile()
   ]);
 
-  if (!article) notFound();
+  if (!storedArticle) notFound();
+  const article = publicFreightGuide(storedArticle);
 
   const whatsappHref = buildGeneralWhatsAppHref(`guia ${article.title}`, storeProfile.whatsapp);
   const paragraphs = guideBodyParagraphs(article.body);

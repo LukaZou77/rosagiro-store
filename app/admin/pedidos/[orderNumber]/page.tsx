@@ -9,14 +9,19 @@ import { createAdminTranslator } from "@/lib/admin-i18n";
 import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { formatAdminDateTime } from "@/lib/date-format";
 import { prisma } from "@/lib/db";
+import { allowedJtStatusChange, hasSettledJtFreight, jtSettlementSelect } from "@/lib/jt-dispatch";
+import { jtDispatchAccess } from "@/lib/jt-dispatch-access";
+import { jtPaymentMethodLabels } from "@/lib/jt-paid-method";
 import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { mercadoPagoPaymentAwaiting, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
 import { createAdminOrderSharePath } from "@/lib/order-access";
 import { orderStatusChoices } from "@/lib/order-fulfillment";
+import { orderPickupDisplay } from "@/lib/order-pickup-display";
 import { canEditFulfillmentProgress } from "@/lib/order-fulfillment-progress";
 import { canConfirmManualPayment, isPaymentConfirmed, paymentMethodLabel, paymentModeForEnvironment, paymentProviderLabel, paymentStatusLabel } from "@/lib/payments";
 import { OrderFulfillmentProgress } from "./OrderFulfillmentProgress";
+import { JtDispatchPanel } from "./JtDispatchPanel";
 
 const statusLabels: Record<string, string> = {
   PENDING_PAYMENT: "Aguardando pagamento",
@@ -81,17 +86,23 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
   const error = single(query.error);
   const order = await prisma.order.findUnique({
     where: { orderNumber },
-    include: { items: true, payment: true }
+    include: { items: true, payment: true, paymentReviewIssues: jtSettlementSelect.paymentReviewIssues }
   });
   if (!order) notFound();
-  const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
-  const manualPayment = canConfirmManualPayment(order.payment) && !paymentConfirmed && order.status !== "CANCELED";
+  const jt = order.shippingQuoteStatus === "JT_QUOTED";
+  const methods = jtPaymentMethodLabels(order, locale);
+  const { enabled: jtEnabled, simulation } = jtDispatchAccess();
+  const paymentConfirmed = jt ? hasSettledJtFreight(order, simulation) : isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
+  const manualPayment = canConfirmManualPayment(order.payment) && !paymentConfirmed && order.status !== "CANCELED" &&
+    (!jt || order.payment?.status !== "PAID");
   const paymentNeedsReview = !paymentConfirmed && (
     order.payment?.status === "PAID" || (order.status !== "PENDING_PAYMENT" && order.status !== "CANCELED")
   );
   const awaitingMercadoPago = mercadoPagoPaymentAwaiting(order);
   const canResumeMercadoPago = Boolean(savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment()));
   const separateFreight = isSeparateFreight(order);
+  const pickup = orderPickupDisplay(order.shippingQuoteStatus, locale);
+  const showShipment = !jt && !pickup;
   let customerShareUrl: string | null = null;
   try {
     customerShareUrl = absoluteShareUrl(createAdminOrderSharePath(order.orderNumber));
@@ -116,6 +127,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           {error}
         </div>
       ) : null}
+      {jt && jtEnabled ? <JtDispatchPanel order={order} returnTo={returnTo} locale={locale} settled={paymentConfirmed} simulation={simulation} /> : null}
       <OrderFulfillmentProgress
         key={`${order.orderNumber}:${order.fulfillmentProgressVersion}`}
         orderNumber={order.orderNumber}
@@ -132,6 +144,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           <p>{order.customerName}</p>
           <p>{order.customerEmail}</p>
           <p>{order.customerPhone} / CPF ou CNPJ {order.customerCpf}</p>
+          {pickup && <strong>{t("Endereço de cadastro e faturamento", "客户登记及账单地址")}</strong>}
           <p>
             {order.street}, {order.number} {order.complement ? `- ${order.complement}` : ""}
           </p>
@@ -141,7 +154,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           <div className={`address-match-card admin ${order.addressMatchStatus.toLowerCase().replace("_", "-")}`}>
             <span>{localizedAddressLabels[order.addressMatchStatus] || order.addressMatchStatus}</span>
             <strong>{order.addressMatchFormatted || t("Endereço salvo sem padronização externa", "地址已保存，但未经外部标准化")}</strong>
-            <small>{order.addressMatchMessage || t("Confira antes do envio.", "发货前请核对。")}</small>
+            <small>{pickup ? t("Confira os dados do cadastro.", "请核对客户登记资料。") : order.addressMatchMessage || t("Confira antes do envio.", "发货前请核对。")}</small>
             {order.addressLatitude !== null && order.addressLongitude !== null ? (
               <small>
                 {t("Coordenadas: ", "坐标：")}{order.addressLatitude.toFixed(6)}, {order.addressLongitude.toFixed(6)}
@@ -170,24 +183,34 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
           <form action={updateOrderStatusAction} className="status-form detail-status-form">
             <input type="hidden" name="orderNumber" value={order.orderNumber} />
             <input type="hidden" name="detail" value="1" />
+            <input type="hidden" name="expectedStatus" value={order.status} />
             <input type="hidden" name="returnTo" value={returnTo} />
             <select aria-label={t("Status do pedido", "订单状态")} name="status" defaultValue={order.status}>
-              {orderStatusChoices(order.status, paymentConfirmed).map((value) => (
+              {orderStatusChoices(order.status, paymentConfirmed).filter(value =>
+                !jt || allowedJtStatusChange(order.status, value)).map((value) => (
                 <option value={value} key={value}>
-                  {localizedStatusLabels[value]}
+                  {pickup && value === "SHIPPED" ? t("Retirado", "已取货") : localizedStatusLabels[value]}
                 </option>
               ))}
             </select>
-            <label>{t("Transportadora do envio", "发货快递公司")}<input name="fulfillmentCarrier" maxLength={100} defaultValue={order.fulfillmentCarrier || ""} /></label>
-            <label>{t("Código de rastreio", "物流单号")}<input name="trackingCode" maxLength={120} defaultValue={order.trackingCode || ""} /></label>
-            <AdminProductSubmitButton label={t("Salvar status e envio", "保存状态和物流")} />
+            {showShipment && <>
+              <label>{t("Transportadora do envio", "发货快递公司")}<input name="fulfillmentCarrier" maxLength={100} defaultValue={order.fulfillmentCarrier || ""} /></label>
+              <label>{t("Código de rastreio", "物流单号")}<input name="trackingCode" maxLength={120} defaultValue={order.trackingCode || ""} /></label>
+            </>}
+            <AdminProductSubmitButton label={showShipment ? t("Salvar status e envio", "保存状态和物流") : t("Salvar status", "保存状态")} />
           </form>
           <div className="summary-block">
             <div>
               <span>{t("Pagamento", "付款")}</span>
-              <strong>
-                {paymentProviderLabel(order.payment?.provider)} / {paymentMethodLabel(order.payment?.method)}
-              </strong>
+              {methods ? (
+                <span>
+                  Mercado Pago<br />
+                  <strong>{methods.actual}</strong>
+                  {methods.initial && <><br /><small>{methods.initial}</small></>}
+                </span>
+              ) : (
+                <strong>{paymentProviderLabel(order.payment?.provider)} / {paymentMethodLabel(order.payment?.method)}</strong>
+              )}
               <small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small>
             </div>
             <div>
@@ -200,19 +223,26 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
                 <strong>-{money(order.discountCents)}</strong>
               </div>
             ) : null}
-            <div>
+            {!pickup && <div>
               <span>{t("Frete", "运费")}</span>
               <strong>{separateFreight ? t("A combinar e pagar separadamente", "另行核算并收取") : money(order.shippingCents)}</strong>
-            </div>
+            </div>}
             <div>
               <span>{t("Método", "配送方式")}</span>
-              <strong>{order.shippingServiceLabel || order.shippingMethod}</strong>
+              <strong>{pickup?.label || order.shippingServiceLabel || order.shippingMethod}</strong>
             </div>
             <div className="summary-total">
-              <span>{separateFreight ? t("Valor dos produtos", "商品金额") : t("Total", "总额")}</span>
+              <span>{separateFreight || pickup ? t("Valor dos produtos", "商品金额") : t("Total", "总额")}</span>
               <strong>{money(order.totalCents)}</strong>
             </div>
           </div>
+          {pickup ? (
+            <div className="address-match-card admin">
+              <strong>{t("A loja cobra somente os produtos.", "店铺只收取商品款。")}</strong>
+              {order.status !== "SHIPPED" && order.status !== "CANCELED" &&
+                <small>{t(pickup.adminInstruction, pickup.adminInstructionZh)}</small>}
+            </div>
+          ) : (
           <div className={`address-match-card admin ${order.shippingQuoteStatus.toLowerCase().replace("_", "-")}`}>
             <span>{order.shippingQuoteStatus}</span>
             <strong>
@@ -228,6 +258,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
             ) : null}
             {order.shippingRateId ? <small>Rate ID: {order.shippingRateId}</small> : null}
           </div>
+          )}
           {order.payment?.provider === "MERCADO_PAGO" ? (
             <div className={`address-match-card admin ${order.payment.syncError ? "failed" : "needs-review"}`}>
               <span>Mercado Pago</span>

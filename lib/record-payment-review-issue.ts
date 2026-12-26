@@ -87,9 +87,9 @@ export async function recordPaymentReviewIssues(
         });
       }
     };
-    if (kind === "PAYMENT_DISPUTE") {
+    if (kind === "PAYMENT_DISPUTE" || kind === "AMOUNT_MISMATCH") {
       await prisma.$transaction(async tx => {
-        // Share settlement's order lock: an approval cannot commit over existing adjustment evidence.
+        // Serialize adverse evidence with settlement and J&T handover.
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
         await writeIssue(tx);
       });

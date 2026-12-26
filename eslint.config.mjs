@@ -3,6 +3,9 @@ import nextTypescript from "eslint-config-next/typescript";
 
 const ignored = [
   ".next/**",
+  // Downloaded emulator distribution for the offline Linux packaging test.
+  ".local/engine249/linux/**/libv86.{js,mjs}",
+  ".local/engine249/linux/v86.d.ts",
   "dist/**",
   "node_modules/**",
   "src/generated/**",

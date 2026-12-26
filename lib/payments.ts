@@ -131,11 +131,7 @@ export function normalizeMercadoPagoInstallments(value: unknown, fallback: Merca
 
 export function paymentMethodsForCheckout(options: { testPayments?: boolean; allowCreditCard?: boolean } = {}) {
   const methods = basePaymentMethods.filter((method) => options.allowCreditCard !== false || method.value !== "CREDIT_CARD");
-  if (!options.testPayments) return methods;
-  return [
-    ...methods.filter((method) => method.value !== "SIMULATED"),
-    { value: "SIMULATED", label: "Pagamento de teste", description: "Simule a confirmação em um ambiente de teste." }
-  ] as const;
+  return methods;
 }
 
 export const paymentMethods = paymentMethodsForCheckout();

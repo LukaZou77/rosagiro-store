@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
+import { JtDelivery, JtDeliverySupport, useDeliveryCep, useJtRate } from "./JtDelivery";
+import { DeliveryChoice, useDeliveryMode, chooseDelivery, deliveryName } from "./DeliveryChoice";
 import { AssistedTransfer } from "@/components/AssistedTransfer";
 import { cartLineKey, readCart, recordPackages, useCart, writeCart } from "@/components/CartCount";
 import { checking, useChecking } from "@/components/PendingAdditions";
@@ -15,11 +17,13 @@ import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { useWhatsAppPhone } from "@/components/WhatsAppProvider";
 import { invalidBrazilianDocumentMessage, parseBrazilianDocument } from "@/lib/brazilian-document";
 import type { CartSummary } from "@/lib/cart-summary";
-import { postStoreJson } from "@/lib/store-request";
+import { postCartReview } from "@/lib/jt-client-summary";
+import type { EarlyQuote } from "@/lib/early-cart";
 import { isStoreSalesLot } from "@/lib/store-sales-lot";
 import {
   cartAfterCheckout,
   confirmCheckoutRecovery,
+  checkoutRecoveryRequest,
   getCheckoutRecovery,
   getServerCheckoutRecovery,
   saveCheckoutRecovery,
@@ -56,7 +60,6 @@ const paymentStatusMessages = new Map([
   ["PENDING", "Aguardando pagamento."],
   ["PAID", "Pagamento confirmado."],
   ["CANCELED", "Pedido cancelado."],
-  ["TEST_CONFIRMED", "Pagamento de teste concluído."]
 ]);
 const checkoutEditingFieldSelector = 'input:not([type="checkbox"]):not([type="radio"]), select, textarea';
 const checkoutMobileMedia = "(max-width: 959px)";
@@ -128,11 +131,13 @@ function stepIndex(step: CheckoutStep) {
 
 export function CheckoutClient({
   trustSignals,
-  testPayments,
+  jtEnabled = false,
   allowCreditCard = true
 }: {
   trustSignals: string[];
   testPayments: boolean;
+  jtEnabled?: boolean;
+  previewOnly?: boolean;
   allowCreditCard?: boolean;
 }) {
   const whatsappPhone = useWhatsAppPhone();
@@ -140,13 +145,15 @@ export function CheckoutClient({
   const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
   const checkingAdd = useChecking();
   const { customer, requireCustomerSession } = useCustomerSession();
+  const testPayments = false;
+  const previewOnly = false;
   const [contact, setContact] = useState(emptyContact);
   const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
   const [activeStep, setActiveStep] = useState<CheckoutStep>("contact");
   const [stepError, setStepError] = useState<{ message: string; fieldName?: string } | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue>("PIX");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue | "">("PIX");
   const [freightSeparateAccepted, setFreightSeparateAccepted] = useState(false);
-  const [address, setAddress] = useState(emptyAddress);
+  const [address, setAddress] = useState(() => emptyAddress);
   const [cepLookup, setCepLookup] = useState<CepLookupRequest | null>(null);
   const [cepStatus, setCepStatus] = useState<CepStatus>("idle");
   const [cepMessage, setCepMessage] = useState(manualCepMessage);
@@ -176,14 +183,29 @@ export function CheckoutClient({
   const [summaryState, setSummaryState] = useState<{ key: string; data: CartSummary } | null>(null);
   const [summaryError, setSummaryError] = useState<{ key: string; message: string } | null>(null);
   const [summaryRetry, setSummaryRetry] = useState(0);
+  const summaryRate = useRef<EarlyQuote | null>(null);
   const addressSessionToken = useRef(makeAddressSessionToken());
   const formRef = useRef<HTMLFormElement>(null);
   const recoveryHeadingRef = useRef<HTMLHeadingElement>(null);
   const submittingRef = useRef(false);
   const composingRef = useRef(false);
   const compositionEnterRef = useRef(false);
-  const currentCepDigits = useRef("");
+  const currentCepDigits = useRef(cepDigits(address.cep));
   const currentCepLookup = useRef<CepLookupRequest | null>(null);
+  const restoreCep = useCallback((cep: string) => {
+    if (!jtEnabled || currentCepDigits.current) return;
+    const digits = cepDigits(cep);
+    currentCepDigits.current = digits;
+    if (digits.length === 8) {
+      const pending: CepLookupRequest = {digits, editedFields:new Set()};
+      currentCepLookup.current = pending;
+      setCepLookup(pending);
+      setCepStatus("loading");
+      setCepMessage("Buscando CEP...");
+    }
+    setAddress(current => current.cep ? current : { ...current, cep });
+  }, [jtEnabled]);
+  const delivery = useDeliveryCep(restoreCep);
   const addressAutocompleteController = useRef<AbortController | null>(null);
   const addressDetailsController = useRef<AbortController | null>(null);
   const selectedAddressSearch = useRef("");
@@ -194,9 +216,14 @@ export function CheckoutClient({
   const savedPaymentState = paymentState?.href === paymentHref ? paymentState : null;
   const paymentStatus = savedPaymentState?.status || "";
   const mercadoPagoPayment = savedPaymentState?.mercadoPago ?? confirmedOrder?.externalRedirect;
-  const localPaymentHref = confirmedOrder?.redirectTo === `/pagamento-simulado/${confirmedOrder?.orderNumber}`
-    ? confirmedOrder.redirectTo : "";
-  const canRetryCheckout = recovery?.status === "resume" || (recovery?.status === "pending" && !recovery.conflict);
+  const localSimulation = false;
+  const simulationPath = confirmedOrder ? `/pagamento-simulado/${confirmedOrder.orderNumber}` : "";
+  // A recovered order may only carry its receipt path. Offer the local test screen
+  // after the existing, authenticated HEAD request confirms it is still pending.
+  const localPaymentHref = confirmedOrder?.redirectTo === simulationPath || (localSimulation && paymentStatus === "PENDING")
+    ? simulationPath : "";
+  const canRetryCheckout = recovery?.status === "resume" || (recovery?.status === "pending" && !recovery.conflict &&
+    (!localSimulation || recovery.shared === true));
   const openingPayment = openingPaymentFor === confirmedOrder?.orderNumber;
 
   useEffect(() => {
@@ -262,11 +289,11 @@ export function CheckoutClient({
     }
 
     const controller = new AbortController();
-    postStoreJson<CartSummary | null>("/api/cart/summary", { items: cart }, controller.signal)
+    postCartReview({ items: cart }, controller.signal, jtEnabled && !getCheckoutRecovery().recovery ? summaryRate : undefined)
       .then(({ ok, data }) => {
         if (controller.signal.aborted) return;
         if (!ok || !Array.isArray(data?.lines)) {
-          const message = typeof data?.error === "string" && data.error ? data.error : summaryUnavailableMessage;
+          const message = !jtEnabled && typeof data?.error === "string" && data.error ? data.error : summaryUnavailableMessage;
           setSummaryError({ key: cartKey, message });
           return;
         }
@@ -280,7 +307,13 @@ export function CheckoutClient({
       });
 
     return () => controller.abort();
-  }, [cart, cartKey, summaryRetry]);
+  }, [cart, cartKey, summaryRetry, jtEnabled]);
+
+  function refreshDelivery() {
+    setSummaryState(null);
+    setSummaryError(null);
+    setSummaryRetry(current => current + 1);
+  }
 
   const summary = cart.length && summaryState?.key === cartKey ? summaryState.data : null;
   const summaryLoadError = cart.length && summaryError?.key === cartKey ? summaryError.message : "";
@@ -294,10 +327,35 @@ export function CheckoutClient({
   const packageReady = summary?.packageReady ?? false;
   const recommendations = summary?.recommendations || [];
   const checkoutPaymentMethods = useMemo(
-    () => paymentMethodsForCheckout({ testPayments, allowCreditCard }),
-    [testPayments, allowCreditCard]
+    () => paymentMethodsForCheckout({ testPayments, allowCreditCard })
+      .filter(method => !jtEnabled || !testPayments || method.value === "SIMULATED"),
+    [testPayments, allowCreditCard, jtEnabled]
   );
-  const total = subtotal;
+  const mode = useDeliveryMode(jtEnabled);
+  const shipping = jtEnabled && mode === "JT";
+  const collecting = jtEnabled && !shipping;
+  const addressTitle = collecting ? "Endereço de cadastro" : siteConfig.checkout.steps.address.title;
+  const totalLabel = collecting ? "Total dos produtos" : "Total com frete";
+  const rate = useJtRate(shipping && packageReady && !recovery, address.cep, cart, subtotal, summaryRate);
+  const [acceptedDelivery, setAcceptedDelivery] = useState<string | null>(null);
+  const currentDelivery = shipping && rate.quote
+    ? JSON.stringify([mode, rate.quote.cep, rate.quote.freteCentavos, rate.quote.prazoDias, subtotal, cart])
+    : null;
+  const needsReview = shipping && !recovery && activeStep === "payment" && !!currentDelivery &&
+    currentDelivery !== acceptedDelivery;
+  const changedDeliveryText = "O frete ou o prazo mudou. Confira os dados de entrega antes de continuar.";
+  useEffect(() => {
+    if (!needsReview) return;
+    const frame = window.requestAnimationFrame(() => {
+      setActiveStep("address");
+      setStepError({ message: changedDeliveryText });
+      window.requestAnimationFrame(() => scrollToCheckoutStep("address"));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [needsReview]);
+  const freightReady = jtEnabled ? collecting || !!rate.quote : freightSeparateAccepted;
+  const total = (summary?.totalCents ?? subtotal) + (rate.quote?.freteCentavos ?? 0);
+  const amountLabel = shipping && !rate.quote ? "—" : money(total);
   const emptyCheckoutWhatsAppHref = useMemo(() => buildGeneralWhatsAppHref("checkout sem itens", whatsappPhone), [whatsappPhone]);
   const recoveryWhatsAppHref = `${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent("Oi, preciso de ajuda para concluir um pedido na RosaGiro.")}`;
   const checkoutWhatsAppItems = useMemo(
@@ -337,14 +395,15 @@ export function CheckoutClient({
     Boolean(contactWhatsApp && contactDocument);
   const addressLookupPending = cepStatus === "loading" || loadingAddressDetails;
   const addressComplete =
-    !addressLookupPending &&
+    (!jtEnabled || freightReady) && !addressLookupPending &&
     cepDigits(address.cep).length === 8 &&
     Boolean(address.state) &&
     address.city.trim().length > 0 &&
     address.street.trim().length > 0 &&
     address.number.trim().length > 0 &&
     address.district.trim().length > 0;
-  const paymentComplete = contactComplete && addressComplete && Boolean(paymentMethod) && freightSeparateAccepted;
+  const paymentAvailable = checkoutPaymentMethods.some((method) => method.value === paymentMethod);
+  const paymentComplete = contactComplete && addressComplete && paymentAvailable && freightReady;
   const stepComplete: Record<CheckoutStep, boolean> = {
     contact: contactComplete,
     address: addressComplete,
@@ -362,20 +421,20 @@ export function CheckoutClient({
       : siteConfig.checkout.steps.contact.summary,
     address: addressComplete
       ? `${address.city.trim()}/${address.state} · ${address.cep}`
-      : siteConfig.checkout.steps.address.summary,
-    payment: `${paymentLabel} · frete pago separadamente`
+      : jtEnabled ? "Confira o CEP e complete o endereço." : siteConfig.checkout.steps.address.summary,
+    payment: jtEnabled ? `${paymentLabel} · ${amountLabel}` : `${paymentLabel} · frete pago separadamente`
   };
   const currentStepIndex = stepIndex(activeStep);
   const checkoutStepCards = checkoutStepOrder.map((step, index) => ({
     id: step,
     number: index + 1,
-    title: siteConfig.checkout.steps[step].title,
+    title: step === "address" ? addressTitle : siteConfig.checkout.steps[step].title,
     summary: stepSummaries[step],
     complete: stepComplete[step],
     active: activeStep === step,
     unlocked: index === 0 || checkoutStepOrder.slice(0, index).every((previousStep) => stepComplete[previousStep])
   }));
-  const paysOnline = paymentMethod !== "SIMULATED" && allowCreditCard;
+  const paysOnline = !previewOnly && paymentAvailable && paymentMethod !== "SIMULATED" && allowCreditCard;
   const submitLabel = paysOnline ? siteConfig.checkout.finalCta : "Criar pedido";
   const mobileCheckoutActionLabel =
     activeStep === "payment" ? submitLabel : siteConfig.checkout.nextCta;
@@ -504,6 +563,12 @@ export function CheckoutClient({
     if (step === "address") {
       if (addressLookupPending) return failStep("address", addressLookupPendingMessage);
       if (cepDigits(address.cep).length !== 8) return failStep("address", siteConfig.checkout.validation.cep, "cep");
+      if (shipping && rate.quote && !rate.validForSubmission()) {
+        rate.retry();
+        return failStep("address", "Estamos atualizando o frete. Confira o valor antes de continuar.", "cep");
+      }
+      if (shipping && !rate.quote) return failStep("address", rate.loading ? "Aguarde o cálculo do frete." :
+        "Confira o CEP ou fale com o atendimento para confirmar o frete.", "cep");
       if (!address.state) return failStep("address", siteConfig.checkout.validation.state, "state");
       if (!address.city.trim()) return failStep("address", siteConfig.checkout.validation.city, "city");
       if (!address.street.trim()) return failStep("address", siteConfig.checkout.validation.street, "street");
@@ -512,8 +577,9 @@ export function CheckoutClient({
     }
 
     if (step === "payment") {
-      if (!paymentMethod) return failStep("payment", siteConfig.checkout.validation.payment);
-      if (!freightSeparateAccepted) {
+      if (needsReview) return failStep("address", changedDeliveryText);
+      if (!paymentAvailable) return failStep("payment", siteConfig.checkout.validation.payment);
+      if (!jtEnabled && !freightSeparateAccepted) {
         return failStep("payment", siteConfig.checkout.validation.freightSeparateAccepted, "freightSeparateAccepted");
       }
     }
@@ -534,6 +600,7 @@ export function CheckoutClient({
     }
 
     setStepError(null);
+    if (step === "payment") setAcceptedDelivery(currentDelivery);
     setActiveStep(step);
     window.setTimeout(() => scrollToCheckoutStep(step), 0);
   }
@@ -552,6 +619,7 @@ export function CheckoutClient({
       ) {
         field.blur();
       }
+      if (nextStep === "payment") setAcceptedDelivery(currentDelivery);
       setActiveStep(nextStep);
       window.setTimeout(() => scrollToCheckoutStep(nextStep), 0);
     }
@@ -608,6 +676,7 @@ export function CheckoutClient({
       const digits = cepDigits(formattedCep);
       const previousDigits = currentCepDigits.current;
       if (digits === previousDigits) return;
+      if (jtEnabled) delivery.update(formattedCep);
 
       // Extending a partial CEP keeps fields entered for the new address.
       const replacingAddress = previousDigits.length === 8 || !digits.startsWith(previousDigits);
@@ -616,7 +685,7 @@ export function CheckoutClient({
       resetAddressSearch();
       setStepError(null);
       setCepStatus(request ? "loading" : "idle");
-      setCepMessage(request ? "Buscando CEP..." : digits ? completeCepMessage : manualCepMessage);
+      setCepMessage(request ? "Buscando CEP..." : digits.length === 8 ? manualCepMessage : completeCepMessage);
       setAddress((current) => ({ ...(replacingAddress ? emptyAddress : current), cep: formattedCep }));
       return;
     }
@@ -798,6 +867,7 @@ export function CheckoutClient({
         };
       });
       replaceCepLookup(cepDigits(formattedCep), null);
+      if (jtEnabled) delivery.update(formattedCep);
       setStepError(null);
       setAddressSearchStatus("success");
       setAddressSearchMessage("Endereço selecionado. Confira os dados e preencha os campos que faltam.");
@@ -931,10 +1001,18 @@ export function CheckoutClient({
         const attempt = pending.status === "pending" ? pending.attempt : null;
         const sharedAttemptId = pending.status === "resume" ? pending.reference.attemptId
           : pending.shared ? pending.attempt.checkoutAttemptId : undefined;
+        // SIMULATED also represents assisted bank transfers in the live store.
+        // On a retry, resolve shared attempts without creating a new payment.
+        const verifyOnly = !payload && pending.status === "pending" &&
+          (localSimulation || (pending.shared && pending.attempt.paymentMethod === "SIMULATED"));
         const request = pending.status === "resume" ? {
           checkoutAttemptId: pending.reference.attemptId, checkoutRecoveryKey: pending.reference.checkoutRecoveryKey
         }
-          : pending.attempt;
+          : verifyOnly ? checkoutRecoveryRequest(pending.attempt.checkoutAttemptId) : pending.attempt;
+        if (!request) {
+          setError(recoveryVerificationUnavailableMessage);
+          return;
+        }
         const result = await submitCheckoutAttempt(request);
 
         if (result.status === "unknown") return;
@@ -948,11 +1026,7 @@ export function CheckoutClient({
             return;
           }
           saveCheckoutRecovery(null);
-          if (result.message === checkoutPriceChangedNotice) {
-            setSummaryState(null);
-            setSummaryError(null);
-            setSummaryRetry((current) => current + 1);
-          }
+          if (result.message === checkoutPriceChangedNotice) refreshDelivery();
           if (!attempt) {
             failStep("contact", result.message);
             return;
@@ -964,8 +1038,12 @@ export function CheckoutClient({
           setAddress({ ...attempt.address, complement: attempt.address.complement || "" });
           setCepStatus("idle");
           setCepMessage(manualCepMessage);
-          setPaymentMethod(attempt.paymentMethod);
-          setFreightSeparateAccepted(attempt.freightSeparateAccepted);
+          // A saved test payment and a real assisted transfer have the same enum.
+          // Require an explicit choice before reusing either after rejection.
+          setPaymentMethod(!payload && attempt.paymentMethod === "SIMULATED" ? "" : attempt.paymentMethod);
+          setFreightSeparateAccepted(attempt.freightSeparateAccepted === true);
+          if (jtEnabled) chooseDelivery(attempt.deliveryMode ?? "JT");
+          if (attempt.freight) rate.retry();
           if (result.message === invalidBrazilianDocumentMessage) {
             failStep("contact", result.message, "cpf");
             return;
@@ -975,14 +1053,16 @@ export function CheckoutClient({
           return;
         }
 
+        if (jtEnabled) chooseDelivery("JT");
         setPaymentPendingMessage(result.message || "");
         if (result.order.externalRedirect) trackShoppingStage("payment_ready");
         if (result.order.paymentPending) trackShoppingStage("payment_init_pending");
         setContact(emptyContact);
         setContactTouched({ name: false, phone: false });
-        replaceCepLookup("", null);
+        const freshAddress = emptyAddress;
+        replaceCepLookup(cepDigits(freshAddress.cep), null);
         resetAddressSearch();
-        setAddress(emptyAddress);
+        setAddress(freshAddress);
         setCepStatus("idle");
         setCepMessage(manualCepMessage);
         setFreightSeparateAccepted(false);
@@ -998,7 +1078,7 @@ export function CheckoutClient({
         }
         await confirmCheckoutRecovery(write, result.order, sharedAttemptId);
         // Only the tab submitting a new order navigates. Back, reload and retries stay on the receipt.
-        if (payload && result.firstHandoff) {
+        if (payload && !localSimulation && result.firstHandoff) {
           handoff = result.order.orderNumber;
         }
       }, allowLegacyReplay);
@@ -1030,6 +1110,7 @@ export function CheckoutClient({
       goToNextStep();
       return;
     }
+    if (previewOnly || !paymentMethod || !paymentAvailable) return;
     setError("");
     if (!packageReady) {
       setError(summary?.orderLimitNotice || "Todos os produtos devem ser comprados em embalagens fechadas completas.");
@@ -1060,7 +1141,7 @@ export function CheckoutClient({
         cpf: String(formData.get("cpf") || "")
       },
       address,
-      freightSeparateAccepted: true,
+      ...(jtEnabled ? { deliveryMode: mode, ...(shipping ? { freight: rate.quote ?? undefined } : {}) } : { freightSeparateAccepted: true as const }),
       paymentMethod,
       attribution: readAttribution()
     });
@@ -1087,7 +1168,7 @@ export function CheckoutClient({
     return (
       <section className="checkout-shell empty-checkout-shell checkout-order-confirmed">
         <div className="cart-panel empty-checkout-card" role="status">
-          <h1 ref={recoveryHeadingRef} tabIndex={-1}>Abrindo o Mercado Pago…</h1>
+          <h1 ref={recoveryHeadingRef} tabIndex={-1}>{"Abrindo o Mercado Pago…"}</h1>
           <p>Pedido {openingPaymentFor} criado. Conclua o pagamento na próxima tela.</p>
         </div>
       </section>
@@ -1095,12 +1176,13 @@ export function CheckoutClient({
   }
 
   if (recovery) {
-    const canVerifyMercadoPago = mercadoPagoPayment && paymentStatus !== "PAID" && paymentStatus !== "CANCELED";
-    const assistedTransfer = !mercadoPagoPayment && paymentStatus === "PENDING" && savedPaymentState?.assistedTransfer;
-    const canContinueLocalPayment = !assistedTransfer && !mercadoPagoPayment && paymentStatus === "PENDING" && Boolean(localPaymentHref);
+    const canVerifyMercadoPago = !localSimulation && mercadoPagoPayment && paymentStatus !== "PAID" && paymentStatus !== "CANCELED";
+    const assistedTransfer = !localSimulation && !mercadoPagoPayment && paymentStatus === "PENDING" && savedPaymentState?.assistedTransfer;
+    const canContinueLocalPayment = !savedPaymentState?.assistedTransfer && !mercadoPagoPayment && paymentStatus === "PENDING" && Boolean(localPaymentHref);
     const initialMercadoPagoStatus = paymentStatus === "PROCESSING" ? "processing" : paymentStatus === "REVIEW" ? "review" : "unknown";
     const paymentMessage = (
-      paymentStatus === "PENDING" && paymentPendingMessage ? paymentPendingMessage : paymentStatusMessages.get(paymentStatus)
+      paymentStatus === "PENDING" && paymentPendingMessage && !(localSimulation && canContinueLocalPayment)
+        ? paymentPendingMessage : paymentStatusMessages.get(paymentStatus)
     ) || paymentPendingMessage || "Consulte o status do pagamento nos detalhes do pedido.";
     return (
       <section className={`checkout-shell empty-checkout-shell${confirmedOrder ? " checkout-order-confirmed" : " checkout-order-pending"}`}>
@@ -1121,7 +1203,7 @@ export function CheckoutClient({
               <div className="confirmation-card">
                 <CopyOrderNumber key={confirmedOrder.orderNumber} orderNumber={confirmedOrder.orderNumber} />
               </div>
-              {!assistedTransfer ? <p>Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido.</p> : null}
+              {!assistedTransfer ? <p>{jtEnabled ? "Confira a forma de entrega e o total nos detalhes do pedido." : "Veja a confirmação do estoque e a cotação do frete nos detalhes do pedido."}</p> : null}
               {assistedTransfer ? (
                 <AssistedTransfer orderNumber={confirmedOrder.orderNumber} whatsappPhone={whatsappPhone} />
               ) : !canVerifyMercadoPago ? <p role="status">{paymentMessage}</p> : null}
@@ -1129,7 +1211,7 @@ export function CheckoutClient({
               <div className="empty-actions">
                 {canContinueLocalPayment ? (
                   <a className="button primary" href={localPaymentHref}>
-                    Ver opções de pagamento
+                    {"Ver opções de pagamento"}
                   </a>
                 ) : null}
                 <Link className={`button ${canVerifyMercadoPago || canContinueLocalPayment || assistedTransfer ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
@@ -1245,9 +1327,10 @@ export function CheckoutClient({
             <Link className="button primary" href="/carrinho">
               Revisar pedido
             </Link>
+            {shipping ? <JtDeliverySupport className="button secondary" cep={address.cep} lines={summary.lines} /> :
             <WhatsAppLink className="button secondary" href={checkoutWhatsAppHref}>
               {summary.orderLimitNotice ? "Falar no WhatsApp" : needsConfirmation ? "Consultar estoque no WhatsApp" : "Confirmar embalagem no WhatsApp"}
-            </WhatsAppLink>
+            </WhatsAppLink>}
           </div>
         </div>
         <aside className="summary-panel">
@@ -1283,7 +1366,7 @@ export function CheckoutClient({
         <aside className="summary-panel">
           <StoreTrustSignals signals={trustSignals} compact />
           <div className="delivery-note">
-            {siteConfig.wholesale.deliveryModes.map((mode) => (
+            {(jtEnabled ? ["Entrega pela J&T, retirada na loja ou transporte por sua conta"] : siteConfig.wholesale.deliveryModes).map((mode) => (
               <span key={mode}>{mode}</span>
             ))}
           </div>
@@ -1329,6 +1412,7 @@ export function CheckoutClient({
       <form
         onSubmit={submit}
         className="checkout-form"
+        autoComplete={undefined}
         data-mobile-editing={hideMobileCheckoutBar || undefined}
         onMouseDown={event => {
           // Keep focus in the field through the tap so the inline action
@@ -1350,7 +1434,16 @@ export function CheckoutClient({
       >
         <p className="eyebrow">Pedido de atacado RosaGiro</p>
         <h1>Entrega e pagamento</h1>
-        <p>A equipe da RosaGiro confirma a disponibilidade dos itens após o pedido.</p>
+        <p>{"A equipe da RosaGiro confirma a disponibilidade dos itens após o pedido."}</p>
+        {jtEnabled && (
+          <DeliveryChoice mode={mode} disabled={submitting} onChange={next => {
+            if (next === mode || submitting) return;
+            chooseDelivery(next);
+            setError("");
+            setStepError(null);
+            if (activeStep === "payment") setActiveStep("address");
+          }} />
+        )}
         <ol className="checkout-stepper" aria-label={siteConfig.checkout.stepperLabel}>
           {checkoutStepCards.map((step) => (
             <li key={step.id}>
@@ -1387,7 +1480,7 @@ export function CheckoutClient({
               <span className="checkout-field-label">Nome ou razão social</span>
               <input
                 name="name"
-                autoComplete="name"
+                autoComplete={"name"}
                 value={contactValue.name}
                 onChange={(event) => updateContact("name", event.target.value)}
                 maxLength={80}
@@ -1400,7 +1493,7 @@ export function CheckoutClient({
               <input
                 name="email"
                 type="email"
-                autoComplete="email"
+                autoComplete={"email"}
                 value={contactValue.email}
                 onChange={(event) => updateContact("email", event.target.value)}
                 {...fieldErrorAttributes("email")}
@@ -1412,7 +1505,7 @@ export function CheckoutClient({
               <input
                 name="phone"
                 type="tel"
-                autoComplete="tel"
+                autoComplete={"tel"}
                 placeholder="(11) 99999-9999"
                 value={contactValue.phone}
                 onChange={(event) => updateContact("phone", event.target.value)}
@@ -1446,17 +1539,18 @@ export function CheckoutClient({
         </fieldset>
         <fieldset className={checkoutStepClass("address")} data-checkout-step="address">
           <legend>
-            <span>{siteConfig.checkout.steps.address.title}</span>
+            <span>{addressTitle}</span>
             <small>{stepSummaries.address}</small>
           </legend>
           <div className="checkout-step-body">
+            {collecting && <p>Use o endereço de faturamento. O pedido será retirado na loja.</p>}
             <div className="form-grid compact-mobile-grid cep-state-grid">
               <label>
                 CEP
                 <input
                   name="cep"
                   placeholder="00000-000"
-                  autoComplete="postal-code"
+                  autoComplete={"postal-code"}
                   inputMode="numeric"
                   value={address.cep}
                   onChange={(event) => updateAddress("cep", event.target.value)}
@@ -1479,10 +1573,11 @@ export function CheckoutClient({
             <p className={`cep-status ${cepStatus}`} id="checkout-cep-status" aria-live="polite">
               {cepMessage}
             </p>
+            {shipping && <JtDelivery rate={rate} lines={items} onRetry={refreshDelivery} />}
             <label>
-              Cidade <input name="city" autoComplete="address-level2" value={address.city} onChange={(event) => updateAddress("city", event.target.value)} {...fieldErrorAttributes("city")} required />
+              Cidade <input name="city" autoComplete={"address-level2"} value={address.city} onChange={(event) => updateAddress("city", event.target.value)} {...fieldErrorAttributes("city")} required />
             </label>
-            <div className="address-search">
+            {<div className="address-search">
               <label htmlFor="address-search-input">Buscar rua pelo ViaCEP</label>
               <div className="address-search-box">
                 <input
@@ -1529,13 +1624,13 @@ export function CheckoutClient({
               <p className={`address-search-status ${addressSearchStatus}`} aria-live="polite">
                 {addressSearchMessage}
               </p>
-            </div>
+            </div>}
             <label>
-              Rua <input name="street" autoComplete="address-line1" value={address.street} onChange={(event) => updateAddress("street", event.target.value)} {...fieldErrorAttributes("street")} required />
+              Rua <input name="street" autoComplete={"address-line1"} value={address.street} onChange={(event) => updateAddress("street", event.target.value)} {...fieldErrorAttributes("street")} required />
             </label>
             <div className="form-grid compact-mobile-grid number-complement-grid">
               <label>
-                Número <input name="number" autoComplete="address-line2" value={address.number} onChange={(event) => updateAddress("number", event.target.value)} {...fieldErrorAttributes("number")} required />
+                Número <input name="number" autoComplete={"address-line2"} value={address.number} onChange={(event) => updateAddress("number", event.target.value)} {...fieldErrorAttributes("number")} required />
               </label>
               <label>
                 Complemento <input name="complement" value={address.complement} onChange={(event) => updateAddress("complement", event.target.value)} />
@@ -1550,7 +1645,7 @@ export function CheckoutClient({
               <button className="button secondary" type="button" onClick={() => goToStep("contact")}>
                 {siteConfig.checkout.backCta}
               </button>
-              <button className="button primary" type="button" onClick={goToNextStep} disabled={addressLookupPending}>
+              <button className="button primary" type="button" onClick={goToNextStep} disabled={addressLookupPending || (shipping && !rate.quote)}>
                 {siteConfig.checkout.nextCta}
               </button>
             </div>
@@ -1562,7 +1657,14 @@ export function CheckoutClient({
             <small>{stepSummaries.payment}</small>
           </legend>
           <div className="checkout-step-body">
-            <div className="checkout-step-subsection">
+            {collecting ? <section className="checkout-step-subsection">
+              <h2>{deliveryName(mode)} · {amountLabel}</h2>
+              <p>Você paga apenas os produtos à loja.</p>
+            </section> : jtEnabled ? <section className="checkout-step-subsection">
+              <h2>Total com frete · {amountLabel}</h2>
+              <JtDelivery rate={rate} lines={items} onRetry={refreshDelivery} />
+              {rate.quote && <p>Produtos e frete em um só pagamento.</p>}
+            </section> : <div className="checkout-step-subsection">
               <h2>Frete cobrado separadamente</h2>
               <p className="cep-status warning" id="checkout-separate-freight-note">{separateFreightNotice}</p>
               <p>Se preferir consultar o frete antes de pagar os produtos, <WhatsAppLink href={`${buildWhatsAppBaseHref(whatsappPhone)}?text=${encodeURIComponent("Oi! Quero consultar o frete antes de pagar os produtos. Posso enviar meu CEP e a lista de itens?")}`}>peça uma estimativa pelo WhatsApp</WhatsAppLink>.</p>
@@ -1577,8 +1679,13 @@ export function CheckoutClient({
                 />
                 <span>Concordo que o frete será pago à parte, após eu aprovar a cotação.</span>
               </label>
-            </div>
-            {checkoutPaymentMethods.map((method) => (
+            </div>}
+            {!previewOnly && !paymentAvailable && (
+              <p className="cep-status warning" role="alert">
+                {"Confirme uma forma de pagamento disponível para continuar."}
+              </p>
+            )}
+            {!previewOnly && (!localSimulation || !paymentAvailable) && checkoutPaymentMethods.map((method) => (
               <label className="radio-card" key={method.value}>
                 <input
                   type="radio"
@@ -1589,7 +1696,9 @@ export function CheckoutClient({
                 />
                 <span>
                   <strong>{method.label}</strong>
-                  <small>{method.description}</small>
+                  <small>{jtEnabled && !testPayments && method.value === "SIMULATED"
+                    ? "Após criar o pedido, confirme o estoque e os dados bancários com o atendimento pelo WhatsApp antes de transferir."
+                    : method.description}</small>
                 </span>
               </label>
             ))}
@@ -1605,7 +1714,7 @@ export function CheckoutClient({
               <button
                 className="button primary wide"
                 type="submit"
-                disabled={checkingAdd || !recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightSeparateAccepted || addressLookupPending}
+                disabled={checkingAdd || !recoveryReady || submitting || !items.length || !minimumReached || !packageReady || !freightReady || !paymentAvailable || addressLookupPending || previewOnly}
               >
                 {submitting ? "Criando pedido..." : submitLabel}
               </button>
@@ -1632,12 +1741,12 @@ export function CheckoutClient({
             <strong>{money(subtotal)}</strong>
           </div>
           <div>
-            <span>Frete</span>
-            <strong>Pago à parte após aprovação</strong>
+            <span>{collecting ? deliveryName(mode) : "Frete"}</span>
+            <strong>{collecting ? money(0) : jtEnabled ? rate.quote ? money(rate.quote.freteCentavos) : rate.loading ? "Calculando…" : "A confirmar" : "Pago à parte após aprovação"}</strong>
           </div>
           <div className="summary-total">
-            <span>Total no site (somente produtos)</span>
-            <strong>{money(total)}</strong>
+            <span>{jtEnabled ? totalLabel : "Total no site (somente produtos)"}</span>
+            <strong>{amountLabel}</strong>
           </div>
         </div>
         <MinimumOrderNotice subtotalCents={subtotal} compact />
@@ -1656,14 +1765,15 @@ export function CheckoutClient({
               : siteConfig.productConversion.completionBody
           }
         />
+        {rate.manual ? <JtDeliverySupport className="button secondary wide" cep={rate.digits} lines={items} /> :
         <WhatsAppLink href={checkoutWhatsAppHref} className="button secondary wide">
           {siteConfig.whatsapp.cartCta}
-        </WhatsAppLink>
+        </WhatsAppLink>}
       </aside>
       <div className={hideMobileCheckoutBar ? "mobile-checkout-bar editing" : "mobile-checkout-bar"} aria-label="Resumo rápido do checkout">
         <div>
-          <span>{siteConfig.mobilePurchase.checkoutBarLabel}</span>
-          <strong>{money(total)}</strong>
+          <span>{jtEnabled ? totalLabel : siteConfig.mobilePurchase.checkoutBarLabel}</span>
+          <strong>{amountLabel}</strong>
         </div>
         <button
           className="button primary"
@@ -1674,9 +1784,9 @@ export function CheckoutClient({
             !items.length ||
             !minimumReached ||
             !packageReady ||
-              checkingAdd ||
-              (activeStep !== "contact" && addressLookupPending) ||
-            (activeStep === "payment" && !freightSeparateAccepted)
+            checkingAdd ||
+            (activeStep !== "contact" && addressLookupPending) ||
+            (activeStep === "payment" && (!freightReady || !paymentAvailable || previewOnly)) || (activeStep === "address" && shipping && !rate.quote)
           }
           onClick={handleMobileCheckoutAction}
         >

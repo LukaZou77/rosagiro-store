@@ -2,6 +2,7 @@ import "server-only";
 
 import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
 import { prisma } from "@/lib/db";
+import { freightTotalSelect, hasConsistentFreightTotal } from "@/lib/freight-policy";
 import { mercadoPagoConfig, reconcileMercadoPagoPaymentForOrder } from "@/lib/mercado-pago";
 import { mercadoPagoPaymentAwaiting, mercadoPagoPaymentHold, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import { lookupMercadoPagoCheckout } from "@/lib/mercado-pago-recovery-lookup";
@@ -18,10 +19,11 @@ const orderPaymentSelect = {
   id: true,
   status: true,
   createdAt: true,
-  totalCents: true,
+  ...freightTotalSelect,
   payment: {
     select: {
       ...buyerPaymentAdjustmentSelect.payment.select,
+      amountCents: true,
       status: true,
       paidAt: true,
       continuationVersion: true,
@@ -45,6 +47,7 @@ function finalPaymentState(order: OrderWithPayment | null): CheckoutPaymentRecov
   if (deriveBuyerPaymentAdjustment(order)) return "review";
   const payment = order.payment;
   if (isPaymentConfirmed(payment?.status, payment?.paidAt, payment?.providerStatus)) return "paid";
+  if (!hasConsistentFreightTotal(order)) return "review";
   return null;
 }
 

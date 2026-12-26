@@ -53,6 +53,7 @@ type PersistedOrder = {
   street: string;
   number: string;
   payment: {
+    amountCents: number;
     method: PaymentMethod;
     provider: PaymentProvider;
     status: "PENDING";
@@ -154,6 +155,7 @@ const transactionClient = {
         street: data.street,
         number: data.number,
         payment: {
+          amountCents: data.payment.create.amountCents,
           method: data.payment.create.method,
           provider: data.payment.create.provider,
           status: "PENDING",
@@ -345,7 +347,7 @@ test("checkout payload rejects absent, false or coerced separate-freight consent
 });
 
 test("retired quote endpoint explains separate freight without network or orders", async () => {
-  const response = await retiredShippingRouteModule.POST();
+  const response = await retiredShippingRouteModule.POST(new Request("https://example.test/api/shipping/quote", { method: "POST" }));
   const body = await response.json();
   assert.equal(response.status, 410);
   assert.equal(body.status, "SEPARATE_PAYMENT");
@@ -541,6 +543,7 @@ test("live and sandbox Mercado Pago orders cannot be marked paid through simulat
     street: "Rua Teste",
     number: "1",
     payment: {
+      amountCents: 50_000,
       method: "CREDIT_CARD",
       provider: "MERCADO_PAGO",
       status: "PENDING",
@@ -574,6 +577,7 @@ test("legacy orders retain their stored freight and total in Mercado Pago", asyn
     street: "Rua Teste",
     number: "1",
     payment: {
+      amountCents: 52_500,
       method: "CREDIT_CARD",
       provider: "SIMULATED",
       status: "PENDING",
