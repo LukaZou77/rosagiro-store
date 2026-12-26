@@ -180,19 +180,19 @@ export function QuickPurchaseDrawer() {
                 />}
                 <section className="quick-summary" aria-label="Resumo do pedido">
                   {summary.orderLimitNotice ? <p role="status">{summary.orderLimitNotice}</p> : null}
-                  <div>
+                  {(!combinedFreightCopy || summary.discountCents > 0) && <div>
                     <span>Subtotal</span>
                     <strong>{money(summary.subtotalCents)}</strong>
-                  </div>
+                  </div>}
                   <div>
-                    <span>Total sem frete</span>
+                    <span>{combinedFreightCopy ? "Total dos produtos" : "Total sem frete"}</span>
                     <strong>{money(summary.totalCents)}</strong>
                   </div>
                 </section>
               </>
             }
             <div className={"delivery-note " + styles.help}>
-              <p><CircleHelp size={15} aria-hidden /> {combinedFreightCopy ? "Calcule o frete no carrinho." : "Frete à parte, após sua aprovação."}</p>
+              <p><CircleHelp size={15} aria-hidden /> {combinedFreightCopy ? "No carrinho, calcule o frete pelo CEP ou escolha a retirada." : "Frete à parte, após sua aprovação."}</p>
               <Link href="/entrega" onClick={closeDrawer}>Entrega e retirada</Link>
               {" · "}<Link href="/informacoes-da-loja" onClick={closeDrawer}>Dados da loja e pagamento</Link>
             </div>
@@ -201,8 +201,8 @@ export function QuickPurchaseDrawer() {
           <footer className="quick-drawer-footer">
             <Link className={styles.total} href="/carrinho" onClick={closeDrawer}
               aria-label="Ver pedido completo" aria-describedby="quick-order-total">
-              <span>Total sem frete <Info size={16} aria-hidden /></span>
-              <strong id="quick-order-total">{summary ? money(summary.totalCents) : cart.length ? "—" : money(0)}</strong>
+              <span>{combinedFreightCopy ? "Total dos produtos" : "Total sem frete"} <Info size={16} aria-hidden /></span>
+              <strong id="quick-order-total">{summary && !loading && !checkingAdd ? money(summary.totalCents) : cart.length ? "—" : money(0)}</strong>
             </Link>
             {issues.length ? (
               <button type="button" className="button primary wide" onClick={() => {
@@ -212,10 +212,18 @@ export function QuickPurchaseDrawer() {
               }}>
                 {issues.length === 1 ? "Revisar 1 item" : `Revisar ${issues.length} itens`}
               </button>
+            ) : combinedFreightCopy && hasValidLines && summary?.packageReady && !checkingAdd && !loading && summary.minimumReached ? (
+              <Link className="button primary wide" href="/carrinho#rg-delivery-options" onClick={closeDrawer}>
+                Escolher entrega ou retirada
+              </Link>
             ) : plans.length > 0 ? (
               <button type="button" className="button primary wide" onClick={showSuggestions}>
                 Ver sugestões para completar
               </button>
+            ) : combinedFreightCopy && hasValidLines && summary?.packageReady && !checkingAdd && !loading ? (
+              <Link className="button primary wide" href="/carrinho#rg-delivery-options" onClick={closeDrawer}>
+                Consultar frete
+              </Link>
             ) : hasValidLines ? (
               <CustomerCheckoutButton
                 className="button primary wide"

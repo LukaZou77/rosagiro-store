@@ -1,3 +1,6 @@
+import { freightReadinessCopy, type FreightMode } from "@/lib/admin-i18n-content";
+import type { AdminLocale } from "@/lib/admin-i18n";
+
 export type PrelaunchStep = {
   index: number;
   title: string;
@@ -127,6 +130,13 @@ export const prelaunchStepsZh: PrelaunchStep[] = [
   { index: 10, title: "完成全流程下单测试", summary: "在手机和桌面验证目录、商品、WhatsApp、购物车、结账、运费、付款和订单。", actionHref: "/admin/pedidos", actionLabel: "查看订单" },
   { index: 11, title: "进行可控试运营", summary: "先开放少量 SKU，每日跟踪 WhatsApp、付款、库存、运费和结账错误。", actionHref: "/admin/prontidao", actionLabel: "跟踪状态" }
 ];
+
+export function getPrelaunchSteps(locale: AdminLocale, freightMode: FreightMode) {
+  const steps = locale === "zh-CN" ? prelaunchStepsZh : prelaunchSteps;
+  if (freightMode === "separate") return steps;
+  const summary = freightReadinessCopy[freightMode][locale].checklist;
+  return steps.map((step) => step.index === 6 ? { ...step, summary } : step);
+}
 
 export const prelaunchGoNoGoGatesZh: PrelaunchGate[] = [
   { label: "店铺主体真实明确", detail: "CNPJ、地址、WhatsApp、电子邮箱、营业时间和最终政策均已填写。" },

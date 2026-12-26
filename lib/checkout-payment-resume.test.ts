@@ -6,6 +6,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { OrderStockCheckStatus, SeparateFreightProgress } from "@/src/generated/prisma/client";
 import { money } from "./money";
+import { separateFreightForOrder } from "./freight-policy";
 import {
   createOrderAccessGrant,
   createPaymentContinuationGrant,
@@ -35,6 +36,8 @@ function fixture() {
     orderNumber,
     status: "PENDING_PAYMENT",
     customerName: "Cliente Teste",
+    subtotalCents: 62300,
+    discountCents: 0,
     totalCents: 62300,
     items: [],
     paymentReviewIssues: [] as Array<{ kind: "PAYMENT_DISPUTE"; providerPaymentId: string; providerStatus: string | null }>,
@@ -45,6 +48,7 @@ function fixture() {
     addressMatchStatus: "NOT_CHECKED",
     shippingMethod: "PADRAO",
     shippingQuoteStatus: "SEPARATE_PAYMENT",
+    shippingQuoteSnapshot: separateFreightForOrder().snapshot as ReturnType<typeof separateFreightForOrder>["snapshot"] | null,
     shippingCents: 0,
     shippingWeightGrams: 0,
     stockCheckStatus: "PENDING" as OrderStockCheckStatus,
@@ -52,6 +56,7 @@ function fixture() {
     separateFreightQuotedCents: null as number | null,
     payment: {
       provider: "MERCADO_PAGO",
+      amountCents: 62300,
       status: "PENDING",
       continuationVersion: 0,
       method: "PIX",
@@ -440,7 +445,10 @@ test("closed orders omit unfinished progress and keep previously recorded freigh
   assert.match(shipped, /Pagamento do frete confirmado pela RosaGiro/);
   assert.ok(shipped.includes(money(5580)));
 
-  order = { ...fixture(), status: "SHIPPED", shippingQuoteStatus: "OK", shippingCents: 3210, shippingWeightGrams: 1200 };
+  order = {
+    ...fixture(), status: "SHIPPED", shippingQuoteStatus: "OK", shippingCents: 3210, shippingWeightGrams: 1200,
+    subtotalCents: 59090, shippingQuoteSnapshot: null
+  };
   const legacy = renderToStaticMarkup(await OrderPage(context));
   assert.ok(legacy.includes(money(3210)));
   assert.match(legacy, /1,2 kg/);

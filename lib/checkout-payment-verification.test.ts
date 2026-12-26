@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
+import { separateFreightForOrder } from "./freight-policy";
 import type { MercadoPagoCheckoutLookup } from "./mercado-pago-recovery-lookup";
 import { createOrderAccessGrant, createPaymentContinuationGrant, orderAccessCookieName } from "./order-access-core";
 
@@ -16,9 +17,15 @@ function pendingOrder() {
     orderNumber,
     status: "PENDING_PAYMENT",
     createdAt: new Date(),
+    subtotalCents: 62700,
+    discountCents: 0,
+    shippingCents: 0,
+    shippingQuoteStatus: "SEPARATE_PAYMENT",
+    shippingQuoteSnapshot: separateFreightForOrder().snapshot,
     totalCents: 62700,
     payment: {
       provider: "MERCADO_PAGO",
+      amountCents: 62700,
       status: "PENDING",
       paidAt: null as Date | null,
       providerStatus: null as string | null,

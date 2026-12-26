@@ -12,7 +12,7 @@ import {
 import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { prisma } from "@/lib/db";
 import { getLaunchReadinessSnapshot } from "@/lib/launch-readiness";
-import { prelaunchGoNoGoGates, prelaunchGoNoGoGatesZh, prelaunchSteps, prelaunchStepsZh } from "@/lib/prelaunch-checklist";
+import { getPrelaunchSteps, prelaunchGoNoGoGates, prelaunchGoNoGoGatesZh } from "@/lib/prelaunch-checklist";
 
 type PageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -84,10 +84,11 @@ export default async function AdminLaunchReadinessPage({ searchParams }: PagePro
   const blocked = items.filter((item) => item.status === "BLOCKED").length;
   const active = items.filter((item) => item.status === "PENDING" || item.status === "IN_PROGRESS").length;
   const completion = total ? Math.round((done / total) * 100) : 0;
-  const localizedItems = items.map((item) => localizeReadinessItem(item, locale));
+  const freightMode = launchSnapshot.signals.find((signal) => signal.key === "shipping-rates")?.freightMode ?? "separate";
+  const localizedItems = items.map((item) => localizeReadinessItem(item, locale, freightMode));
   const groups = groupByReadiness(localizedItems);
   const localizedSignals = launchSnapshot.signals.map((signal) => localizeLaunchSignal(signal, locale));
-  const localizedPrelaunchSteps = locale === "zh-CN" ? prelaunchStepsZh : prelaunchSteps;
+  const localizedPrelaunchSteps = getPrelaunchSteps(locale, freightMode);
   const localizedGoNoGoGates = locale === "zh-CN" ? prelaunchGoNoGoGatesZh : prelaunchGoNoGoGates;
 
   return (

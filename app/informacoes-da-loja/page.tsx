@@ -1,4 +1,4 @@
-import { combinedFreightCopy, hasSeparateFreightCopy } from "@/lib/freight-copy";
+import { combinedFreightCopy, pickupAndCarrierNote, publicShippingNote } from "@/lib/freight-copy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StoreShell } from "@/components/StoreShell";
@@ -28,6 +28,7 @@ export default async function StoreInformationPage() {
   const socialLinks = storeSocialLinks(profile);
   const trustSignals = storeTrustSignals(profile, 5);
   const publicNotes = publicStoreProfileNotes(profile);
+  const shippingNote = publicShippingNote(profile.shippingNote);
   const legalName = publicLegalName(profile);
 
   return (
@@ -115,10 +116,11 @@ export default async function StoreInformationPage() {
 
         <article className="store-info-card">
           <span>Entrega</span>
-          <h2>Transporte e excursão</h2>
+          <h2>{combinedFreightCopy ? "Entrega e retirada" : "Transporte e excursão"}</h2>
           <strong>{siteConfig.wholesale.nationalDeliveryText}</strong>
-          <p>{combinedFreightCopy && hasSeparateFreightCopy(profile.shippingNote) ? "Para combinar outra forma de envio, fale com a gente pelo WhatsApp." : profile.shippingNote}</p>
+          {shippingNote && <p>{shippingNote}</p>}
           <p>{siteConfig.wholesale.nationalDeliveryNote}</p>
+          {combinedFreightCopy && <p>{pickupAndCarrierNote}</p>}
           <Link href="/entrega">Ver política de entrega</Link>
         </article>
 

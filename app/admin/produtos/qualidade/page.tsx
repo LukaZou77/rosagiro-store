@@ -129,7 +129,7 @@ export default async function AdminProductQualityPage({ searchParams }: PageProp
           {summary.svgDemoCount} {t("produto(s) ainda usam SVG de protótipo;", "个商品仍使用 SVG 示意图；")} {summary.localUploadCount} {t("usam upload local. Upload local serve para desenvolvimento, mas venda real em Vercel precisa de storage persistente como S3, R2 ou Vercel Blob.", "个商品使用本地上传。本地上传只适合开发环境；正式销售需要使用 S3、R2 或 Vercel Blob 等持久存储。")}
         </p>
         <p className="table-note">
-          {summary.defaultWeightCount} {t("produto(s) estão sem peso conferido. O frete usa peso técnico interno até a conferência real.", "个商品尚未核对重量；确认真实重量前，运费使用内部默认重量。")}
+          {summary.defaultWeightCount} {t("produto(s) sem peso cadastrado. O preenchimento é opcional. Se souber o peso real, informe o valor em gramas.", "个商品未填写重量。重量为选填项，有实测数据时可按克填写。")}
         </p>
         <p className="table-note">
           {summary.wholesaleIssueCount} {t("produto(s) precisam revisar caixa/atacado, validade/lote ou observacao de compra antes de vender como atacado real.", "个商品需要复核整件包装、保质期/批次或采购备注后，才能正常进行批发销售。")}

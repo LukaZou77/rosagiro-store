@@ -12,6 +12,8 @@ import {
   localizePaymentCheck,
   localizeReadinessItem
 } from "@/lib/admin-i18n-content";
+import { buildLaunchReadinessSnapshot } from "@/lib/launch-readiness";
+import { getPrelaunchSteps } from "@/lib/prelaunch-checklist";
 import { formatAdminDateTime } from "@/lib/date-format";
 
 test("normaliza o idioma do painel sem aceitar valores arbitrarios", () => {
@@ -42,6 +44,37 @@ test("traduz estados dinamicos do painel sem alterar a versao em portugues", () 
   assert.equal(localizeLaunchSignal(signal, "pt-BR"), signal);
   assert.equal(localizeLaunchSignal(signal, "zh-CN").label, "运费单独收取");
   assert.equal(adminPaymentStatusLabel("WARNING", "simulated", "zh-CN"), "当前为模拟模式");
+});
+
+test("alinha os avisos de frete e o checklist à modalidade do checkout nos dois idiomas", () => {
+  const item = { itemKey: "shipping-melhor-envio", group: "Logística", title: "Melhor Envio", description: "Frete separado" };
+  const input = {
+    env: { NODE_ENV: "test" as const }, profile: null, policyPageCount: 0, readinessDoneCount: 0, readinessTotalCount: 0,
+    productQuality: {
+      total: 0, readyCount: 0, reviewCount: 0, actionRequiredCount: 0, activeCount: 0, localUploadCount: 0,
+      svgDemoCount: 0, defaultWeightCount: 0, wholesaleIssueCount: 0, issueCounts: [], items: []
+    }
+  };
+  const shipping = (freightMode: "jt" | "unavailable" | "separate") =>
+    buildLaunchReadinessSnapshot({ ...input, freightMode }).signals.find((entry) => entry.key === "shipping-rates");
+  const signal = shipping("jt");
+  const unavailable = shipping("unavailable");
+  assert.ok(signal);
+  assert.ok(unavailable);
+  assert.equal(signal.status, "READY");
+  assert.equal(unavailable.status, "ACTION_REQUIRED");
+  assert.equal(shipping("separate")?.status, "READY");
+  for (const locale of ["pt-BR", "zh-CN"] as const) {
+    const manual = localizeReadinessItem(item, locale, "jt");
+    const steps = getPrelaunchSteps(locale, "jt");
+    assert.match(manual.title, /J&T/);
+    assert.match(manual.description, locale === "pt-BR" ? /retirada.*transporte.*apenas dos produtos/ : /自提.*自行安排运输.*只收商品款/);
+    assert.equal(steps.find((step) => step.index === 6)?.summary, manual.description);
+    assert.match(localizeLaunchSignal(signal, locale).message, locale === "pt-BR" ? /frete entra no total/ : /计入订单总额/);
+    assert.match(localizeLaunchSignal(unavailable, locale).label, locale === "pt-BR" ? /indisponível/ : /暂不可用/);
+    assert.match(localizeReadinessItem(item, locale, "unavailable").description, locale === "pt-BR" ? /Restabeleça/ : /恢复结账/);
+    assert.match(getPrelaunchSteps(locale, "separate")[5].summary, locale === "pt-BR" ? /frete separado/ : /运费另收/);
+  }
 });
 
 test("traduz diagnostico e checklist administrativo por chaves estaveis", () => {

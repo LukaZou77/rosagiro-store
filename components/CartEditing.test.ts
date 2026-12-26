@@ -96,7 +96,11 @@ test("offers are sufficient, unique, within stock and pack limits, ordered by ov
 
 test("inquiry includes references, pack totals and freight, excludes held products from subtotal", () => {
   const draft = inquiryText([line, { ...line, available: false, chosenReference: "VAR-32" }]).replaceAll("\u00a0", " ");
-  for (const fragment of ["TEST-A", "2 emb.", "12 unidades", "R$ 459,60", "VAR-32", "fora do subtotal", "frete é pago à parte"]) {
+  if (process.env.NEXT_PUBLIC_RG_FREIGHT_COPY === "combined-release") {
+    assert.match(draft, /o frete e o prazo para minha cidade/);
+    assert.doesNotMatch(draft, /à parte|separadamente/);
+  } else assert.match(draft, /frete é pago à parte/);
+  for (const fragment of ["TEST-A", "2 emb.", "12 unidades", "R$ 459,60", "VAR-32", "fora do subtotal"]) {
     assert.ok(draft.includes(fragment));
   }
   assert.ok(!draft.includes("919,20"));

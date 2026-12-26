@@ -19,7 +19,7 @@ function subscribe(refresh: () => void) {
   };
 }
 
-function read(): DeliveryMode {
+export function savedDeliveryMode(): DeliveryMode {
   if (fallback) return fallback;
   try {
     const saved = window.sessionStorage.getItem(key);
@@ -40,7 +40,7 @@ export function chooseDelivery(mode: DeliveryMode) {
 function initial(): DeliveryMode { return "JT"; }
 
 export function useDeliveryMode(enabled: boolean) {
-  const mode = useSyncExternalStore(subscribe, read, initial);
+  const mode = useSyncExternalStore(subscribe, savedDeliveryMode, initial);
   return enabled ? mode : "JT";
 }
 

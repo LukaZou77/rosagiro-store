@@ -237,7 +237,7 @@ export function evaluateProductQuality(product: ProductWithQualityRelations): Pr
         group: "operation",
         severity: "low",
         label: "Peso não informado",
-        message: "Peso vazio é permitido; a Melhor Envio usa o perfil técnico da categoria até a conferência real."
+        message: "O peso é opcional. Se souber o peso real, informe o valor em gramas."
       })
     );
   }
@@ -301,7 +301,7 @@ export async function getProductQualitySummary(): Promise<ProductQualitySummary>
     activeCount: items.filter((item) => item.active).length,
     localUploadCount: items.filter((item) => item.primaryImage.startsWith("/uploads/products/")).length,
     svgDemoCount: items.filter((item) => item.issues.some((issueItem) => issueItem.key === "demo-svg-image")).length,
-    defaultWeightCount: items.filter((item) => item.issues.some((issueItem) => issueItem.key === "default-weight")).length,
+    defaultWeightCount: items.filter((item) => item.issues.some((issueItem) => issueItem.key === "missing-weight")).length,
     wholesaleIssueCount: items.filter((item) => item.issues.some((issueItem) => issueItem.group === "wholesale")).length,
     issueCounts: countIssues(items),
     items

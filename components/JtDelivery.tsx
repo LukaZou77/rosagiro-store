@@ -128,9 +128,11 @@ export function useDeliveryCep(onRestore?: (cep: string) => void) {
   const update = useCallback((value: string) => {
     edited.current = true;
     setCep(formatCep(value));
-    if (cepDigits(value).length !== 8) {
-      try { sessionStorage.removeItem(cepKey); } catch { /* Optional. */ }
-    }
+    const digits = cepDigits(value);
+    try {
+      if (digits.length === 8) sessionStorage.setItem(cepKey, digits);
+      else sessionStorage.removeItem(cepKey);
+    } catch { /* Optional. */ }
   }, []);
   return { cep, update };
 }

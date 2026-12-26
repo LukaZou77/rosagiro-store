@@ -50,17 +50,28 @@ export function CartClient({ trustSignals, jtEnabled = false }: { trustSignals: 
   const reviewLabel = issueCount === 1 ? "Revisar 1 item" : `Revisar ${issueCount} itens`;
   const delivery = useDeliveryCep();
   const mode = useDeliveryMode(jtEnabled);
-  const ready = true;
   const shipping = jtEnabled && mode === "JT";
+  const rate = useJtRate(shipping && packageReady && !loading, delivery.cep, cart, subtotal, firstQuoteRef);
   const totalLabel = shipping ? "Total com frete" : jtEnabled ? "Total dos produtos" : "Total sem frete";
-  const rate = useJtRate(ready && shipping && packageReady && !loading, delivery.cep, cart, subtotal, firstQuoteRef);
   const total = verified && (!shipping || rate.quote)
     ? money(verified.totalCents + (shipping ? rate.quote?.freteCentavos ?? 0 : 0)) : "—";
-  const needsCep = shipping && hasValidLines && packageReady && !rate.quote;
+  const needsCep = shipping && !!verified && hasValidLines && packageReady && !rate.quote;
+  const belowMinimum = jtEnabled && !!verified && hasValidLines && packageReady && !minimumReached;
+  const focusedDelivery = useRef(false);
+  useEffect(() => {
+    if (!jtEnabled || !verified || !packageReady || focusedDelivery.current ||
+        window.location.hash !== "#rg-delivery-options") return;
+    const group = document.getElementById("rg-delivery-options");
+    if (!group) return;
+    focusedDelivery.current = true;
+    group.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
+    group.scrollIntoView({ block: "start" });
+  }, [jtEnabled, verified, packageReady]);
   const checkingAdd = useChecking();
   const checkoutDisabled = checkingAdd || needsCep || loading || Boolean(error) || !hasValidLines || !minimumReached || !packageReady;
   const checkoutLabel = checkingAdd || loading
     ? "Conferindo pedido..."
+    : belowMinimum ? "Complete o pedido mínimo"
     : needsCep
     ? rate.loading ? "Calculando…" : rate.manual ? "Frete a confirmar" : "Informe o CEP"
     : error
@@ -184,19 +195,21 @@ export function CartClient({ trustSignals, jtEnabled = false }: { trustSignals: 
       {cart.length > 0 ? (
         <div className="mobile-checkout-bar cart-checkout-bar" role="region" aria-label="Continuar pedido de atacado">
           <div>
-            <span>{totalLabel}</span>
-            <strong>{total}</strong>
-            <small>{mode !== "JT" ? deliveryName(mode) : jtEnabled ? rate.quote ? "Frete de " + money(rate.quote.freteCentavos) : verified ? "Produtos " + money(subtotal) : "Conferindo pedido…" : "Frete pago separadamente"}</small>
+            <span>{needsCep || belowMinimum ? "Produtos" : totalLabel}</span>
+            <strong>{needsCep || belowMinimum ? money(subtotal) : total}</strong>
+            <small>{belowMinimum ? "Faltam " + money(minimum - subtotal) : mode !== "JT" ? deliveryName(mode) : jtEnabled ? rate.quote ? "Frete de " + money(rate.quote.freteCentavos) : rate.manual ? "Frete a confirmar" : verified ? "Frete pelo CEP" : "Conferindo pedido…" : "Frete pago separadamente"}</small>
           </div>
-          {issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> : needsCep ? (
+          {issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> : belowMinimum ? (
+            <Link className="button primary" href="/categoria/all?sort=price-asc">Ver produtos</Link>
+          ) : needsCep ? (
             <a className="button primary" href="#rg-delivery-options" onClick={event => {
-              const group = document.getElementById("rg-delivery-options");
+              const group = document.getElementById(rate.manual ? "frete" : "rg-delivery-options");
               if (!group) return;
               event.preventDefault();
-              group.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
+              group.querySelector<HTMLElement>(rate.manual ? "[data-delivery-help]" : "input:checked")?.focus({ preventScroll: true });
               group.scrollIntoView({ block: "start" });
             }}>
-              {rate.loading ? "Calculando…" : "Escolher entrega"}
+              {rate.loading ? "Calculando…" : rate.manual ? "Conferir frete" : "Escolher entrega"}
             </a>
           ) :
           <CustomerCheckoutButton className="button primary" disabled={checkoutDisabled}>

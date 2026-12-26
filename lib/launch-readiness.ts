@@ -1,3 +1,4 @@
+import { freightReadinessCopy, type FreightMode } from "@/lib/admin-i18n-content";
 import { dashboardReads } from "@/lib/dashboard-reads";
 import type { StoreProfile } from "@/src/generated/prisma/client";
 import { buildPaymentConfigDiagnostics } from "@/lib/payment-config-diagnostics";
@@ -8,6 +9,7 @@ export type LaunchReadinessSignalSeverity = "low" | "medium" | "high";
 
 export type LaunchReadinessSignal = {
   key: string;
+  freightMode?: FreightMode;
   group: string;
   label: string;
   status: LaunchReadinessSignalStatus;
@@ -31,6 +33,7 @@ type BuildSnapshotInput = {
   readinessDoneCount: number;
   readinessTotalCount: number;
   env?: NodeJS.ProcessEnv;
+  freightMode?: FreightMode;
 };
 
 const localEmailPattern = /(?:\.local$|@example\.|@test\.|contato@(?:rosagiro|belaviva)\.local$)/i;
@@ -85,6 +88,9 @@ export function buildLaunchReadinessSnapshot(input: BuildSnapshotInput): LaunchR
   const livePaymentReady = paymentDiagnostics.status === "READY" && paymentMode === "mercado_pago_live";
   const sandboxPaymentReady = paymentDiagnostics.status === "READY" && paymentMode === "mercado_pago_sandbox";
 
+  const freightMode = input.freightMode ?? "separate";
+  const freightCopy = freightMode === "separate" ? null : freightReadinessCopy[freightMode]["pt-BR"];
+
   const signals = [
     signal({
       key: "store-identity",
@@ -132,7 +138,7 @@ export function buildLaunchReadinessSnapshot(input: BuildSnapshotInput): LaunchR
       message: catalogHasActionRequired
         ? `${input.productQuality.actionRequiredCount} produto(s) com lacunas críticas; ${input.productQuality.svgDemoCount} ainda usam SVG de protótipo.`
         : catalogHasReview
-          ? `${input.productQuality.reviewCount} produto(s) precisam revisão; ${input.productQuality.defaultWeightCount} estão sem peso conferido.`
+          ? `${input.productQuality.reviewCount} produto(s) precisam revisão; ${input.productQuality.defaultWeightCount} estão sem peso cadastrado.`
           : "Produtos ativos passaram nos checks automáticos de mídia, conteúdo e peso.",
       actionHref: "/admin/produtos/qualidade"
     }),
@@ -166,10 +172,11 @@ export function buildLaunchReadinessSnapshot(input: BuildSnapshotInput): LaunchR
     signal({
       key: "shipping-rates",
       group: "Logística",
-      label: "Frete cobrado separadamente",
-      status: "READY",
-      severity: "low",
-      message: "O checkout cobra somente os produtos. O frete é calculado pelo atendimento e cobrado separadamente, fora do site, após a aprovação do cliente; a Melhor Envio não é usada no checkout e sua configuração não bloqueia pagamentos.",
+      freightMode,
+      label: freightCopy?.label ?? "Frete cobrado separadamente",
+      status: freightMode === "unavailable" ? "ACTION_REQUIRED" : "READY",
+      severity: freightMode === "unavailable" ? "high" : "low",
+      message: freightCopy?.message ?? "O checkout cobra somente os produtos. O frete é calculado pelo atendimento e cobrado separadamente, fora do site, após a aprovação do cliente; a Melhor Envio não é usada no checkout e sua configuração não bloqueia pagamentos.",
       actionHref: "/admin/frete"
     }),
     signal({
@@ -250,6 +257,7 @@ export const launchReadinessSignalLabels: Record<LaunchReadinessSignalStatus, st
 };
 
 export async function getLaunchReadinessSnapshot({ dashboard = false } = {}) {
+  const { isJtCheckoutEnabled, releaseUnavailable } = await import("@/lib/jt-lab-mode");
   const { prisma } = await import("@/lib/db");
   const { getProductQualitySummary } = await import("@/lib/product-quality");
   const [
@@ -269,6 +277,7 @@ export async function getLaunchReadinessSnapshot({ dashboard = false } = {}) {
   return buildLaunchReadinessSnapshot({
     profile,
     productQuality,
+    freightMode: isJtCheckoutEnabled() ? "jt" : releaseUnavailable() ? "unavailable" : "separate",
     policyPageCount: policyPageCount + 1,
     readinessDoneCount,
     readinessTotalCount

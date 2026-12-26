@@ -25,8 +25,8 @@ test("checkout offers Pix, credit card installments and assisted bank transfer",
   assert.match(storefrontPaymentNote, /disponibilidade dos produtos/);
 });
 
-test("the test option is labeled separately from assisted transfer", () => {
-  assert.deepEqual(paymentMethodsForCheckout({ testPayments: true }).map((method) => method.label), ["Pix", "Cartão de crédito", "Pagamento de teste"]);
+test("the production checkout never presents assisted transfer as a simulated payment", () => {
+  assert.deepEqual(paymentMethodsForCheckout({ testPayments: true }).map((method) => method.label), ["Pix", "Cartão de crédito", "Transferência bancária com atendimento"]);
 });
 
 test("new checkout payloads accept credit cards and preserve the historical label", () => {

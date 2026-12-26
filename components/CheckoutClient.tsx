@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
-import { JtDelivery, JtDeliverySupport, useDeliveryCep, useJtRate } from "./JtDelivery";
-import { DeliveryChoice, useDeliveryMode, chooseDelivery, deliveryName } from "./DeliveryChoice";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
+import { JtDelivery, JtDeliverySupport, savedDeliveryCep, useDeliveryCep, useJtRate } from "./JtDelivery";
+import { DeliveryChoice, useDeliveryMode, chooseDelivery, deliveryName, savedDeliveryMode } from "./DeliveryChoice";
 import { AssistedTransfer } from "@/components/AssistedTransfer";
 import { cartLineKey, readCart, recordPackages, useCart, writeCart } from "@/components/CartCount";
 import { checking, useChecking } from "@/components/PendingAdditions";
@@ -154,6 +154,8 @@ export function CheckoutClient({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue | "">("PIX");
   const [freightSeparateAccepted, setFreightSeparateAccepted] = useState(false);
   const [address, setAddress] = useState(() => emptyAddress);
+  // Keep delivery and billing drafts separate and in memory for this checkout only.
+  const drafts = useRef<{ delivery?: AddressState; billing?: AddressState }>({});
   const [cepLookup, setCepLookup] = useState<CepLookupRequest | null>(null);
   const [cepStatus, setCepStatus] = useState<CepStatus>("idle");
   const [cepMessage, setCepMessage] = useState(manualCepMessage);
@@ -193,7 +195,7 @@ export function CheckoutClient({
   const currentCepDigits = useRef(cepDigits(address.cep));
   const currentCepLookup = useRef<CepLookupRequest | null>(null);
   const restoreCep = useCallback((cep: string) => {
-    if (!jtEnabled || currentCepDigits.current) return;
+    if (!jtEnabled || savedDeliveryMode() !== "JT" || currentCepDigits.current || getCheckoutRecovery().recovery) return;
     const digits = cepDigits(cep);
     currentCepDigits.current = digits;
     if (digits.length === 8) {
@@ -421,6 +423,7 @@ export function CheckoutClient({
       : siteConfig.checkout.steps.contact.summary,
     address: addressComplete
       ? `${address.city.trim()}/${address.state} · ${address.cep}`
+      : collecting ? "Informe o endereço de faturamento."
       : jtEnabled ? "Confira o CEP e complete o endereço." : siteConfig.checkout.steps.address.summary,
     payment: jtEnabled ? `${paymentLabel} · ${amountLabel}` : `${paymentLabel} · frete pago separadamente`
   };
@@ -670,13 +673,53 @@ export function CheckoutClient({
     setCepLookup(request);
   }
 
+  function switchAddress(toDelivery: boolean, savedCep: string) {
+    drafts.current[shipping ? "delivery" : "billing"] = address;
+    const draft = toDelivery ? drafts.current.delivery : drafts.current.billing;
+    const next = toDelivery && cepDigits(draft?.cep ?? "") !== cepDigits(savedCep)
+      ? { ...emptyAddress, cep: savedCep } : draft ?? emptyAddress;
+    const digits = cepDigits(next.cep);
+    const fields = ["state", "city", "district", "street"] as const;
+    const populated = fields.filter(k => !!next[k].trim());
+    const lookup = digits.length === 8 && populated.length < fields.length
+      ? { digits, editedFields: new Set(populated) } : null;
+    resetAddressSearch();
+    replaceCepLookup(digits, lookup);
+    setAddress(next);
+    setCepStatus(lookup ? "loading" : "idle");
+    setCepMessage(lookup ? "Buscando CEP..." : digits.length === 8 ? "Confira os dados do endereço." : completeCepMessage);
+    setAcceptedDelivery(null);
+    if (activeStep === "payment") setActiveStep("address");
+  }
+
+  const syncRestoredCheckout = useEffectEvent(() => {
+    if (!jtEnabled || submittingRef.current || getCheckoutRecovery().recovery) return;
+    const toDelivery = savedDeliveryMode() === "JT";
+    const saved = savedDeliveryCep();
+    const changedCep = toDelivery && (saved || currentCepDigits.current.length === 8) &&
+      cepDigits(saved) !== currentCepDigits.current;
+    if (toDelivery !== shipping || changedCep) {
+      switchAddress(toDelivery, saved);
+      setStepError(null);
+      setError("");
+    }
+  });
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) syncRestoredCheckout();
+    };
+    // Compare the address with its original purpose before the mode store re-renders.
+    window.addEventListener("pageshow", onShow, true);
+    return () => window.removeEventListener("pageshow", onShow, true);
+  }, []);
+
   function updateAddress(field: keyof AddressState, value: string) {
     if (field === "cep") {
       const formattedCep = formatCep(value);
       const digits = cepDigits(formattedCep);
       const previousDigits = currentCepDigits.current;
       if (digits === previousDigits) return;
-      if (jtEnabled) delivery.update(formattedCep);
+      if (shipping) delivery.update(formattedCep);
 
       // Extending a partial CEP keeps fields entered for the new address.
       const replacingAddress = previousDigits.length === 8 || !digits.startsWith(previousDigits);
@@ -867,7 +910,7 @@ export function CheckoutClient({
         };
       });
       replaceCepLookup(cepDigits(formattedCep), null);
-      if (jtEnabled) delivery.update(formattedCep);
+      if (shipping) delivery.update(formattedCep);
       setStepError(null);
       setAddressSearchStatus("success");
       setAddressSearchMessage("Endereço selecionado. Confira os dados e preencha os campos que faltam.");
@@ -1060,6 +1103,7 @@ export function CheckoutClient({
         setContact(emptyContact);
         setContactTouched({ name: false, phone: false });
         const freshAddress = emptyAddress;
+        drafts.current = {};
         replaceCepLookup(cepDigits(freshAddress.cep), null);
         resetAddressSearch();
         setAddress(freshAddress);
@@ -1438,6 +1482,7 @@ export function CheckoutClient({
         {jtEnabled && (
           <DeliveryChoice mode={mode} disabled={submitting} onChange={next => {
             if (next === mode || submitting) return;
+            if ((next === "JT") !== shipping) switchAddress(next === "JT", drafts.current.delivery?.cep ?? savedDeliveryCep());
             chooseDelivery(next);
             setError("");
             setStepError(null);
@@ -1741,7 +1786,7 @@ export function CheckoutClient({
             <strong>{money(subtotal)}</strong>
           </div>
           <div>
-            <span>{collecting ? deliveryName(mode) : "Frete"}</span>
+            <span>{collecting ? "Frete cobrado pela loja" : "Frete"}</span>
             <strong>{collecting ? money(0) : jtEnabled ? rate.quote ? money(rate.quote.freteCentavos) : rate.loading ? "Calculando…" : "A confirmar" : "Pago à parte após aprovação"}</strong>
           </div>
           <div className="summary-total">

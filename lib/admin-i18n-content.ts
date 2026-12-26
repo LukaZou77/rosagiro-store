@@ -1,6 +1,36 @@
 import type { AdminLocale } from "@/lib/admin-i18n";
 
+export type FreightMode = "jt" | "unavailable" | "separate";
+
+export const freightReadinessCopy = {
+  jt: {
+    "pt-BR": {
+      label: "Frete J&T no checkout",
+      message: "Na entrega pela J&T, o frete entra no total do pedido. Na retirada na loja ou com transporte por conta do cliente, o site cobra só os produtos.",
+      checklist: "Confira a cotação da J&T por CEP e o total com frete. Teste a retirada na loja e o transporte por conta do cliente com cobrança apenas dos produtos."
+    },
+    "zh-CN": {
+      label: "J&T 运费随订单结算",
+      message: "选择 J&T 配送时，运费计入订单总额。到店自提或客户自行安排运输时，网站只收商品款。",
+      checklist: "核对不同邮编的 J&T 报价及含运费的订单总额。测试到店自提和客户自行安排运输时，网站是否只收商品款。"
+    }
+  },
+  unavailable: {
+    "pt-BR": {
+      label: "Checkout indisponível",
+      message: "A entrega não pode ser confirmada no checkout. Revise a configuração da J&T antes de receber novos pedidos.",
+      checklist: "Restabeleça o checkout e teste a cotação da J&T, a retirada na loja e o transporte por conta do cliente."
+    },
+    "zh-CN": {
+      label: "结账暂不可用",
+      message: "结账时暂时无法确认配送方式。接收新订单前请检查 J&T 配置。",
+      checklist: "恢复结账后，测试 J&T 报价、到店自提和客户自行安排运输。"
+    }
+  }
+};
+
 type StatusText = {
+  freightMode?: FreightMode;
   key: string;
   status: string;
   label: string;
@@ -61,7 +91,7 @@ function launchMessageZh(signal: StatusText) {
         return `${numbers[0] || 0} 个商品存在关键资料缺口；${numbers[1] || 0} 个商品仍使用原型 SVG 图片。`;
       }
       if (signal.status === "WARNING") {
-        return `${numbers[0] || 0} 个商品需要复核；${numbers[1] || 0} 个商品尚未确认重量。`;
+        return `${numbers[0] || 0} 个商品需要复核；${numbers[1] || 0} 个商品未填写重量。`;
       }
       return "已启用商品通过图片、内容和重量自动检查。";
     case "payment-live":
@@ -99,6 +129,10 @@ function launchMessageZh(signal: StatusText) {
 
 export function localizeLaunchSignal<T extends StatusText>(signal: T, locale: AdminLocale): T {
   if (locale !== "zh-CN") return signal;
+  if (signal.key === "shipping-rates" && signal.freightMode && signal.freightMode !== "separate") {
+    const { label, message } = freightReadinessCopy[signal.freightMode][locale];
+    return { ...signal, label, message };
+  }
   return {
     ...signal,
     label: launchLabelsZh[signal.key] || signal.label,
@@ -308,7 +342,11 @@ const readinessItemsZh: Record<string, { group: string; title: string; descripti
   "ops-seo-merchant": { group: "运营", title: "SEO 与销售渠道", description: "推广前检查 metadata、sitemap、robots、Open Graph、Google Merchant 商品源及结构化数据。" }
 };
 
-export function localizeReadinessItem<T extends { itemKey: string; group: string; title: string; description: string }>(item: T, locale: AdminLocale): T {
+export function localizeReadinessItem<T extends { itemKey: string; group: string; title: string; description: string }>(item: T, locale: AdminLocale, freightMode: FreightMode = "separate"): T {
+  if (item.itemKey === "shipping-melhor-envio" && freightMode !== "separate") {
+    const copy = freightReadinessCopy[freightMode][locale];
+    return { ...item, group: locale === "zh-CN" ? "物流" : item.group, title: copy.label, description: copy.checklist };
+  }
   const translated = locale === "zh-CN" ? readinessItemsZh[item.itemKey] : null;
   return translated ? { ...item, ...translated } : item;
 }

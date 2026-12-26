@@ -12,7 +12,10 @@ test("priced inquiry uses the current package and exact product URL", () => {
   const draft = productInquiry(href, { ...data, rgPack: "1 unidades · R$ 12,50" });
   assert.equal(draft?.base, base);
   assert.match(draft!.message, /consultar 1 embalagem de Amostra/);
-  assert.match(draft!.message, /frete é à parte/);
+  if (process.env.NEXT_PUBLIC_RG_FREIGHT_COPY === "combined-release") {
+    assert.match(draft!.message, /o frete e o prazo para o meu CEP/);
+    assert.doesNotMatch(draft!.message, /à parte|separadamente/);
+  } else assert.match(draft!.message, /frete é à parte/);
   assert.equal(draft?.detail, "Ref. A-12 · 1 embalagem · 1 unidade · R$ 12,50");
   assert.ok(draft?.message.includes("Ref. A-12\nEmbalagem: 1 unidade · R$ 12,50"));
   assert.ok(draft?.message.endsWith(link));
