@@ -4,7 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { parseBrazilianDocument } from "@/lib/brazilian-document";
 import { prisma } from "@/lib/db";
 import { legacyReceipt, rejectedNoticePrefix } from "@/lib/mercado-pago-notice";
-import { externalReceipt, missingPaymentField, noteRecovery, recordNoticeCheck, reportNotice } from "@/lib/mercado-pago-notice-check";
+import { externalReceipt, missingPaymentField, noteRecovery, recordNoticeCheck, reportNotice, unlinkedCardValidation } from "@/lib/mercado-pago-notice-check";
 import { hasConsistentFreightTotal, isSeparateFreight, jtFreightChargeMode, jtFreightStatus, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
 import { allowsJtDemoPayment, isJtDemoDatabase } from "@/lib/jt-freight";
@@ -457,7 +457,7 @@ export async function reconcileMercadoPagoPaymentForOrder(
 ) {
   const { accessToken, mode } = mercadoPagoConfig();
   const details = await fetchPaymentDetails(paymentId, accessToken);
-  if (!matchesOrderMetadata(details?.metadata, orderNumber)) return "review";
+  if (details?.operation_type === "card_validation" || !matchesOrderMetadata(details?.metadata, orderNumber)) return "review";
   const evidence = verifyMercadoPagoPaymentEvidence(details, { orderNumber, paymentId, totalCents, mode });
   if (options?.approvedOnly) {
     // Only authoritative detail data may settle a missed callback. In particular
@@ -721,6 +721,15 @@ export async function processMercadoPagoWebhook(request: Request, payload: Merca
   } catch (error) {
     await reportNotice(dataId, "PROVIDER_ERROR", error instanceof MercadoPagoError ? "HTTP_ERROR" : "NETWORK_ERROR");
     throw new ReportedNoticeError("Consulta de pagamento indisponível.");
+  }
+  if (paymentDetails?.operation_type === "card_validation") {
+    if (!await unlinkedCardValidation(paymentDetails, dataId, mode)) {
+      await reportNotice(dataId, "UNRESOLVED", "CARD_VALIDATION_CONFLICT");
+      return { httpStatus: 502, body: { ok: false, status: "PAYMENT_REVIEW" } };
+    }
+    await recordNoticeCheck(dataId, "CARD_VALIDATION", "ZERO_DOLLAR_AUTH");
+    await prisma.paymentWebhookEvent.update({ where: { id: event.id }, data: { processedAt: new Date() } });
+    return { httpStatus: 200, body: { ok: true, status: "CARD_VALIDATION" } };
   }
   const missing = missingPaymentField(paymentDetails);
   if (missing) {

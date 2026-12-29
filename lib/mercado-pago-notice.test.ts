@@ -18,6 +18,7 @@ let broken = false;
 let details: unknown;
 let confirmed = true;
 let linked = false;
+let underReview = false;
 let failDiagnostics = false;
 const checks = new Map<string, { outcome: string; reason: string; alertedAt?: Date }>();
 const checkTable = {
@@ -57,7 +58,7 @@ mock.module(new URL("./db.ts", import.meta.url).href, { exports: { prisma: {
   paymentWebhookEvent: eventTable,
   mercadoPagoNoticeCheck: checkTable,
   payment: { findUnique: async () => linked ? { id: "payment" } : null },
-  paymentReviewIssue: { findFirst: async () => null },
+  paymentReviewIssue: { findFirst: async () => underReview ? { id: "unresolved" } : null },
   $queryRaw: async () => [{ present: confirmed }],
   order: { findUnique: async () => ({
     id: "order-id", orderNumber: approved.external_reference, status: "PENDING_PAYMENT", totalCents: 4595,
@@ -80,7 +81,7 @@ beforeEach(t => {
   events.clear();
   checks.clear();
   confirmed = true;
-  linked = failDiagnostics = false;
+  linked = underReview = failDiagnostics = false;
   settlements = reads = 0;
   broken = false;
   details = approved;
@@ -196,6 +197,53 @@ test("only provider-confirmed foreign receipts without any RG link are acknowled
   assert.equal(settlements, 0);
 });
 
+const validation = { ...approved, operation_type: "card_validation", payment_type_id: "credit_card",
+  payment_method_id: "master", transaction_amount: 0, refunds: [], external_reference: null };
+for (const status of ["approved", "rejected"]) test("verified zero card validation never settles: " + status, async t => {
+  const warnings = t.mock.method(console, "warn", () => {});
+  details = { ...validation, status, status_detail: status === "approved" ? "accredited" : "cc_rejected_bad_filled_security_code" };
+  assert.equal((await signed("bad")).httpStatus, 401);
+  assert.equal(reads, 0);
+  warnings.mock.resetCalls();
+  const result = await signed();
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.body.status, "CARD_VALIDATION");
+  assert.equal(checks.get(id)?.outcome, "CARD_VALIDATION");
+  assert.equal(checks.get(id)?.alertedAt, undefined);
+  assert.equal((await signed()).body.status, "DUPLICATE");
+  assert.equal(warnings.mock.callCount(), 0);
+  assert.equal(settlements, 0);
+});
+
+test("conflicting verification cannot acknowledge a validation, claim an order or mask a later payment", async () => {
+  for (const delta of [
+    { ...approved }, { transaction_amount: 1 }, { transaction_amount: "0" }, { collector_id: 222 }, { collector_id: 111 },
+    { payment_method_id: "visa" }, { status: "rejected", status_detail: "cc_rejected_high_risk" },
+    { id: "99" }, { live_mode: false }, { currency_id: "USD" }, { payment_type_id: "bank_transfer" },
+    { external_reference: "RG-1" }, { metadata: { order_id: "x" } }, { metadata: { orderId: "x" } },
+    { notification_url: endpoint }, { transaction_amount_refunded: 1 }, { status_detail: "partially_refunded" },
+    { status: "in_mediation" }, { refunds: [{}] }
+  ]) {
+    details = { ...validation, ...delta };
+    assert.equal((await signed()).httpStatus, 502);
+  }
+  details = validation;
+  linked = true;
+  assert.equal((await signed()).httpStatus, 502);
+  linked = false;
+  underReview = true;
+  assert.equal((await signed()).httpStatus, 502);
+  underReview = false;
+  failDiagnostics = true;
+  await assert.rejects(signed);
+  assert.equal([...events.values()][0].processedAt, null);
+  assert.equal(settlements, 0);
+  failDiagnostics = false;
+  details = approved;
+  assert.equal((await signed()).body.status, "PAID");
+  assert.equal(settlements, 1);
+});
+
 test("distinct deliveries for one payment raise one alert and a later valid delivery still settles", async t => {
   const warnings = t.mock.method(console, "warn", () => {});
   const deliver = (event: number) => {
@@ -224,7 +272,7 @@ test("distinct deliveries for one payment raise one alert and a later valid deli
 test("background verification requires an exact, captured, undisputed, accredited approval", async () => {
   const run = () => check(approved.external_reference, id, 4595, { approvedOnly: true });
   for (const delta of [
-    { id: "123" }, { live_mode: false }, { status: "rejected" }, { status: "pending" }, { status: "refunded" },
+    { operation_type: "card_validation" }, { id: "123" }, { live_mode: false }, { status: "rejected" }, { status: "pending" }, { status: "refunded" },
     { captured: false }, { status_detail: undefined }, { transaction_amount_refunded: undefined },
     { transaction_amount_refunded: 0.01 }, { refunds: [{}] }, { currency_id: "USD" }, { transaction_amount: 45.96 },
     { external_reference: "RG-OTHER" }, { metadata: { order_number: "RG-OTHER" } }, { notification_url: "https://example.org" }

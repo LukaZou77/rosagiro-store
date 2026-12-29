@@ -13,10 +13,12 @@ let detail: Record<string, unknown>;
 let refunds: unknown;
 let status: string;
 let summary: Record<string, unknown> | undefined;
+let outcome: string | undefined;
 const requests: string[] = [];
 const ledger = {
   findMany: async () => [{ paymentId, auditAttempts: attempts }],
-  updateMany: async ({ data }: { data: { auditStatus?: string; auditSummary?: Record<string, unknown> } }) => {
+  updateMany: async ({ data }: { data: { outcome?: string; auditStatus?: string; auditSummary?: Record<string, unknown> } }) => {
+    if (data.outcome) outcome = data.outcome;
     if (data.auditStatus) status = data.auditStatus;
     if (data.auditSummary) summary = data.auditSummary;
     return { count: 1 };
@@ -44,6 +46,7 @@ beforeEach(t => {
   attempts = 0;
   refunds = [refund];
   summary = undefined;
+  outcome = undefined;
   status = "QUEUED";
   requests.length = 0;
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
@@ -88,6 +91,21 @@ test("foreign unlinked payment never triggers a refund list lookup", async () =>
   assert.equal(status, "DONE");
   assert.equal(summary?.payee, "EXTERNAL");
   assert.equal(summary?.field, "MISSING_REFERENCE");
+  assert.equal(requests.some(path => path.endsWith("/refunds")), false);
+});
+
+test("audit distinguishes a zero card validation from an unverified payment even without a collector", async () => {
+  linked = false;
+  detail = { ...payment, collector_id: null, external_reference: null, payment_method_id: "master",
+    payment_type_id: "credit_card", transaction_amount: 0, transaction_amount_refunded: 0, refunds: [],
+    status_detail: "accredited", operation_type: "card_validation" };
+  await auditQueuedNotices();
+  assert.equal(outcome, "CARD_VALIDATION");
+  assert.equal(summary?.amountCents, 0);
+  detail.transaction_amount = 100;
+  await auditQueuedNotices();
+  assert.equal(outcome, "REVIEW");
+  assert.equal(summary?.amountCents, 10000);
   assert.equal(requests.some(path => path.endsWith("/refunds")), false);
 });
 

@@ -31,7 +31,7 @@ test("signed payment retries group before LIMIT without hiding pending or unsign
     (id, "dedupeKey", "dataId", "eventType", "signatureValid", "processedAt", "createdAt")
     VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const check = db.prepare('INSERT INTO "MercadoPagoNoticeCheck" VALUES (?, ?, ?)');
-  for (const outcome of ["EXTERNAL", "RESOLVED"]) {
+  for (const outcome of ["EXTERNAL", "RESOLVED", "CARD_VALIDATION"]) {
     add.run(outcome, outcome, outcome, "payment", 1, null, old);
     check.run(outcome, outcome, old + 1);
   }
@@ -44,22 +44,23 @@ test("signed payment retries group before LIMIT without hiding pending or unsign
   }
   const snapshot = await getPaymentDiagnosticSnapshot();
   const rows = snapshot.recentWebhookEvents;
-  assert.equal(rows.length, 7);
+  assert.equal(rows.length, 8);
   assert.equal(rows[0].eventCount, 16);
   assert.equal(rows[0].id, "15");
   assert.equal(rows[0].kind, "pending");
   assert.equal(snapshot.counts.stalledWebhooks, 1);
   assert.deepEqual(rows.slice(1).map(row => row.kind).sort(),
-    ["external", "historical", "legacy", "processed", "rejected", "resolved"]);
+    ["card_validation", "external", "historical", "legacy", "processed", "rejected", "resolved"]);
 
   add.run("e", "e", "EXTERNAL", "payment", 1, null, old + 20);
   add.run("f", "f", "RESOLVED", "payment", 1, null, now);
+  add.run("g", "g", "CARD_VALIDATION", "payment", 1, null, old + 21);
   const reopened = await getPaymentDiagnosticSnapshot();
-  assert.equal(reopened.counts.stalledWebhooks, 2);
-  assert.ok(reopened.recentWebhookEvents.slice(0, 2).every(row => row.kind === "pending" && !row.outcome));
+  assert.equal(reopened.counts.stalledWebhooks, 3);
+  assert.ok(reopened.recentWebhookEvents.slice(0, 3).every(row => row.kind === "pending" && !row.outcome));
   for (let i = 0; i < 14; i++) add.run("new" + i, "new" + i, "new" + i, "payment", 1, now, now);
   const limited = await getPaymentDiagnosticSnapshot();
   assert.equal(limited.recentWebhookEvents.length, 12);
-  assert.equal(limited.counts.stalledWebhooks, 2);
+  assert.equal(limited.counts.stalledWebhooks, 3);
   db.close();
 });

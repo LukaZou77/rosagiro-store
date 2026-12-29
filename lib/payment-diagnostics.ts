@@ -44,7 +44,7 @@ export type RecentWebhookDiagnostic = {
   dataId: string | null;
   eventType: string | null;
   action: string | null;
-  kind: ReturnType<typeof noticeKind> | "external" | "resolved";
+  kind: ReturnType<typeof noticeKind> | "external" | "resolved" | "card_validation";
   eventCount: number;
   outcome: string | null;
   signatureValid: boolean;
@@ -94,7 +94,7 @@ function recentNotices() {
              ROW_NUMBER() OVER (bucket ORDER BY n."createdAt" DESC, n.id DESC) AS rn,
              CAST(COUNT(*) OVER bucket AS integer) AS "eventCount",
              MIN(CASE WHEN n."signatureValid" AND n."processedAt" IS NULL
-                       AND (COALESCE(c.outcome, '') NOT IN ('EXTERNAL', 'RESOLVED')
+                       AND (COALESCE(c.outcome, '') NOT IN ('EXTERNAL', 'RESOLVED', 'CARD_VALIDATION')
                             OR c."checkedAt" IS NULL OR n."createdAt" > c."checkedAt")
                       THEN n."createdAt" END) OVER bucket AS pending,
              MAX(n."processedAt") OVER bucket AS completed
@@ -104,7 +104,7 @@ function recentNotices() {
     SELECT id, "dedupeKey", "providerEventId", "requestId", "dataId", "eventType",
            action, "signatureValid", "createdAt", "eventCount",
            CASE WHEN pending IS NULL THEN completed END AS "processedAt",
-           CASE WHEN outcome IN ('EXTERNAL', 'RESOLVED')
+           CASE WHEN outcome IN ('EXTERNAL', 'RESOLVED', 'CARD_VALIDATION')
                      AND ("checkedAt" IS NULL OR pending IS NOT NULL) THEN NULL
                 ELSE outcome END AS outcome,
            CAST(COUNT(CASE WHEN "paymentId" IS NOT NULL AND pending < ${cutoff} THEN 1 END)
@@ -170,7 +170,9 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       dataId: event.dataId,
       eventType: event.eventType,
       action: event.action,
-      kind: event.outcome === "EXTERNAL" ? "external" : event.outcome === "RESOLVED" ? "resolved" : noticeKind(event),
+      kind: event.outcome === "CARD_VALIDATION" ? "card_validation"
+        : event.outcome === "EXTERNAL" ? "external"
+        : event.outcome === "RESOLVED" ? "resolved" : noticeKind(event),
       eventCount: event.eventCount,
       outcome: event.outcome,
       signatureValid: event.signatureValid,

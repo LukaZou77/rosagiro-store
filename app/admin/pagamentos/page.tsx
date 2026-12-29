@@ -32,6 +32,7 @@ export default async function AdminPaymentsPage() {
   const [snapshot, locale] = await Promise.all([getPaymentDiagnosticSnapshot(), getAdminLocale()]);
   const t = createAdminTranslator(locale);
   const noticeOutcomes: Record<string, string> = {
+    CARD_VALIDATION: t("Validação de cartão sem pedido", "银行卡验卡（无关联订单）"),
     EXTERNAL: t("Pagamento externo à loja", "已核实非本站付款"),
     RESOLVED: t("Processamento recuperado", "回调已恢复"),
     INCOMPLETE: t("Dados incompletos", "资料不全"),
@@ -269,7 +270,7 @@ export default async function AdminPaymentsPage() {
                   <td>
                     <small>{t("Criado: ", "创建时间：")}{formatAdminDateTime(event.createdAt, emptyValue, locale)}</small>
                     {event.outcome && <small>{noticeOutcomes[event.outcome]}</small>}
-                    {event.kind !== "external" && event.kind !== "resolved" && (
+                    {event.kind !== "external" && event.kind !== "resolved" && event.kind !== "card_validation" && (
                       <small>{event.kind === "legacy" ? t("Apenas recebido", "仅收件")
                         : event.kind === "pending" ? t("Processamento pendente", "待处理")
                         : event.kind === "rejected" ? t("Não processado", "未处理")

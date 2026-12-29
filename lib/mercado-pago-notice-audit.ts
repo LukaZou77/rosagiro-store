@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { mercadoPagoConfig } from "@/lib/mercado-pago";
-import { canClassifyExternal, investigatePayee, matchesPaidCollector, missingPaymentField, mpId } from "@/lib/mercado-pago-notice-check";
+import { canClassifyExternal, investigatePayee, isZeroCardValidation, matchesPaidCollector, missingPaymentField, mpId } from "@/lib/mercado-pago-notice-check";
 import type { Prisma } from "@/src/generated/prisma/client";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -63,7 +63,12 @@ async function readEvidence(paymentId: string, signal: AbortSignal) {
   });
   const original = {
     ...evidence, refundedCents: cents(d.transaction_amount_refunded),
+    ...(d.operation_type === "card_validation" ? { amountCents: cents(d.transaction_amount) } : {}),
     embeddedRefundCount: Array.isArray(d.refunds) ? d.refunds.length : null
+  };
+  if (!local && !review && isZeroCardValidation(d, paymentId, config.mode)) return {
+    external: false, validation: true,
+    summary: { ...original, refundLookup: "NO_LOCAL_LINK" }
   };
   if (!local && !review && payee !== "MERCHANT") return {
     external: payee === "EXTERNAL" && canClassifyExternal(d),
@@ -114,9 +119,11 @@ export async function auditQueuedNotices() {
         // A newer live delivery always wins over this historical observation.
         if (result.count && !evidence.retry) await tx.mercadoPagoNoticeCheck.updateMany({
           where: { paymentId, outcome: "QUEUED" },
-          data: evidence.external
-            ? { outcome: "EXTERNAL", reason: "OTHER_COLLECTOR", checkedAt: checked }
-            : { outcome: "REVIEW", reason: "CHECK_DETAILS", checkedAt: checked }
+          data: evidence.validation
+            ? { outcome: "CARD_VALIDATION", reason: "ZERO_DOLLAR_AUTH", checkedAt: checked }
+            : evidence.external
+              ? { outcome: "EXTERNAL", reason: "OTHER_COLLECTOR", checkedAt: checked }
+              : { outcome: "REVIEW", reason: "CHECK_DETAILS", checkedAt: checked }
         });
       });
     } catch {
