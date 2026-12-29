@@ -4,6 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { parseBrazilianDocument } from "@/lib/brazilian-document";
 import { prisma } from "@/lib/db";
 import { legacyReceipt, rejectedNoticePrefix } from "@/lib/mercado-pago-notice";
+import { externalReceipt, missingPaymentField, noteRecovery, recordNoticeCheck, reportNotice } from "@/lib/mercado-pago-notice-check";
 import { hasConsistentFreightTotal, isSeparateFreight, jtFreightChargeMode, jtFreightStatus, separateFreightNotice } from "@/lib/freight-policy";
 import { OrderError, markOrderPaid } from "@/lib/orders";
 import { allowsJtDemoPayment, isJtDemoDatabase } from "@/lib/jt-freight";
@@ -57,6 +58,9 @@ export class MercadoPagoError extends Error {
     super(message);
   }
 }
+
+// The signed payment has already been classified and reported by payment ID.
+export class ReportedNoticeError extends MercadoPagoError {}
 
 function cleanText(value: unknown) {
   return String(value || "").trim();
@@ -709,20 +713,36 @@ export async function processMercadoPagoWebhook(request: Request, payload: Merca
     return { httpStatus: 200, body: { ok: true, status: "SIMULATOR_RECEIVED", dataId } };
   }
 
-  const { accessToken, mode } = mercadoPagoConfig();
-  const paymentDetails = await fetchPaymentDetails(dataId, accessToken);
-  if (!paymentDetails || typeof paymentDetails.status !== "string" || !paymentDetails.status.trim() ||
-      typeof paymentDetails.external_reference !== "string" || !paymentDetails.external_reference.trim() ||
-      typeof paymentDetails.transaction_amount !== "number" || !Number.isFinite(paymentDetails.transaction_amount)) {
-    throw new MercadoPagoError("Resposta de pagamento incompleta.");
+  const config = mercadoPagoConfig();
+  const { accessToken, mode } = config;
+  let paymentDetails: Awaited<ReturnType<typeof fetchPaymentDetails>>;
+  try {
+    paymentDetails = await fetchPaymentDetails(dataId, accessToken);
+  } catch (error) {
+    await reportNotice(dataId, "PROVIDER_ERROR", error instanceof MercadoPagoError ? "HTTP_ERROR" : "NETWORK_ERROR");
+    throw new ReportedNoticeError("Consulta de pagamento indisponível.");
+  }
+  const missing = missingPaymentField(paymentDetails);
+  if (missing) {
+    if (missing === "MISSING_REFERENCE" && await externalReceipt(paymentDetails, dataId, config).catch(() => false)) {
+      // Acknowledge transport only after persisting the external classification.
+      // Never reach order mutation or mark any payment as successful here.
+      await recordNoticeCheck(dataId, "EXTERNAL", "OTHER_COLLECTOR");
+      await prisma.paymentWebhookEvent.update({ where: { id: event.id }, data: { processedAt: new Date() } });
+      return { httpStatus: 200, body: { ok: true, status: "EXTERNAL_RECEIPT" } };
+    }
+    await reportNotice(dataId, "INCOMPLETE", missing);
+    throw new ReportedNoticeError("Resposta de pagamento incompleta.");
   }
   const result = await applyPaymentDetails(paymentDetails, { paymentId: dataId, mode });
   if (["MISSING_EXTERNAL_REFERENCE", "ORDER_NOT_FOUND", "PAYMENT_IDENTITY_MISMATCH"].includes(result.status)) {
-    console.warn("mp.webhook.unresolved", result.status);
+    await reportNotice(dataId, "UNRESOLVED", result.status);
     return { httpStatus: 502, body: { ok: false, status: result.status } };
   }
-  if (["AMOUNT_MISMATCH", "SETTLEMENT_FAILED", "PAYMENT_REVIEW"].includes(result.status)) {
-    console.warn("mp.webhook.review", result.status);
+  if (["AMOUNT_MISMATCH", "SETTLEMENT_FAILED", "PAYMENT_REVIEW", "REFUNDED", "IN_MEDIATION", "CHARGED_BACK"].includes(result.status)) {
+    await reportNotice(dataId, "REVIEW", result.status);
+  } else {
+    await noteRecovery(dataId, "VALID_CALLBACK");
   }
 
   await prisma.paymentWebhookEvent.update({

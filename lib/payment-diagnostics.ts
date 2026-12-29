@@ -44,7 +44,9 @@ export type RecentWebhookDiagnostic = {
   dataId: string | null;
   eventType: string | null;
   action: string | null;
-  kind: ReturnType<typeof noticeKind>;
+  kind: ReturnType<typeof noticeKind> | "external" | "resolved";
+  eventCount: number;
+  outcome: string | null;
   signatureValid: boolean;
   processedAt: Date | null;
   createdAt: Date;
@@ -71,6 +73,47 @@ export type PaymentDiagnosticSnapshot = {
   };
 };
 
+type ArchivedNotice = Omit<RecentWebhookDiagnostic, "kind"> & {
+  dedupeKey: string;
+  stalledCount: number;
+};
+
+function recentNotices() {
+  // Group before limiting. The latest event supplies the IDs and action, but
+  // an older unfinished delivery must remain visible until explicitly cleared.
+  const cutoff = new Date(Date.now() - 5 * 60_000);
+  return prisma.$queryRaw<ArchivedNotice[]>`
+    WITH notices AS (
+      SELECT id, "dedupeKey", "providerEventId", "requestId", "dataId", "eventType",
+             action, "signatureValid", "processedAt", "createdAt",
+             CASE WHEN provider = 'MERCADO_PAGO' AND "signatureValid" AND "eventType" = 'payment'
+                  THEN NULLIF("dataId", '') END AS "paymentId"
+      FROM "PaymentWebhookEvent"
+    ), ranked AS (
+      SELECT n.*, c.outcome, c."checkedAt",
+             ROW_NUMBER() OVER (bucket ORDER BY n."createdAt" DESC, n.id DESC) AS rn,
+             CAST(COUNT(*) OVER bucket AS integer) AS "eventCount",
+             MIN(CASE WHEN n."signatureValid" AND n."processedAt" IS NULL
+                       AND (COALESCE(c.outcome, '') NOT IN ('EXTERNAL', 'RESOLVED')
+                            OR c."checkedAt" IS NULL OR n."createdAt" > c."checkedAt")
+                      THEN n."createdAt" END) OVER bucket AS pending,
+             MAX(n."processedAt") OVER bucket AS completed
+      FROM notices n LEFT JOIN "MercadoPagoNoticeCheck" c ON c."paymentId" = n."paymentId"
+      WINDOW bucket AS (PARTITION BY n."paymentId", CASE WHEN n."paymentId" IS NULL THEN n.id END)
+    )
+    SELECT id, "dedupeKey", "providerEventId", "requestId", "dataId", "eventType",
+           action, "signatureValid", "createdAt", "eventCount",
+           CASE WHEN pending IS NULL THEN completed END AS "processedAt",
+           CASE WHEN outcome IN ('EXTERNAL', 'RESOLVED')
+                     AND ("checkedAt" IS NULL OR pending IS NOT NULL) THEN NULL
+                ELSE outcome END AS outcome,
+           CAST(COUNT(CASE WHEN "paymentId" IS NOT NULL AND pending < ${cutoff} THEN 1 END)
+                OVER () AS integer) AS "stalledCount"
+    FROM ranked WHERE rn = 1
+    ORDER BY "createdAt" DESC, id DESC LIMIT 12
+  `;
+}
+
 export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticSnapshot> {
   const config = buildPaymentConfigDiagnostics();
   const [profile, recentPayments, recentWebhookEvents, counts] = await Promise.all([
@@ -80,10 +123,7 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       orderBy: { updatedAt: "desc" },
       take: 12
     }),
-    prisma.paymentWebhookEvent.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 12
-    }),
+    recentNotices(),
     Promise.all([
       prisma.payment.count({ where: { provider: "MERCADO_PAGO" } }),
       prisma.payment.count({ where: { provider: "SIMULATED" } }),
@@ -94,9 +134,6 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       } }),
       prisma.paymentWebhookEvent.count({ where: {
         signatureValid: false, dedupeKey: { startsWith: legacyReceiptPrefix }
-      } }),
-      prisma.paymentWebhookEvent.count({ where: {
-        signatureValid: true, processedAt: null, createdAt: { lt: new Date(Date.now() - 5 * 60_000) }
       } })
     ])
   ]);
@@ -133,7 +170,9 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       dataId: event.dataId,
       eventType: event.eventType,
       action: event.action,
-      kind: noticeKind(event),
+      kind: event.outcome === "EXTERNAL" ? "external" : event.outcome === "RESOLVED" ? "resolved" : noticeKind(event),
+      eventCount: event.eventCount,
+      outcome: event.outcome,
       signatureValid: event.signatureValid,
       processedAt: event.processedAt,
       createdAt: event.createdAt
@@ -145,7 +184,7 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       webhookEvents: counts[3],
       invalidWebhookSignatures: counts[4],
       legacyReceipts: counts[5],
-      stalledWebhooks: counts[6]
+      stalledWebhooks: recentWebhookEvents[0]?.stalledCount ?? 0
     }
   };
 }

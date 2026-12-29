@@ -16,6 +16,26 @@ let settlements = 0;
 let reads = 0;
 let broken = false;
 let details: unknown;
+let confirmed = true;
+let linked = false;
+let failDiagnostics = false;
+const checks = new Map<string, { outcome: string; reason: string; alertedAt?: Date }>();
+const checkTable = {
+  upsert: async ({ create }: { create: { paymentId: string; outcome: string; reason: string } }) => {
+    if (failDiagnostics) throw new Error("missing ledger");
+    checks.set(create.paymentId, { ...checks.get(create.paymentId), ...create });
+  },
+  updateMany: async ({ where, data }: {
+    where: { paymentId: string; alertedAt?: null; outcome: { in?: string[] } };
+    data: { outcome?: string; alertedAt?: Date };
+  }) => {
+    const row = checks.get(where.paymentId);
+    if (!row || (where.alertedAt === null && row.alertedAt) ||
+        (where.outcome.in && !where.outcome.in.includes(row.outcome))) return { count: 0 };
+    Object.assign(row, data);
+    return { count: 1 };
+  }
+};
 const eventTable = {
   findUnique: async ({ where }: { where: { dedupeKey: string } }) => events.get(where.dedupeKey),
   upsert: async ({ where, create, update }: { where: { dedupeKey: string }; create: Row; update: Partial<Row> }) => {
@@ -35,6 +55,10 @@ const eventTable = {
 };
 mock.module(new URL("./db.ts", import.meta.url).href, { exports: { prisma: {
   paymentWebhookEvent: eventTable,
+  mercadoPagoNoticeCheck: checkTable,
+  payment: { findUnique: async () => linked ? { id: "payment" } : null },
+  paymentReviewIssue: { findFirst: async () => null },
+  $queryRaw: async () => [{ present: confirmed }],
   order: { findUnique: async () => ({
     id: "order-id", orderNumber: approved.external_reference, status: "PENDING_PAYMENT", totalCents: 4595,
     payment: { provider: "MERCADO_PAGO", status: "PENDING", paidAt: null, providerPaymentId: null }
@@ -54,6 +78,9 @@ const { POST } = await import("../app/api/webhooks/mercado-pago/route");
 beforeEach(t => {
   assert.ok("mock" in t);
   events.clear();
+  checks.clear();
+  confirmed = true;
+  linked = failDiagnostics = false;
   settlements = reads = 0;
   broken = false;
   details = approved;
@@ -62,6 +89,7 @@ beforeEach(t => {
   process.env.MERCADO_PAGO_WEBHOOK_SECRET = "test-key";
   process.env.NEXT_PUBLIC_SITE_URL = "https://example.test";
   t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url === "https://api.mercadopago.com/users/me") return Response.json({ id: 111 });
     reads++;
     assert.equal(url, "https://api.mercadopago.com/v1/payments/" + id);
     return details instanceof Response ? details : Response.json(details);
@@ -136,6 +164,60 @@ test("old rejected row plus a transient failure or damaged detail cannot swallow
   details = approved;
   assert.equal((await signed()).body.status, "PAID");
   assert.equal((await signed()).body.status, "DUPLICATE");
+  assert.equal(settlements, 1);
+});
+
+test("only provider-confirmed foreign receipts without any RG link are acknowledged, never paid", async () => {
+  const other = { ...approved, collector_id: 222, external_reference: null };
+  details = other;
+  confirmed = false;
+  await assert.rejects(signed);
+  confirmed = true;
+  linked = true;
+  await assert.rejects(signed);
+  linked = false;
+  for (const delta of [{ metadata: { order_number: "RG-1" } }, { notification_url: endpoint },
+    { collector_id: 111 }, { id: "99" }, { live_mode: false }, { currency_id: "USD" },
+    { status: "" }, { transaction_amount: null }, { collector_id: null }]) {
+    details = { ...other, ...delta };
+    await assert.rejects(signed);
+  }
+  assert.equal([...events.values()][0].processedAt, null);
+  details = other;
+  failDiagnostics = true;
+  await assert.rejects(signed);
+  assert.equal([...events.values()][0].processedAt, null);
+  failDiagnostics = false;
+  const result = await signed();
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.body.status, "EXTERNAL_RECEIPT");
+  assert.equal(checks.get(id)?.outcome, "EXTERNAL");
+  assert.equal((await signed()).body.status, "DUPLICATE");
+  assert.equal(settlements, 0);
+});
+
+test("distinct deliveries for one payment raise one alert and a later valid delivery still settles", async t => {
+  const warnings = t.mock.method(console, "warn", () => {});
+  const deliver = (event: number) => {
+    const digest = createHmac("sha256", "test-key").update("id:" + id + ";request-id:req;ts:123;").digest("hex");
+    return POST(new Request(endpoint + "?type=payment&data.id=" + id, {
+      method: "POST", headers: { "x-request-id": "req", "x-signature": "ts=123,v1=" + digest },
+      body: JSON.stringify({ id: event, type: "payment", action: "payment.created", user_id: 222, data: { id } })
+    }));
+  };
+  for (let i = 0; i < 6; i++) {
+    details = i === 0 ? new Response("{}", { status: 503 }) : { ...approved, external_reference: null, collector_id: 111 };
+    assert.equal((await deliver(i + 1)).status, 502);
+    assert.equal(checks.get(id)?.outcome, i === 0 ? "PROVIDER_ERROR" : "INCOMPLETE");
+  }
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.equal(events.size, 6);
+  assert.equal(settlements, 0);
+  assert.equal([...events.values()].every(row => row.processedAt === null), true);
+  details = approved;
+  assert.equal((await deliver(6)).status, 200);
+  assert.equal(checks.get(id)?.outcome, "RESOLVED");
+  assert.equal((await deliver(6)).status, 200);
   assert.equal(settlements, 1);
 });
 

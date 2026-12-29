@@ -31,6 +31,16 @@ export default async function AdminPaymentsPage() {
   const admin = await requireAdmin("/admin/pagamentos");
   const [snapshot, locale] = await Promise.all([getPaymentDiagnosticSnapshot(), getAdminLocale()]);
   const t = createAdminTranslator(locale);
+  const noticeOutcomes: Record<string, string> = {
+    EXTERNAL: t("Pagamento externo à loja", "已核实非本站付款"),
+    RESOLVED: t("Processamento recuperado", "回调已恢复"),
+    INCOMPLETE: t("Dados incompletos", "资料不全"),
+    PROVIDER_ERROR: t("Falha na consulta ao Mercado Pago", "查询 Mercado Pago 失败"),
+    REVIEW: t("Aguardando revisão", "待复核"),
+    QUEUED: t("Aguardando consulta", "待只读核查"),
+    UNRESOLVED: t("Dúvida na identificação", "归属存疑"),
+    LOCAL: t("Pagamento desta loja", "已核实为本站付款")
+  };
   const emptyValue = t("Não registrado", "未记录");
   const localizedChecks = snapshot.configChecks.map((item) => localizePaymentCheck(item, snapshot.modeLabel, locale));
   const localizedStatus = adminPaymentStatusLabel(snapshot.status, snapshot.modeLabel, locale);
@@ -208,16 +218,18 @@ export default async function AdminPaymentsPage() {
         <div className="readiness-group-heading">
           <div>
             <span>{t("Notificações recentes", "近期付款通知")}</span>
-            <h2>{t("Eventos desidentificados", "去标识化事件")}</h2>
+            <h2>{t("Notificações por pagamento", "付款通知明细")}</h2>
           </div>
           <strong>{snapshot.recentWebhookEvents.length}</strong>
         </div>
         {snapshot.counts.stalledWebhooks > 0 && (
           <p role="alert" className="table-note">
-            {t("Webhooks válidos sem conclusão há mais de 5 minutos", "通过验签但超过 5 分钟尚未处理完的通知")} · {snapshot.counts.stalledWebhooks}
+            {t("IDs de pagamento com notificação válida pendente há mais de 5 minutos", "已验签且超过 5 分钟仍未处理完的支付 ID 数")} · {snapshot.counts.stalledWebhooks}
           </p>
         )}
         <p className="table-note">
+          {t("As notificações de pagamento com assinatura válida são agrupadas por ID. A contagem inclui reenvios e atualizações, não pedidos.",
+            "验签通过的付款通知按支付 ID 合并。存档条数包含重试和状态更新，不代表订单数。")}{" "}
           {t("IPN indica apenas recebimento. Registros antigos sem validação podem incluir IPN.",
             "旧版 IPN 仅表示收到通知。历史未验证记录中也可能包含 IPN。")}
         </p>
@@ -225,7 +237,7 @@ export default async function AdminPaymentsPage() {
           <table className="preview-table payment-diagnostic-table">
             <thead>
               <tr>
-                <th>{t("Evento", "事件")}</th>
+                <th>{t("Último evento", "最新事件")}</th>
                 <th>Data ID</th>
                 <th>{t("Tipo / ação", "类型 / 动作")}</th>
                 <th>{t("Assinatura", "签名")}</th>
@@ -239,7 +251,10 @@ export default async function AdminPaymentsPage() {
                     <strong>{shortValue(event.providerEventId, emptyValue)}</strong>
                     <small>Request: {shortValue(event.requestId, emptyValue)}</small>
                   </td>
-                  <td>{shortValue(event.dataId, emptyValue)}</td>
+                  <td>
+                    <strong>{shortValue(event.dataId, emptyValue)}</strong>
+                    <small>{t("Eventos arquivados", "存档事件")} · {event.eventCount}</small>
+                  </td>
                   <td>
                     <strong>{event.eventType || t("Sem tipo", "无类型")}</strong>
                     <small>{event.action || t("Sem ação", "无动作")}</small>
@@ -253,11 +268,14 @@ export default async function AdminPaymentsPage() {
                   </td>
                   <td>
                     <small>{t("Criado: ", "创建时间：")}{formatAdminDateTime(event.createdAt, emptyValue, locale)}</small>
-                    <small>{event.kind === "legacy" ? t("Apenas recebido", "仅收件")
-                      : event.kind === "pending" ? t("Processamento pendente", "待处理")
-                      : event.kind === "rejected" ? t("Não processado", "未处理")
-                      : event.kind === "historical" ? t("Consulte o pedido", "以订单为准")
-                      : t("Processado em ", "处理于 ") + formatAdminDateTime(event.processedAt, emptyValue, locale)}</small>
+                    {event.outcome && <small>{noticeOutcomes[event.outcome]}</small>}
+                    {event.kind !== "external" && event.kind !== "resolved" && (
+                      <small>{event.kind === "legacy" ? t("Apenas recebido", "仅收件")
+                        : event.kind === "pending" ? t("Processamento pendente", "待处理")
+                        : event.kind === "rejected" ? t("Não processado", "未处理")
+                        : event.kind === "historical" ? t("Consulte o pedido", "以订单为准")
+                        : t("Processado em ", "处理于 ") + formatAdminDateTime(event.processedAt, emptyValue, locale)}</small>
+                    )}
                   </td>
                 </tr>
               ))}

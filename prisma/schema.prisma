@@ -653,6 +653,23 @@ model PaymentReviewIssue {
   @@index([kind, firstSeenAt])
 }
 
+// Operator diagnostics only. Neither a payment receipt nor an instruction to settle.
+model MercadoPagoNoticeCheck {
+  paymentId     String    @id @db.VarChar(30)
+  outcome       String    @db.VarChar(24)
+  reason        String    @db.VarChar(48)
+  occurrences   Int       @default(0)
+  alertedAt     DateTime?
+  checkedAt     DateTime?
+  auditStatus   String?   @db.VarChar(16)
+  auditAttempts Int       @default(0)
+  auditAt       DateTime?
+  auditSummary  Json?
+  createdAt     DateTime  @default(now())
+
+  @@index([auditStatus, auditAt])
+}
+
 model PaymentWebhookEvent {
   id             String          @id @default(cuid())
   provider       PaymentProvider @default(MERCADO_PAGO)

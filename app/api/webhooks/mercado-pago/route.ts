@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MercadoPagoError, processMercadoPagoWebhook } from "@/lib/mercado-pago";
+import { MercadoPagoError, processMercadoPagoWebhook, ReportedNoticeError } from "@/lib/mercado-pago";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return NextResponse.json(result.body, { status: result.httpStatus });
   } catch (error) {
     if (error instanceof MercadoPagoError) {
-      console.warn("mp.webhook.provider_unavailable", error.status);
+      if (!(error instanceof ReportedNoticeError)) console.warn("mp.webhook.configuration", error.status);
       return NextResponse.json({ ok: false, status: "MERCADO_PAGO_ERROR" }, { status: error.status });
     }
     console.error("mp.webhook.processing_failed");
