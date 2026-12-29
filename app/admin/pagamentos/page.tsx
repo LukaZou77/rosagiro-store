@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
+import { OrderRefundSummary } from "@/components/OrderRefundSummary";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminTranslator } from "@/lib/admin-i18n";
 import {
@@ -28,8 +29,8 @@ function shortValue(value: string | null, emptyLabel = "Não registrado") {
 }
 
 export default async function AdminPaymentsPage() {
-  const admin = await requireAdmin("/admin/pagamentos");
-  const [snapshot, locale] = await Promise.all([getPaymentDiagnosticSnapshot(), getAdminLocale()]);
+  const [admin, locale] = await Promise.all([requireAdmin("/admin/pagamentos"), getAdminLocale()]);
+  const snapshot = await getPaymentDiagnosticSnapshot(locale);
   const t = createAdminTranslator(locale);
   const noticeOutcomes: Record<string, string> = {
     CARD_VALIDATION: t("Validação de cartão sem pedido", "银行卡验卡（无关联订单）"),
@@ -174,7 +175,7 @@ export default async function AdminPaymentsPage() {
                     <Link href={`/admin/pedidos/${payment.orderNumber}`} prefetch={false}>
                       <strong>{payment.orderNumber}</strong>
                     </Link>
-                    <small>{payment.orderStatus}</small>
+                    <small>{payment.refund && payment.orderStatus === "PAID" ? payment.refund.label : payment.orderStatus}</small>
                     <small>{money(payment.amountCents)}</small>
                   </td>
                   <td>
@@ -182,13 +183,15 @@ export default async function AdminPaymentsPage() {
                     <small>{adminPaymentProviderLabel(payment.provider, locale)}</small>
                   </td>
                   <td>
-                    <span className={payment.confirmed ? "status-chip success" : "status-chip"}>
-                      {payment.providerStatus === simulatedPaymentConfirmedStatus
-                        ? t("Simulação concluída", "模拟已完成")
-                        : payment.status === "PAID" && !payment.confirmed
-                          ? t("Recebimento a conferir", "待核对到账")
-                          : adminPaymentRecordStatusLabel(payment.status, locale)}
-                    </span>
+                    {payment.refund ? <OrderRefundSummary view={payment.refund} locale={locale} compact /> : (
+                      <span className={payment.confirmed ? "status-chip success" : "status-chip"}>
+                        {payment.providerStatus === simulatedPaymentConfirmedStatus
+                          ? t("Simulação concluída", "模拟已完成")
+                          : payment.status === "PAID" && !payment.confirmed
+                            ? t("Recebimento a conferir", "待核对到账")
+                            : adminPaymentRecordStatusLabel(payment.status, locale)}
+                      </span>
+                    )}
                     <small>{payment.providerStatus || t("Sem provider status", "无服务商状态")}</small>
                     {payment.providerStatusDetail ? <small>{payment.providerStatusDetail}</small> : null}
                   </td>

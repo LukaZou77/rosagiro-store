@@ -631,9 +631,30 @@ model Payment {
   providerPayload           Json?
   syncError                 String?
   lastWebhookAt             DateTime?
+  refund                    PaymentRefund?
   order                     Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   createdAt                 DateTime        @default(now())
   updatedAt                 DateTime        @updatedAt
+}
+
+// A verified refund projection never replaces the original settlement or the
+// fulfillment state. All amounts are BRL cents for a single winning payment.
+model PaymentRefund {
+  paymentId         String    @id
+  payment           Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  providerPaymentId String    @unique @db.VarChar(30)
+  state             String    @db.VarChar(16)
+  paidCents         Int
+  refundedCents     Int       @default(0)
+  pendingCents      Int       @default(0)
+  refunds           Json?
+  reason            String?   @db.VarChar(48)
+  verifiedAt        DateTime?
+  checkedAt         DateTime
+  nextCheckAt       DateTime?
+  attempts          Int       @default(0)
+
+  @@index([nextCheckAt])
 }
 
 model PaymentReviewIssue {

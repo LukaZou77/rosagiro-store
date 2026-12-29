@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { runMercadoPagoRecheck } from "@/lib/mercado-pago-recheck";
 import { auditQueuedNotices } from "@/lib/mercado-pago-notice-audit";
+import { syncMercadoPagoRefunds } from "@/lib/mercado-pago-refund-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,9 @@ export async function GET(request: Request) {
     // Run bounded, read-only provider checks only after the original job.
     if (Date.now() - started < 45000) {
       await auditQueuedNotices().catch(() => console.error("mp.audit.unavailable"));
+    }
+    if (Date.now() - started < 55000) {
+      await syncMercadoPagoRefunds().catch(() => console.error("mp.refunds.unavailable"));
     }
     return respond({ ok, ...result }, ok ? 200 : 503);
   } catch {

@@ -1,6 +1,9 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import type { AdminLocale } from "@/lib/admin-i18n";
+import { buyerPaymentAdjustmentSelect } from "@/lib/buyer-payment-adjustment";
+import { orderRefundSelect, orderRefundView, type RefundView } from "@/lib/order-refund-view";
 import { noticeKind, legacyReceiptPrefix, rejectedNoticePrefix } from "@/lib/mercado-pago-notice";
 import {
   buildPaymentConfigDiagnostics,
@@ -25,6 +28,7 @@ export type RecentPaymentDiagnostic = {
   methodLabel: string;
   status: string;
   confirmed: boolean;
+  refund: RefundView | null;
   statusLabel: string;
   providerPreferenceId: string | null;
   providerPaymentId: string | null;
@@ -114,12 +118,18 @@ function recentNotices() {
   `;
 }
 
-export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticSnapshot> {
+export async function getPaymentDiagnosticSnapshot(locale: AdminLocale = "pt-BR"): Promise<PaymentDiagnosticSnapshot> {
   const config = buildPaymentConfigDiagnostics();
   const [profile, recentPayments, recentWebhookEvents, counts] = await Promise.all([
     getStoreProfile(),
     prisma.payment.findMany({
-      include: { order: true },
+      include: {
+        order: { select: {
+          orderNumber: true, status: true, totalCents: true,
+          paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues
+        } },
+        refund: orderRefundSelect
+      },
       orderBy: { updatedAt: "desc" },
       take: 12
     }),
@@ -153,6 +163,7 @@ export async function getPaymentDiagnosticSnapshot(): Promise<PaymentDiagnosticS
       status: payment.status,
       confirmed: isPaymentConfirmed(payment.status, payment.paidAt, payment.providerStatus),
       statusLabel: paymentStatusLabel(payment.status),
+      refund: orderRefundView({ ...payment.order, payment }, locale),
       providerPreferenceId: payment.providerPreferenceId,
       providerPaymentId: payment.providerPaymentId,
       providerExternalReference: payment.providerExternalReference,

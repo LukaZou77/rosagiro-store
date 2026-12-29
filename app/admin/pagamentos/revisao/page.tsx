@@ -5,6 +5,8 @@ import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { requireAdmin } from "@/lib/auth";
 import { formatAdminDateTime } from "@/lib/date-format";
 import { money } from "@/lib/money";
+import { listOrderRefunds } from "@/lib/order-refund-list";
+import { OrderRefundSummary } from "@/components/OrderRefundSummary";
 import {
   getPaymentReviewQueue,
   paymentReviewKinds,
@@ -31,6 +33,7 @@ export default async function AdminPaymentReviewPage({ searchParams }: PageProps
   const requestedPage = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const [admin, locale] = await Promise.all([requireAdmin(reviewHref(kind, requestedPage)), getAdminLocale()]);
   const { rows, page, pageCount, total } = await getPaymentReviewQueue({ kind, page: requestedPage });
+  const refunds = await listOrderRefunds(rows.filter(row => row.kind === "PAYMENT_DISPUTE").map(row => row.orderId), locale);
   const t = createAdminTranslator(locale);
   const missing = t("Sem registro", "未记录");
   const pendingHours = paymentReviewPendingHours;
@@ -128,7 +131,10 @@ export default async function AdminPaymentReviewPage({ searchParams }: PageProps
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {rows.map((row) => {
+                  const current = refunds.get(row.orderId);
+                  const refund = row.kind === "PAYMENT_DISPUTE" && row.providerPaymentId === current?.paymentId ? current?.view : null;
+                  return (
                   <tr key={row.key}>
                     <td>
                       {/^RG-[A-Z0-9-]{1,60}$/.test(row.orderNumber) ? (
@@ -136,11 +142,12 @@ export default async function AdminPaymentReviewPage({ searchParams }: PageProps
                           <strong>{row.orderNumber}</strong>
                         </Link>
                       ) : <strong>{row.orderNumber}</strong>}
-                      <small>{orderStatusLabels.get(row.orderStatus) ?? t("Status desconhecido", "未知状态")}</small>
+                      <small>{refund && row.orderStatus === "PAID" ? refund.label :
+                        orderStatusLabels.get(row.orderStatus) ?? t("Status desconhecido", "未知状态")}</small>
                     </td>
                     <td>
                       <span className={row.evidence === "aging" ? "status-chip" : "status-chip warning"}>{reasons[row.kind].label}</span>
-                      <small>{reasons[row.kind].detail}</small>
+                      {refund ? <OrderRefundSummary view={refund} locale={locale} compact /> : <small>{reasons[row.kind].detail}</small>}
                     </td>
                     <td>
                       <strong>{row.providerStatus ? (providerStatusLabels.get(row.providerStatus) ?? t("Status desconhecido", "未知状态")) : missing}</strong>
@@ -159,7 +166,8 @@ export default async function AdminPaymentReviewPage({ searchParams }: PageProps
                       <small>{evidenceLabels[row.evidence]}</small>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

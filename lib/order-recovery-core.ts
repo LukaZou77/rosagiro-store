@@ -14,6 +14,7 @@ const messagePattern = /^RosaGiro pedido: ([a-f0-9]{24})$/i;
 export type RecoveryOrder = {
   orderNumber: string;
   createdAt: string;
+  refundLabel?: string;
 };
 
 export type RecoveryState =

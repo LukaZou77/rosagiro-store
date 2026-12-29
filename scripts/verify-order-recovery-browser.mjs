@@ -21,7 +21,7 @@ const pending = {
 };
 const verified = {
   state: "verified",
-  orders: [{ orderNumber, createdAt: serverTime.toISOString() }],
+  orders: [{ orderNumber, createdAt: serverTime.toISOString(), refundLabel: "Reembolso parcial · outro em andamento" }],
   nextCursor: null
 };
 
@@ -144,6 +144,8 @@ try {
   mobile.mock.state = "verified";
   await page.getByRole("button", { name: verifyAction }).click();
   await page.getByRole("heading", { name: "Seus pedidos" }).waitFor();
+  await page.getByText(verified.orders[0].refundLabel).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.close();
 
   page = await openRecovery(mobile);
@@ -160,6 +162,8 @@ try {
   await startRecovery(page);
   desktop.mock.state = "verified";
   await page.getByRole("button", { name: verifyAction }).click();
+  await page.getByText(verified.orders[0].refundLabel).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const order = page.getByRole("button", { name: "Ver pedido " + orderNumber });
   desktop.mock.nextError = "unavailable";
   await order.click();

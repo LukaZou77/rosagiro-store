@@ -10,7 +10,7 @@ import { PixPaymentInfo } from "@/components/PixPaymentInfo";
 import { OrderConversionTracker } from "@/components/OrderConversionTracker";
 import { StoreShell } from "@/components/StoreShell";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
-import { buyerPaymentAdjustmentSelect, deriveBuyerPaymentAdjustment } from "@/lib/buyer-payment-adjustment";
+import { buyerPaymentAdjustmentSelect } from "@/lib/buyer-payment-adjustment";
 import { getCategories } from "@/lib/catalog";
 import { formatCep } from "@/lib/cep";
 import { prisma } from "@/lib/db";
@@ -18,6 +18,8 @@ import { hasConsistentFreightTotal, isSeparateFreight } from "@/lib/freight-poli
 import { jtPaymentMethodLabels } from "@/lib/jt-paid-method";
 import { mercadoPagoPaymentHold } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
+import { orderRefundSelect, orderRefundView } from "@/lib/order-refund-view";
+import { OrderRefundSummary } from "@/components/OrderRefundSummary";
 import { hasOrderAccess } from "@/lib/order-access";
 import { orderPickupDisplay } from "@/lib/order-pickup-display";
 import { PickupCard } from "../PickupCard";
@@ -73,19 +75,19 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
     getCategories(),
     prisma.order.findUnique({
       where: { orderNumber },
-      include: { items: true, payment: true, paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues }
+      include: { items: true, payment: { include: { refund: orderRefundSelect } }, paymentReviewIssues: buyerPaymentAdjustmentSelect.paymentReviewIssues }
     }),
     getStoreProfile()
   ]);
 
   if (!order) notFound();
-  const adjustment = deriveBuyerPaymentAdjustment(order);
+  const adjustment = orderRefundView(order);
   const paymentConfirmed = isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const simulated = order.payment?.providerStatus === simulatedPaymentConfirmedStatus;
   const canceled = order.status === "CANCELED";
   const shipped = order.status === "SHIPPED";
   const closed = canceled || shipped;
-  const reviewTotal = !closed && !paymentConfirmed && !simulated && !hasConsistentFreightTotal(order);
+  const reviewTotal = !adjustment && !closed && !paymentConfirmed && !simulated && !hasConsistentFreightTotal(order);
   const assistedTransfer = !reviewTotal && !adjustment && isPendingAssistedTransfer(order);
   const isMercadoPago = order.payment?.provider === "MERCADO_PAGO";
   const showTracker = !adjustment && !simulated && order.payment?.providerStatus !== simulatedPaymentPendingStatus;
@@ -142,10 +144,10 @@ export default async function OrderPage({ params, searchParams }: PageProps) {
             {assistedTransfer ? "Transferência bancária" : simulated ? "Pagamento de teste" : methods ? "Mercado Pago" :
               `${paymentProviderLabel(order.payment?.provider)} - ${paymentMethodLabel(order.payment?.method)}`}
             <span role="status">{showPaymentStatus ? ` / ${adjustment?.label ?? displayPaymentStatus}` : null}</span>
-            {` / ${goodsOnly ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
+            {!adjustment?.amounts && ` / ${goodsOnly ? "Valor dos produtos" : "Total"}: ${money(order.totalCents)}`}
           </small>
           {methods && <small>{methods.actual}</small>}
-          {adjustment ? <p>{adjustment.description}</p> : null}
+          {adjustment ? <OrderRefundSummary view={adjustment} /> : null}
         </div>
         {reviewTotal && (
           <div className="address-match-card needs-review">

@@ -397,6 +397,23 @@ test("a refund or dispute supersedes payment confirmation without hiding fulfill
   assert.equal((await HEAD(request(orderNumber, "HEAD"), context)).headers.get(checkoutPaymentStatusHeader), "PAID");
 });
 
+test("only authorized buyers see verified net amounts, without a payment retry or lost shipping status", async () => {
+  const refund = { state: "PROCESSING", paidCents: 62300, refundedCents: 20012, pendingCents: 100,
+    verifiedAt: new Date(), providerPaymentId: "735002334455" };
+  Object.assign(order!.payment, {
+    status: "PAID", paidAt: new Date(), providerStatus: "approved", providerPaymentId: refund.providerPaymentId, refund
+  });
+  order!.status = "SHIPPED";
+  const html = renderToStaticMarkup(await OrderPage(context));
+  assert.match(html, /Pedido enviado\./);
+  assert.match(html, /Reembolso parcial.*andamento/);
+  for (const cents of [62300, 20012, 42288, 100]) assert.ok(html.includes(money(cents)));
+  assert.doesNotMatch(html, /735002334455|Pagamento confirmado|data-payment-recovery|Continuar pagamento/);
+  hasDetailGrant = false;
+  const denied = renderToStaticMarkup(await OrderPage(context));
+  assert.doesNotMatch(denied, /Reembolso|735002334455|Total reembolsado|422,88/);
+});
+
 test("a saved payment link returns to order details when the same transaction has a refund", async () => {
   order!.payment.providerPaymentId = "73500";
   order!.paymentReviewIssues = [{ kind: "PAYMENT_DISPUTE", providerPaymentId: "73500", providerStatus: "refunded" }];

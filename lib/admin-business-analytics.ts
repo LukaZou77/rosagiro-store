@@ -13,6 +13,7 @@ import {
   type AdminAnalyticsPeriod
 } from "@/lib/admin-analytics-core";
 import { prisma } from "@/lib/db-client";
+import { salesWindowSql } from "@/lib/admin-sales";
 import { confirmedPaymentWhere } from "@/lib/order-fulfillment";
 import { rankProductMetricRows } from "@/lib/admin-product-rankings";
 import { unstable_cache } from "next/cache";
@@ -150,7 +151,7 @@ async function collectWindowMetrics(start: Date, end: Date): Promise<WindowMetri
   const endEventDate = analyticsEventDate(endDateKey(end, start));
   // Return one summary instead of loading every visitor/order/session again
   // for each day, week, month and year. Keep the shared paid-order predicate.
-  const [[summary], payments] = await Promise.all([
+  const [[summary], [payments]] = await Promise.all([
     prisma.$queryRaw<Array<Omit<WindowMetrics, "paidOrders" | "paidRevenueCents">>>`
       SELECT v.visitors, v."pageViews", o."createdOrders", o."canceledOrders",
         greatest(v.clicks, (SELECT count(*)::int FROM "WhatsAppClickEvent"
@@ -173,17 +174,12 @@ async function collectWindowMetrics(start: Date, end: Date): Promise<WindowMetri
         FROM "Order" WHERE "createdAt" >= ${start} AND "createdAt" < ${end}
       ) o
     `,
-    prisma.payment.aggregate({
-      where: { ...confirmedPaymentWhere, paidAt: { gte: start, lt: end } },
-      _count: true,
-      _sum: { amountCents: true }
-    })
+    prisma.$queryRaw<Array<Pick<WindowMetrics, "paidOrders" | "paidRevenueCents">>>`
+      SELECT count(*)::int AS "paidOrders", coalesce(sum("netCents"), 0)::float8 AS "paidRevenueCents"
+      FROM (${salesWindowSql(start, end)}) sales
+    `
   ]);
-  return {
-    ...summary,
-    paidOrders: payments._count,
-    paidRevenueCents: payments._sum.amountCents || 0
-  };
+  return { ...summary, ...payments };
 }
 
 async function collectTrendWindow(start: Date, end: Date, bucket: AdminAnalyticsBucket) {
@@ -208,10 +204,7 @@ async function collectTrendWindow(start: Date, end: Date, bucket: AdminAnalytics
         })
       : Promise.resolve([]),
     () => prisma.order.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { createdAt: true, status: true } }),
-    () => prisma.payment.findMany({
-      where: { ...confirmedPaymentWhere, paidAt: { gte: start, lt: end } },
-      select: { paidAt: true, amountCents: true }
-    }),
+    () => prisma.$queryRaw<Array<{ paidAt: Date; netCents: number }>>(salesWindowSql(start, end)),
     () => prisma.whatsAppClickEvent.findMany({
       where: { occurredAt: { gte: start, lt: end } },
       select: { occurredAt: true, sessionHash: true }
@@ -272,11 +265,10 @@ async function collectTrendWindow(start: Date, end: Date, bucket: AdminAnalytics
     if (order.status === "CANCELED") row.canceledOrders += 1;
   }
   for (const payment of payments) {
-    if (!payment.paidAt) continue;
     const row = rows.get(bucketKey(payment.paidAt, bucket));
     if (!row) continue;
     row.paidOrders += 1;
-    row.paidRevenueCents += payment.amountCents;
+    row.paidRevenueCents += payment.netCents;
   }
   for (const click of clicks) {
     const row = rows.get(bucketKey(click.occurredAt, bucket));
@@ -321,7 +313,7 @@ async function collectTrendWindow(start: Date, end: Date, bucket: AdminAnalytics
       createdOrders: orders.length,
       canceledOrders: orders.filter((order) => order.status === "CANCELED").length,
       paidOrders: payments.length,
-      paidRevenueCents: payments.reduce((sum, payment) => sum + payment.amountCents, 0),
+      paidRevenueCents: payments.reduce((sum, payment) => sum + payment.netCents, 0),
       whatsappClicks: Math.max(clicks.length, accumulatedClicks),
       whatsappSessions: new Set(sessions.map((session) => session.sessionHash)).size,
       qualifiedLeads: leads.filter((lead) => lead.qualifiedAt >= start && lead.qualifiedAt < end).length,
@@ -530,7 +522,7 @@ function unavailableAdminBusinessAnalytics(
 const getCachedAdminBusinessAnalytics = unstable_cache(
   async (period: AdminAnalyticsPeriod, comparison: AdminAnalyticsComparison) =>
     trackCacheRefresh(calculateAdminBusinessAnalytics(period, comparison, new Date())),
-  ["admin-business-analytics-v2"],
+  ["admin-business-analytics-v3"],
   { revalidate: 30 }
 );
 

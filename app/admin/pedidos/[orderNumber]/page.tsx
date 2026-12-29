@@ -15,6 +15,8 @@ import { jtPaymentMethodLabels } from "@/lib/jt-paid-method";
 import { isSeparateFreight, separateFreightNotice } from "@/lib/freight-policy";
 import { mercadoPagoPaymentAwaiting, savedMercadoPagoCheckoutUrl } from "@/lib/mercado-pago-checkout-url";
 import { money } from "@/lib/money";
+import { orderRefundSelect, orderRefundView } from "@/lib/order-refund-view";
+import { OrderRefundSummary } from "@/components/OrderRefundSummary";
 import { createAdminOrderSharePath } from "@/lib/order-access";
 import { orderStatusChoices } from "@/lib/order-fulfillment";
 import { orderPickupDisplay } from "@/lib/order-pickup-display";
@@ -86,11 +88,12 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
   const error = single(query.error);
   const order = await prisma.order.findUnique({
     where: { orderNumber },
-    include: { items: true, payment: true, paymentReviewIssues: jtSettlementSelect.paymentReviewIssues }
+    include: { items: true, payment: { include: { refund: orderRefundSelect } }, paymentReviewIssues: jtSettlementSelect.paymentReviewIssues }
   });
   if (!order) notFound();
   const jt = order.shippingQuoteStatus === "JT_QUOTED";
   const methods = jtPaymentMethodLabels(order, locale);
+  const refund = orderRefundView(order, locale);
   const { enabled: jtEnabled, simulation } = jtDispatchAccess();
   const paymentConfirmed = jt ? hasSettledJtFreight(order, simulation) : isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
   const manualPayment = canConfirmManualPayment(order.payment) && !paymentConfirmed && order.status !== "CANCELED" &&
@@ -98,7 +101,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
   const paymentNeedsReview = !paymentConfirmed && (
     order.payment?.status === "PAID" || (order.status !== "PENDING_PAYMENT" && order.status !== "CANCELED")
   );
-  const awaitingMercadoPago = mercadoPagoPaymentAwaiting(order);
+  const awaitingMercadoPago = !refund && mercadoPagoPaymentAwaiting(order);
   const canResumeMercadoPago = Boolean(savedMercadoPagoCheckoutUrl(order, paymentModeForEnvironment()));
   const separateFreight = isSeparateFreight(order);
   const pickup = orderPickupDisplay(order.shippingQuoteStatus, locale);
@@ -189,7 +192,8 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
               {orderStatusChoices(order.status, paymentConfirmed).filter(value =>
                 !jt || allowedJtStatusChange(order.status, value)).map((value) => (
                 <option value={value} key={value}>
-                  {pickup && value === "SHIPPED" ? t("Retirado", "已取货") : localizedStatusLabels[value]}
+                  {refund && value === "PAID" && order.status === value ? t("Pagamento original confirmado", "原付款已确认") :
+                    pickup && value === "SHIPPED" ? t("Retirado", "已取货") : localizedStatusLabels[value]}
                 </option>
               ))}
             </select>
@@ -211,7 +215,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
               ) : (
                 <strong>{paymentProviderLabel(order.payment?.provider)} / {paymentMethodLabel(order.payment?.method)}</strong>
               )}
-              <small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small>
+              {!refund && <small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small>}
             </div>
             <div>
               <span>{t("Subtotal", "商品小计")}</span>
@@ -236,6 +240,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pag
               <strong>{money(order.totalCents)}</strong>
             </div>
           </div>
+          {refund && <OrderRefundSummary view={refund} locale={locale} admin />}
           {pickup ? (
             <div className="address-match-card admin">
               <strong>{t("A loja cobra somente os produtos.", "店铺只收取商品款。")}</strong>

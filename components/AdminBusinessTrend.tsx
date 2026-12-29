@@ -39,7 +39,7 @@ const metricLabels: Record<MetricKey, string> = {
   pageViews: "Visualizações",
   createdOrders: "Pedidos criados",
   paidOrders: "Pedidos pagos",
-  paidRevenueCents: "Receita paga",
+  paidRevenueCents: "Receita líquida",
   whatsappSessions: "WhatsApp",
   qualifiedLeads: "Leads qualificados"
 };
@@ -49,7 +49,7 @@ const metricLabelsZh: Record<MetricKey, string> = {
   pageViews: "浏览量",
   createdOrders: "创建订单",
   paidOrders: "已付款订单",
-  paidRevenueCents: "已付款收入",
+  paidRevenueCents: "退款后实收",
   whatsappSessions: "WhatsApp 点击会话",
   qualifiedLeads: "有效询盘"
 };

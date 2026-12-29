@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { listOrderRefunds } from "@/lib/order-refund-list";
 import { Prisma } from "@/src/generated/prisma/client";
 import {
   expectedRecoveryProof,
@@ -111,16 +112,20 @@ export async function consultOrderRecovery(
   const before = anchor
     ? Prisma.sql`AND ("createdAt", "orderNumber") < (${anchor.createdAt}, ${anchor.orderNumber})`
     : Prisma.empty;
-  const orders = await prisma.$queryRaw<OrderReference[]>`
-    SELECT "orderNumber", "createdAt" FROM "Order"
+  const orders = await prisma.$queryRaw<Array<OrderReference & { id: string }>>`
+    SELECT "id", "orderNumber", "createdAt" FROM "Order"
     WHERE ${phone} ${before}
     ORDER BY "createdAt" DESC, "orderNumber" DESC
     LIMIT ${RECOVERY_PAGE_SIZE + 1}
   `;
   const page = orders.slice(0, RECOVERY_PAGE_SIZE);
+  const refunds = await listOrderRefunds(page.map(order => order.id));
   return {
     state: "verified",
-    orders: page.map((order) => ({ orderNumber: order.orderNumber, createdAt: order.createdAt.toISOString() })),
+    orders: page.map(order => ({
+      orderNumber: order.orderNumber, createdAt: order.createdAt.toISOString(),
+      refundLabel: refunds.get(order.id)?.view?.label
+    })),
     nextCursor: orders.length > page.length ? page.at(-1)?.orderNumber ?? null : null
   };
 }

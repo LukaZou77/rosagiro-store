@@ -13,6 +13,8 @@ import { allowedJtStatusChange, hasSettledJtFreight, jtSettlementSelect } from "
 import { jtDispatchAccess } from "@/lib/jt-dispatch-access";
 import { jtPaymentMethodLabels } from "@/lib/jt-paid-method";
 import { money } from "@/lib/money";
+import { orderRefundSelect, orderRefundView } from "@/lib/order-refund-view";
+import { OrderRefundSummary } from "@/components/OrderRefundSummary";
 import { confirmedPaymentWhere, orderStatuses, orderStatusChoices } from "@/lib/order-fulfillment";
 import { orderPickupDisplay } from "@/lib/order-pickup-display";
 import { isPaymentConfirmed, paymentMethodLabel, paymentProviderLabel, paymentStatusLabel } from "@/lib/payments";
@@ -98,7 +100,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
   const page = Math.min(requestedPage, totalPages);
   const orders = await prisma.order.findMany({
     where,
-    include: { _count: { select: { items: true } }, payment: true, paymentReviewIssues: jtSettlementSelect.paymentReviewIssues },
+    include: { _count: { select: { items: true } }, payment: { include: { refund: orderRefundSelect } }, paymentReviewIssues: jtSettlementSelect.paymentReviewIssues },
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * pageSize,
     take: pageSize
@@ -151,7 +153,9 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
               {orders.map((order) => {
                 const jt = order.shippingQuoteStatus === "JT_QUOTED";
                 const pickup = orderPickupDisplay(order.shippingQuoteStatus, locale);
+                const refund = orderRefundView(order, locale);
                 const statusLabel = (status: typeof order.status) =>
+                  refund && status === "PAID" && status === order.status ? t("Pagamento original confirmado", "原付款已确认") :
                   pickup && status === "SHIPPED" ? t("Retirado", "已取货") : localizedStatusLabels[status];
                 const methods = jtPaymentMethodLabels(order, locale);
                 const paymentConfirmed = jt ? hasSettledJtFreight(order, simulation) : isPaymentConfirmed(order.payment?.status, order.payment?.paidAt, order.payment?.providerStatus);
@@ -167,9 +171,13 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
                   <td>
                     <span>{paymentProviderLabel(order.payment?.provider)} / {methods?.actual ?? paymentMethodLabel(order.payment?.method)}</span>
                     {methods?.initial && <small>{methods.initial}</small>}
-                    <small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small>
+                    {refund ? <OrderRefundSummary view={refund} locale={locale} compact /> : (
+                      <small>{paymentNeedsReview ? t("Recebimento a conferir", "待核对到账") : paymentStatusLabel(order.payment?.status)}</small>
+                    )}
                   </td>
-                  <td><span className={`admin-status-dot status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
+                  <td>{refund && order.status === "PAID" ? <strong>{refund.label}</strong> : (
+                    <span className={`admin-status-dot status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
+                  )}
                     {pickup && <small>{pickup.label}</small>}
                     {jt && jtEnabled && paymentConfirmed ? <small><Link prefetch={false} href={`/admin/pedidos/${order.orderNumber}?${new URLSearchParams({ returnTo: pageHref(preserved, page) })}#jt-envio`}>
                       {simulation ? t("Teste · ", "测试 · ") : ""}{order.trackingCode ? t("Conferir J&T", "核对 J&T") : t("Registrar J&T", "录入 J&T")}

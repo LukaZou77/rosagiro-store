@@ -32,7 +32,7 @@ const metricLabels: Record<MetricKey, string> = {
   orderedUnits: "Unidades pedidas",
   orderCount: "Mais pedidos",
   paidUnits: "Mais vendidos",
-  paidRevenueCents: "Maior receita"
+  paidRevenueCents: "Vendas brutas"
 };
 
 const metricLabelsZh: Record<MetricKey, string> = {
@@ -41,7 +41,7 @@ const metricLabelsZh: Record<MetricKey, string> = {
   orderedUnits: "下单件数",
   orderCount: "订单最多",
   paidUnits: "成交件数",
-  paidRevenueCents: "成交额最高"
+  paidRevenueCents: "商品成交原额"
 };
 
 function formatMetric(row: ProductRow, metric: MetricKey, locale: string) {
@@ -67,6 +67,9 @@ export function AdminProductLeaderboards({ leaderboards, compact = false }: { le
           ))}
         </div>
       </div>
+      {(metric === "paidUnits" || metric === "paidRevenueCents") && (
+        <small>{t("Valores e quantidades originais. Os reembolsos não são distribuídos entre os produtos.", "按原成交金额和件数排行，订单退款未分摊到商品。")}</small>
+      )}
       {rows.length ? (
         <div className="admin-leaderboard-list">
           {rows.map((row) => (

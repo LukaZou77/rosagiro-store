@@ -7,7 +7,7 @@ import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { formatAdminDateTime } from "@/lib/date-format";
 import { prisma } from "@/lib/db";
 import { money } from "@/lib/money";
-import { confirmedPaymentWhere } from "@/lib/order-fulfillment";
+import { linkedSalesSql } from "@/lib/admin-sales";
 import { paidLinkedOrderSummary } from "@/lib/whatsapp-inquiry";
 
 type PageProps = {
@@ -45,7 +45,7 @@ export default async function AdminWhatsAppLeadsPage({ searchParams }: PageProps
   const [admin, params, locale] = await Promise.all([requireAdmin(), searchParams, getAdminLocale()]);
   const t = createAdminTranslator(locale);
   const localizedLeadStatusLabels = locale === "zh-CN" ? leadStatusLabelsZh : leadStatusLabels;
-  const [leads, products, qualifiedCount, wonCount, linkedLeadOrders] = await Promise.all([
+  const [leads, products, qualifiedCount, wonCount, linkedSales] = await Promise.all([
     prisma.whatsAppLead.findMany({ orderBy: { qualifiedAt: "desc" }, take: 100 }),
     prisma.product.findMany({
       where: { active: true, deletedAt: null },
@@ -54,29 +54,13 @@ export default async function AdminWhatsAppLeadsPage({ searchParams }: PageProps
     }),
     prisma.whatsAppLead.count({ where: { status: "QUALIFIED" } }),
     prisma.whatsAppLead.count({ where: { status: "WON" } }),
-    prisma.whatsAppLead.findMany({
-      where: { orderId: { not: null } },
-      select: { orderId: true }
-    })
+    prisma.$queryRaw<Array<{
+      orderId: string; status: string; paidAt: Date; providerStatus: string | null; netCents: number;
+    }>>(linkedSalesSql)
   ]);
-  const linkedOrderIds = Array.from(
-    new Set(linkedLeadOrders.map((lead) => lead.orderId).filter((orderId): orderId is string => Boolean(orderId)))
-  );
-  const linkedOrders = linkedOrderIds.length
-    ? await prisma.order.findMany({
-        where: { id: { in: linkedOrderIds }, payment: confirmedPaymentWhere },
-        select: {
-          id: true,
-          payment: { select: { status: true, paidAt: true, providerStatus: true, amountCents: true } }
-        }
-      })
-    : [];
-  const orderPaymentById = new Map(linkedOrders.map((order) => [order.id, order.payment]));
+  const orderPaymentById = new Map(linkedSales.map((sale) => [sale.orderId, sale]));
   const paidLinkedSummary = paidLinkedOrderSummary(
-    linkedLeadOrders.map((lead) => ({
-      orderId: lead.orderId,
-      orderPayment: lead.orderId ? orderPaymentById.get(lead.orderId) || null : null
-    }))
+    linkedSales.map((sale) => ({ orderId: sale.orderId, orderPayment: sale }))
   );
 
   return (
@@ -95,7 +79,7 @@ export default async function AdminWhatsAppLeadsPage({ searchParams }: PageProps
       <section className="admin-metric-strip admin-metric-strip-compact" aria-label={t("Resumo de leads", "询盘摘要")}>
         <div><span><MessageCircleMore size={17} /> {t("Registrados", "已登记")}</span><strong>{leads.length}</strong><small>{t("100 mais recentes", "最近 100 条")}</small></div>
         <div><span><UserCheck size={17} /> {t("Status manuais", "人工状态")}</span><strong>{qualifiedCount} / {wonCount}</strong><small>{t("Qualificados / WON", "有效 / WON")}</small></div>
-        <div><span><TrendingUp size={17} /> {t("Receita paga vinculada", "关联实付收入")}</span><strong>{money(paidLinkedSummary.revenueCents)}</strong><small>{paidLinkedSummary.orderCount} {t("pedidos pagos distintos", "个不同实付订单")}</small></div>
+        <div><span><TrendingUp size={17} /> {t("Receita vinculada após reembolsos", "关联净实收")}</span><strong>{money(paidLinkedSummary.revenueCents)}</strong><small>{paidLinkedSummary.orderCount} {t("pedidos pagos distintos", "个不同实付订单")}</small></div>
       </section>
 
       <section className="admin-work-surface admin-lead-entry">
@@ -128,7 +112,7 @@ export default async function AdminWhatsAppLeadsPage({ searchParams }: PageProps
         {leads.length ? (
           <div className="admin-compact-table-wrap">
             <table className="admin-data-table admin-leads-table">
-              <thead><tr><th>{t("Contato", "联系人")}</th><th>{t("Recebido", "收到时间")}</th><th>{t("Origem rastreada", "追踪来源")}</th><th>{t("Produto", "商品")}</th><th>{t("Vínculos e status", "关联与状态")}</th><th>{t("Receita paga", "实付收入")}</th><th>{t("Responsável", "负责人")}</th></tr></thead>
+              <thead><tr><th>{t("Contato", "联系人")}</th><th>{t("Recebido", "收到时间")}</th><th>{t("Origem rastreada", "追踪来源")}</th><th>{t("Produto", "商品")}</th><th>{t("Vínculos e status", "关联与状态")}</th><th>{t("Após reembolsos", "退款后实收")}</th><th>{t("Responsável", "负责人")}</th></tr></thead>
               <tbody>
                 {leads.map((lead) => {
                   const payment = lead.orderId ? orderPaymentById.get(lead.orderId) : null;
@@ -152,7 +136,7 @@ export default async function AdminWhatsAppLeadsPage({ searchParams }: PageProps
                         <button type="submit">{t("Salvar", "保存")}</button>
                       </form>
                     </td>
-                    <td>{payment ? <><strong>{money(payment.amountCents)}</strong><small>{lead.orderNumberSnapshot}</small></> : <><strong>—</strong><small>{lead.orderNumberSnapshot || t("Sem pedido", "无订单")}</small></>}</td>
+                    <td>{payment ? <><strong>{money(payment.netCents)}</strong><small>{lead.orderNumberSnapshot}</small></> : <><strong>—</strong><small>{lead.orderNumberSnapshot || t("Sem pedido", "无订单")}</small></>}</td>
                     <td>{lead.createdByAdminEmail}</td>
                   </tr>;
                 })}

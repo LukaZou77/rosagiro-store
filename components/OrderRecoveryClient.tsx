@@ -237,6 +237,7 @@ export function OrderRecoveryClient({ available, orderNumber }: { available: boo
                   <div>
                     <strong>{order.orderNumber}</strong>
                     <div>{dateFormat.format(new Date(order.createdAt))}</div>
+                    {order.refundLabel && <small>{order.refundLabel}</small>}
                   </div>
                   <button className="button primary" type="button" onClick={() => openOrder(order.orderNumber)} disabled={busy} aria-label={"Ver pedido " + order.orderNumber}>
                     Ver pedido

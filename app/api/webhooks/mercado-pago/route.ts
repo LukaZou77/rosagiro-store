@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { MercadoPagoError, processMercadoPagoWebhook, ReportedNoticeError } from "@/lib/mercado-pago";
+import { syncMercadoPagoRefunds } from "@/lib/mercado-pago-refund-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,18 @@ export async function POST(request: Request) {
   }
   try {
     const result = await processMercadoPagoWebhook(request, payload);
+    // Only a verified, persisted adjustment can schedule this read. Never
+    // extend the customer's checkout or change the original acknowledgement.
+    if (result.httpStatus === 200 && "dataId" in result.body && typeof result.body.dataId === "string" &&
+        ["PAYMENT_REVIEW", "REFUNDED", "CHARGED_BACK", "IN_MEDIATION"].includes(result.body.status)) {
+      const id = result.body.dataId;
+      try {
+        after(() => syncMercadoPagoRefunds(id).catch(() => console.error("mp.refunds.deferred")));
+      } catch {
+        // The durable review row will be picked up by the authenticated cron.
+        console.warn("mp.refunds.deferred");
+      }
+    }
     return NextResponse.json(result.body, { status: result.httpStatus });
   } catch (error) {
     if (error instanceof MercadoPagoError) {

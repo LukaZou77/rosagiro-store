@@ -149,12 +149,13 @@ test("paid linked revenue counts distinct confirmed orders and excludes simulati
   const paidAt = new Date("2026-09-26T12:00:00Z");
   assert.deepEqual(
     paidLinkedOrderSummary([
-      { orderId: "order-1", orderPayment: { status: "PAID", paidAt, providerStatus: "approved", amountCents: 12990 } },
-      { orderId: "order-1", orderPayment: { status: "PAID", paidAt, providerStatus: "approved", amountCents: 12990 } },
-      { orderId: "order-2", orderPayment: { status: "PENDING", paidAt: null, providerStatus: null, amountCents: 9900 } },
-      { orderId: "order-3", orderPayment: { status: "PAID", paidAt, providerStatus: simulatedPaymentConfirmedStatus, amountCents: 9900 } },
-      { orderId: "order-4", orderPayment: { status: "PAID", paidAt, providerStatus: "manual_transfer_confirmed", amountCents: 50000 } }
+      { orderId: "order-1", orderPayment: { status: "PAID", paidAt, providerStatus: "approved", netCents: 12990 } },
+      { orderId: "order-1", orderPayment: { status: "PAID", paidAt, providerStatus: "approved", netCents: 12990 } },
+      { orderId: "order-2", orderPayment: { status: "PENDING", paidAt: null, providerStatus: null, netCents: 9900 } },
+      { orderId: "order-3", orderPayment: { status: "PAID", paidAt, providerStatus: simulatedPaymentConfirmedStatus, netCents: 9900 } },
+      { orderId: "order-4", orderPayment: { status: "PAID", paidAt, providerStatus: "manual_transfer_confirmed", netCents: 50000 } },
+      { orderId: "order-5", orderPayment: { status: "PAID", paidAt, providerStatus: "refunded", netCents: 0 } }
     ]),
-    { orderCount: 2, revenueCents: 62990 }
+    { orderCount: 3, revenueCents: 62990 }
   );
 });

@@ -10,6 +10,7 @@ import { getAdminLocale } from "@/lib/admin-i18n-server";
 import { requireAdmin } from "@/lib/auth";
 import { getLaunchReadinessSnapshot } from "@/lib/launch-readiness";
 import { money } from "@/lib/money";
+import { listOrderRefunds } from "@/lib/order-refund-list";
 import { buildPaymentConfigDiagnostics } from "@/lib/payment-diagnostics";
 import { getAdminOperationsDashboard } from "@/lib/site-analytics";
 
@@ -38,7 +39,7 @@ const metricLabels: Array<{ key: BusinessMetricKey; label: string; detail: strin
   { key: "pageViews", label: "Visualizações", detail: "páginas abertas" },
   { key: "createdOrders", label: "Pedidos criados", detail: "intenção de compra" },
   { key: "paidOrders", label: "Pedidos pagos", detail: "pagamento aprovado" },
-  { key: "paidRevenueCents", label: "Receita paga", detail: "somente valores recebidos" },
+  { key: "paidRevenueCents", label: "Receita líquida", detail: "após reembolsos confirmados" },
   { key: "whatsappSessions", label: "Cliques WhatsApp", detail: "sessões com clique" },
   { key: "qualifiedLeads", label: "Leads qualificados", detail: "conversas registradas" }
 ];
@@ -48,7 +49,7 @@ const metricLabelsZh: Record<BusinessMetricKey, { label: string; detail: string 
   pageViews: { label: "浏览量", detail: "页面打开次数" },
   createdOrders: { label: "创建订单", detail: "购买意向" },
   paidOrders: { label: "已付款订单", detail: "付款已批准" },
-  paidRevenueCents: { label: "已付款收入", detail: "仅统计实收金额" },
+  paidRevenueCents: { label: "退款后实收", detail: "已扣除核实退款" },
   whatsappSessions: { label: "WhatsApp 点击", detail: "发生点击的会话" },
   qualifiedLeads: { label: "有效询盘", detail: "已登记的真实沟通" }
 };
@@ -95,6 +96,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
       return null;
     })
   ]);
+  const refunds = await listOrderRefunds(operations.operations.recentOrders.map(order => order.id), locale);
   const launchSnapshot = launchSnapshotResult || {
     actionRequiredCount: 0,
     readyCount: 0,
@@ -154,13 +156,18 @@ export default async function AdminPage({ searchParams }: PageProps) {
           <div className="admin-section-heading"><div><span>{t("Comercial", "销售")}</span><h2>{t("Pedidos para tratar", "待处理订单")}</h2></div><Link href="/admin/pedidos" prefetch={false}>{t("Ver todos", "查看全部")}</Link></div>
           <div className="admin-compact-table-wrap">
             <table className="admin-data-table">
-              <thead><tr><th>{t("Pedido", "订单")}</th><th>{t("Cliente", "客户")}</th><th>{t("Status", "状态")}</th><th>{t("Itens", "商品")}</th><th>{t("Total", "总额")}</th></tr></thead>
+              <thead><tr><th>{t("Pedido", "订单")}</th><th>{t("Cliente", "客户")}</th><th>{t("Status", "状态")}</th><th>{t("Itens", "商品")}</th><th>{t("Total do pedido", "订单原额")}</th></tr></thead>
               <tbody>
                 {operations.operations.recentOrders.map((order) => (
                   <tr key={order.id}>
                     <td><Link href={`/admin/pedidos/${order.orderNumber}`} prefetch={false}>{order.orderNumber}</Link><small>{dateTimeFormatter.format(new Date(order.createdAt))}</small></td>
                     <td>{order.customerName}</td>
-                    <td><span className={`admin-status-dot status-${order.status.toLowerCase()}`}>{locale === "zh-CN" ? orderStatusLabelsZh[order.status] : orderStatusLabels[order.status]}</span></td>
+                    <td>
+                      {(!refunds.get(order.id)?.view || order.status !== "PAID") && (
+                        <span className={`admin-status-dot status-${order.status.toLowerCase()}`}>{locale === "zh-CN" ? orderStatusLabelsZh[order.status] : orderStatusLabels[order.status]}</span>
+                      )}
+                      {refunds.get(order.id)?.view && <strong>{refunds.get(order.id)?.view?.label}</strong>}
+                    </td>
                     <td>{order._count.items}</td>
                     <td><strong>{money(order.totalCents)}</strong></td>
                   </tr>
@@ -189,7 +196,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
           <div><span>{t("Cliques no WhatsApp", "WhatsApp 点击")}</span><strong>{analytics.current.whatsappSessions}</strong><small>{analytics.current.whatsappClicks} {t("cliques totais", "次总点击")}</small></div>
           <div><span>{t("Leads qualificados", "有效询盘")}</span><strong>{analytics.current.qualifiedLeads}</strong><small>{analytics.funnel.whatsappClickToLeadRate === null ? t("Sem base", "暂无基数") : `${analytics.funnel.whatsappClickToLeadRate}% ${t("· leads qualificados / sessões com clique no WhatsApp no período", "· 同期有效询盘数 / WhatsApp 点击会话数")}`}</small></div>
           <div><span>{t("Pedidos pagos", "已付款订单")}</span><strong>{analytics.current.paidOrders}</strong><small>{analytics.funnel.orderToPaidRate === null ? t("Sem base", "暂无基数") : `${analytics.funnel.orderToPaidRate}% ${t("dos pedidos criados", "的创建订单已付款")}`}</small></div>
-          <div><span>{t("Receita paga", "已付款收入")}</span><strong>{money(analytics.current.paidRevenueCents)}</strong><small>{t("Valores aprovados", "已批准金额")}</small></div>
+          <div><span>{t("Receita líquida", "退款后实收")}</span><strong>{money(analytics.current.paidRevenueCents)}</strong><small>{t("Por data de pagamento", "按原付款日期统计")}</small></div>
         </section>
 
         <section className="admin-work-surface admin-location-panel">

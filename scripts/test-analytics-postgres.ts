@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { simulatedPaymentConfirmedStatus } from "@/lib/payments";
 import test from "node:test";
 
 const databaseUrl = process.env.RG_ANALYTICS_POSTGRES_TEST_URL;
@@ -44,7 +45,60 @@ test("daily reconciliation, totals and ranking snapshots agree without rewriting
       assert.equal(repaired.id, first.id);
       assert.equal(repaired.pageViews, 1);
 
+      // All refunds are observed later than the window. Only the original payment
+      // date determines the bucket. The transaction above rolls back every row.
+      const { linkedSalesSql } = await import("@/lib/admin-sales");
+      const checkedAt = new Date("2040-02-01T03:00:00Z");
+      const verified = { checkedAt, verifiedAt: checkedAt, paidCents: 1000 };
+      const samples = [
+        { refund: { ...verified, state: "PROCESSING", refundedCents: 300, pendingCents: 200 }, net: 700 },
+        { refund: { ...verified, state: "FULL", refundedCents: 1000 }, canceled: true, net: 0 },
+        { refund: { ...verified, state: "DISPUTE", refundedCents: 200 }, net: 800 },
+        { refund: { ...verified, state: "REVIEW", refundedCents: 100 }, net: 900 },
+        { refund: { checkedAt, paidCents: 1000, state: "REVIEW" }, net: 1000 },
+        { refund: { ...verified, state: "PARTIAL", refundedCents: 400 }, wrongId: true, net: 1000 },
+        { refund: { ...verified, state: "PARTIAL", refundedCents: 400, paidCents: 900 }, net: 1000 },
+        { refund: { ...verified, state: "PARTIAL", refundedCents: 400 }, totalCents: 900, net: 1000 },
+        { simulated: true, net: null },
+        { paidAt: null, net: null },
+        { unpaid: true, net: null },
+        { paidAt: end, net: null }
+      ];
+      const expected = new Map<string, number>();
+      for (const [i, sample] of samples.entries()) {
+        const providerPaymentId = String(894000000000 + i);
+        const order = await tx.order.create({ data: {
+          orderNumber: randomUUID(), status: sample.canceled ? "CANCELED" : "PAID",
+          customerName: "Test", customerEmail: "test@example.invalid", customerPhone: "", customerCpf: "",
+          cep: "", state: "SP", city: "", district: "", street: "", number: "",
+          subtotalCents: 1000, discountCents: 0, shippingCents: 0, totalCents: sample.totalCents ?? 1000,
+          payment: { create: {
+            provider: "MERCADO_PAGO", method: "PIX", status: sample.unpaid ? "PENDING" : "PAID",
+            paidAt: sample.paidAt === undefined ? occurredAt : sample.paidAt, amountCents: 1000,
+            providerPaymentId, providerStatus: sample.simulated ? simulatedPaymentConfirmedStatus : "approved",
+            refund: sample.refund ? { create: {
+              ...sample.refund, providerPaymentId: sample.wrongId ? "894000009999" : providerPaymentId
+            } } : undefined
+          } }
+        } });
+        if (sample.net !== null) expected.set(order.id, sample.net);
+        if (i < 2) {
+          await tx.whatsAppLead.createMany({ data: [1, 2].map(() => ({
+            dedupeKey: randomUUID(), contactName: "Test", whatsapp: "", whatsappDigits: "",
+            orderId: order.id, qualifiedAt: occurredAt, occurredAt, createdByAdminEmail: "test@example.invalid"
+          })) });
+        }
+      }
+      const linked = await tx.$queryRaw<{ orderId: string; netCents: number }[]>(linkedSalesSql);
+      assert.deepEqual(linked.filter(sale => expected.has(sale.orderId)).map(sale => sale.netCents).sort(), [0, 700]);
+      const net = Array.from(expected.values()).reduce((sum, cents) => sum + cents, 0);
       const day = await rebuildAnalyticsPeriodAggregate("DAY", occurredAt, end);
+      assert.deepEqual([day.paidOrders, day.paidRevenueCents], [expected.size, net]);
+      const today = await getAdminBusinessAnalytics("today", "previous_period", end);
+      assert.ok(today.available);
+      assert.deepEqual([today.current.paidOrders, today.current.paidRevenueCents], [expected.size, net]);
+      assert.equal(today.trend[0].paidRevenueCents, net);
+      assert.equal(today.kpis.paidRevenueCents.current, net);
       assert.deepEqual([day.visitors, day.pageViews, day.whatsappSessions, day.whatsappClicks], [1, 1, 1, 2]);
       const product = {
         productKey: randomUUID(), productSlug: "test", brandName: "B", categoryName: "C", image: "test.jpg"

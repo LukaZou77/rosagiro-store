@@ -102,7 +102,7 @@ export function whatsAppOrderLinkError(input: {
 export function paidLinkedOrderSummary(
   leads: Array<{
     orderId: string | null;
-    orderPayment: { status: string; paidAt: Date | null; providerStatus: string | null; amountCents: number } | null;
+    orderPayment: { status: string; paidAt: Date | null; providerStatus: string | null; netCents: number } | null;
   }>
 ) {
   const paidOrderIds = new Set<string>();
@@ -112,7 +112,7 @@ export function paidLinkedOrderSummary(
     const payment = lead.orderPayment;
     if (!payment || !isPaymentConfirmed(payment.status, payment.paidAt, payment.providerStatus)) continue;
     paidOrderIds.add(lead.orderId);
-    revenueCents += payment.amountCents;
+    revenueCents += payment.netCents;
   }
   return { orderCount: paidOrderIds.size, revenueCents };
 }

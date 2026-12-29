@@ -5544,6 +5544,63 @@ legend {
   font-weight: 750;
 }
 
+.order-refund {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.confirmation-card .order-refund {
+  margin-top: 6px;
+}
+
+.order-refund dl {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.order-refund dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px 10px;
+  flex-wrap: wrap;
+}
+
+.order-refund dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-refund dl > div:nth-child(3) {
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.order-refund.compact {
+  margin-top: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  gap: 3px;
+}
+
+.order-refund.compact dl {
+  gap: 2px;
+  font-size: 0.78rem;
+}
+
 .confirmation-card span,
 .confirmation-card small {
   color: var(--muted);

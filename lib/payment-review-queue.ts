@@ -20,6 +20,7 @@ const pageSize = 25;
 
 type PaymentReviewRow = {
   key: string;
+  orderId: string;
   orderNumber: string;
   kind: PaymentReviewKind;
   evidence: "recorded" | "legacy" | "aging";
@@ -72,12 +73,15 @@ export async function getPaymentReviewQueue({ kind, page = 1 }: { kind?: Payment
         payment."updatedAt" AS "observedAt"
       FROM "Payment" AS payment
       JOIN "Order" AS orders ON orders."id" = payment."orderId"
+      LEFT JOIN "PaymentRefund" AS refund ON refund."paymentId" = payment."id"
+        AND refund."providerPaymentId" = payment."providerPaymentId" AND refund."state" <> 'NONE'
       CROSS JOIN LATERAL (
         VALUES
           ('AMOUNT_MISMATCH', payment."syncError" LIKE 'Valor Mercado Pago não confere:%'),
           ('CANCELED_APPROVAL', orders."status" = 'CANCELED' AND payment."providerStatus" = 'approved'),
           ('PAYMENT_DISPUTE', payment."providerStatus" IN ('refunded', 'charged_back', 'in_mediation')
-            OR payment."syncError" IN ('Mercado Pago retornou refunded.', 'Mercado Pago retornou charged_back.')),
+            OR payment."providerStatusDetail" = 'partially_refunded' OR refund."paymentId" IS NOT NULL
+            OR payment."syncError" IN ('Mercado Pago retornou refunded.', 'Mercado Pago retornou charged_back.', 'Mercado Pago retornou in_mediation.')),
           ('SETTLEMENT_BLOCKED', orders."status" <> 'CANCELED' AND payment."providerStatus" = 'approved'
             AND (payment."status" <> 'PAID' OR payment."paidAt" IS NULL)
             AND (payment."syncError" IS NULL OR payment."syncError" NOT LIKE 'Valor Mercado Pago não confere:%'))
@@ -86,6 +90,8 @@ export async function getPaymentReviewQueue({ kind, page = 1 }: { kind?: Payment
         AND NOT EXISTS (
           SELECT 1 FROM recorded
           WHERE recorded."orderId" = orders."id" AND recorded."kind" = signal."kind"
+            AND (signal."kind" <> 'PAYMENT_DISPUTE' OR payment."providerPaymentId" IS NULL
+              OR recorded."providerPaymentId" = payment."providerPaymentId")
         )
     ),
     anomalies AS (
@@ -126,7 +132,7 @@ export async function getPaymentReviewQueue({ kind, page = 1 }: { kind?: Payment
       SELECT totals.*, LEAST(${requestedPage}, totals."pageCount")::integer AS "page"
       FROM totals
     )
-    SELECT pager.*, review."key", review."orderNumber", review."kind", review."evidence", review."orderStatus",
+    SELECT pager.*, review."key", review."orderId", review."orderNumber", review."kind", review."evidence", review."orderStatus",
       review."providerStatus", review."providerPaymentId", review."expectedCents", review."observedCents", review."observedAt"
     FROM pager
     LEFT JOIN LATERAL (
