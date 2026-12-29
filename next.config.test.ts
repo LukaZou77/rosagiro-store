@@ -16,11 +16,12 @@ test("redirects the www host permanently to the canonical domain", async () => {
   assert.equal(canonicalHostRedirect?.permanent, true);
 });
 
-test("only the two verified duplicates have exact single-hop 301s", async () => {
+test("only verified duplicates have exact single-hop 301s", async () => {
   const products = (await nextConfig.redirects!()).filter((rule) => rule.source.startsWith("/produto/"));
   assert.deepEqual(products, [
     { source: "/produto/agua-micelar-dermachem-acido-salicilico-7908346903548", destination: "/produto/agua-micelar-acido-salicilico-dermachem-250ml", statusCode: 301 },
-    { source: "/produto/ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6", destination: "/produto/ardell-cola-escura-para-cilios-individuais-lashtite-234716", statusCode: 301 }
+    { source: "/produto/ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6", destination: "/produto/ardell-cola-escura-para-cilios-individuais-lashtite-234716", statusCode: 301 },
+    { source: "/produto/sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478-u", destination: "/produto/sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478", statusCode: 301 }
   ]);
 });
 

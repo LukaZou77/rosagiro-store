@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { retiredProductSlugs } from "@/lib/catalog-redirects";
 import { boxParent, hasReferenceBoxes, referenceBoxes, resolveBox } from "@/lib/catalog-boxes";
 import { isProductStockConsultationRequired } from "@/lib/source-catalog-product";
 import { storefrontPhoto } from "@/lib/consultation-photos";
@@ -70,7 +71,7 @@ async function searchProducts(query: string, offset: number) {
       { skus: { some: { active: true, code: { equals: query, mode: "insensitive" } } } }
     ] };
   const rows = await prisma.product.findMany({
-    where: { ...filter, active: true, deletedAt: null }, select: productSelect,
+    where: { ...filter, active: true, deletedAt: null, slug: { notIn: retiredProductSlugs } }, select: productSelect,
     orderBy: [{ featuredRank: "asc" }, { slug: "asc" }], skip: offset, take: pageSize + 1
   });
   const products = rows.slice(0, pageSize).flatMap(parent => {

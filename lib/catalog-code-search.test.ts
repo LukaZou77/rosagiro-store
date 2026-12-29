@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { catalogCodeTerms, promotionVariantSlugs } from "./catalog-code-search";
 
+test("the retired Lovely Pitaya code finds FB478 without dropping other variant suffixes", () => {
+  for (const code of ["FB478-U", "fb478u", "FB478 U"]) {
+    assert.deepEqual(catalogCodeTerms(code), catalogCodeTerms("FB478"));
+  }
+  assert.equal(catalogCodeTerms("FB480-U")?.compact, "fb480u");
+  assert.equal(catalogCodeTerms("FB478-U2")?.compact, "fb478u2");
+});
+
 test("the promotion parent lookup is limited to the three verified LR-F2016 colours", () => {
   const slugs = [
     "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01",

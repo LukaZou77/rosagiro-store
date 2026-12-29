@@ -8,8 +8,14 @@ export const retiredProductRoutes = [
   {
     from: "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6",
     to: "ardell-cola-escura-para-cilios-individuais-lashtite-234716"
+  },
+  {
+    from: "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478-u",
+    to: "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478"
   }
 ] as const;
+
+export const retiredProductSlugs = retiredProductRoutes.map(({ from }) => from);
 
 // Retain exact barcode discovery without relabelling the active product's SKU.
 export function replacementForBarcode(query: string) {

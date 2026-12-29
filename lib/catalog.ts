@@ -1,7 +1,7 @@
 import { storefrontPhoto } from "./consultation-photos";
 import { reviewedPackageDescription } from "./reviewed-package-label";
 import { catalogReviewSlugs } from "@/lib/catalog-review";
-import { replacementForBarcode } from "@/lib/catalog-redirects";
+import { replacementForBarcode, retiredProductSlugs } from "@/lib/catalog-redirects";
 import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import "server-only";
 import { correctionFor, getStoreMatches } from "./store-search-server";
@@ -167,7 +167,9 @@ function productWhere(options: ProductQueryOptions = {}, codeMatches?: CatalogCo
 
   return {
     deletedAt: null,
-    slug: stockFilter === "ready" || stockFilter === "out" ? { notIn: catalogReviewSlugs } : undefined,
+    slug: stockFilter === "ready" || stockFilter === "out"
+      ? { notIn: catalogReviewSlugs }
+      : activeOnly ? { notIn: retiredProductSlugs } : undefined,
     id: !INVENTORY_MANAGEMENT_ENABLED && stockFilter === "out" ? { in: [] } : undefined,
     active: activeOnly ? true : undefined,
     stockStatus:
@@ -252,7 +254,7 @@ function withProductSearchResult(product: CatalogCardProduct, matches: CatalogCo
 export async function getSavedProducts(slugs: string[]) {
   const rows = await prisma.product.findMany({
     select: productCardSelect,
-    where: { active: true, deletedAt: null, slug: { in: slugs } }
+    where: { active: true, deletedAt: null, slug: { in: slugs, notIn: retiredProductSlugs } }
   });
   return rows.map(withProductCardDisplayText);
 }
@@ -718,7 +720,7 @@ export async function getRelatedProducts(categorySlug: string, currentSlug: stri
       active: true,
       deletedAt: null,
       category: { slug: categorySlug },
-      slug: { not: currentSlug }
+      slug: { not: currentSlug, notIn: retiredProductSlugs }
     },
     select: productCardSelect,
     take: 4,

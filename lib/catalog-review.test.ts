@@ -154,7 +154,8 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "gloss-labial-melu-rr-f8235-d6d7b5d3",
     "perfume-lattafa-yara-rosa-30-ml",
     "agua-micelar-dermachem-acido-salicilico-7908346903548",
-    "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6"
+    "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6",
+    "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478-u"
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
   assert.equal(slugs.filter(historicalPhotoNotice).length, 61);
@@ -367,7 +368,8 @@ test("identityReview protects only the newly reviewed references, keeping the co
 });
 
 test("minimumReview protects only the newly reviewed references, keeping the confirmed packs and promotions available", () => {
-  assert.equal(pending.minimumReview.length, 42);
+  assert.equal(pending.minimumReview.length, 41);
+  assert.equal(requiresCatalogConfirmation({ slug: "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478" }), false);
   for (const slug of pending.minimumReview) {
     assert.equal(requiresCatalogConfirmation({ slug }), true);
     assert.equal(reviewedWholesaleText({ slug, wholesalePackage: "Caixa com preço antigo" }), "Confirme o preço e a quantidade por embalagem pelo WhatsApp.");

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { retiredProductSlugs } from "@/lib/catalog-redirects";
 import { correctionFor, getStoreMatches } from "@/lib/store-search-server";
 import { productDisplayName, publicBrandName } from "@/lib/display-text";
 import { productWholesalePackagePieces } from "@/lib/product-wholesale";
@@ -16,7 +17,7 @@ export async function GET(request:Request) {
   const ids=Array.from(matches).sort((a,b)=>a[1].rank-b[1].rank).map(([id])=>id);
   const codeIds=ids.filter(id=>matches.get(id)!.rank<3);
   const rows=ids.length ? await prisma.product.findMany({
-    where:{id:{in:codeIds.length?codeIds:ids},active:true,deletedAt:null},
+    where:{id:{in:codeIds.length?codeIds:ids},active:true,deletedAt:null,slug:{notIn:retiredProductSlugs}},
     orderBy:[{featuredRank:"asc"},{slug:"asc"}],take:5,
     select:{slug:true,name:true,image:true,brand:{select:{name:true}},baseBoxPieces:true,baseBoxPriceCents:true,
       stockStatus:true,priceCents:true,wholesalePackage:true,descriptionPt:true,promotionEnabled:true,promotionPackagePriceCents:true}

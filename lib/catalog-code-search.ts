@@ -11,8 +11,10 @@ function compactCode(code: string) {
 }
 
 export function catalogCodeTerms(search: string) {
-  const query = search.trim();
-  if (query.length > 80 || !codeCharacters.test(query)) return null;
+  const input = search.trim();
+  if (input.length > 80 || !codeCharacters.test(input)) return null;
+  // Only the retired Lovely Pitaya listing shares its exact product with FB478.
+  const query = compactCode(input) === "fb478u" ? "FB478" : input;
   const compact = compactCode(query);
   if (!/^[a-z0-9]/.test(compact)) return null;
   const codePattern = Array.from(compact, (char) => char === "." ? "\\." : char).join(`${separators}*`);
