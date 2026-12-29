@@ -122,6 +122,13 @@ export function productWholesalePackagePriceCents(product: WholesalePackagePrice
   return productPromotionPricing(product)?.promotionPackagePriceCents ?? productWholesaleRegularPackagePriceCents(product);
 }
 
+// AL7006 has a printed unit price and a separate, slightly lower display total.
+export function catalogUnitPrice(product: { slug?: string; priceCents: number }, total: number, pieces: number) {
+  if (product.slug === "alleva-serum-facial-blend-de-vitaminas-10-em-1-al7006" &&
+      total === 16300 && pieces === 24 && product.priceCents === 680) return product.priceCents;
+  return wholesaleReferenceUnitPriceCents(total, pieces);
+}
+
 export function productCardPricing(product: WholesalePackagePriceInput) {
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
@@ -129,7 +136,7 @@ export function productCardPricing(product: WholesalePackagePriceInput) {
     ? { pieces: packagePieces, priceCents: packagePriceCents }
     : null;
   const displayPriceCents = displayedPackage
-    ? wholesaleReferenceUnitPriceCents(displayedPackage.priceCents, displayedPackage.pieces)
+    ? catalogUnitPrice(product, displayedPackage.priceCents, displayedPackage.pieces)
     : product.priceCents;
   const hasVerifiedUnitPrice = !isSourceCatalogConsultationProduct(product)
     || sourceCatalogVerifiedSaleUnit(product.wholesalePackage) === "unidade";

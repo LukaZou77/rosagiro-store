@@ -11,6 +11,7 @@ import type { CartSummary } from "@/lib/cart-summary";
 import { prisma } from "@/lib/db";
 import { discountCents, totalCents } from "@/lib/money";
 import {
+  catalogUnitPrice,
   productWholesalePackagePieces,
   productWholesalePackagePriceCents,
   productWholesaleOrderQuantityLimit,
@@ -21,8 +22,7 @@ import { isProductStockConsultationRequired } from "@/lib/source-catalog-product
 import {
   MAX_WHOLESALE_ORDER_TOTAL_CENTS,
   normalizeWholesaleLineQuantity,
-  wholesaleOrderTotalLimitNotice,
-  wholesaleReferenceUnitPriceCents
+  wholesaleOrderTotalLimitNotice
 } from "@/lib/wholesale-order";
 import type { Prisma } from "@/src/generated/prisma/client";
 
@@ -132,7 +132,7 @@ export async function reviewStoreCart(payload: { items?: unknown; summaryOnly?: 
       quantityLimit >= packagePieces && quantityLimit >= item.quantity);
     const acceptedQuantity = product ? item.quantity : 0;
     const priceCents = product && packagePieces && packagePriceCents
-      ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
+      ? catalogUnitPrice(product, packagePriceCents, packagePieces)
       : held ? 0 : product?.priceCents || 0;
     const lineTotalCents = available && packagePriceCents ? packageCount * packagePriceCents : 0;
     const unit = product && choiceUnit(product.slug);

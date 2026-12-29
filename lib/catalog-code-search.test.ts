@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogCodeTerms, promotionVariantSlugs } from "./catalog-code-search";
+import { legacyCodeTarget, catalogCodeTerms, promotionVariantSlugs } from "./catalog-code-search";
 
 test("the retired Lovely Pitaya code finds FB478 without dropping other variant suffixes", () => {
   for (const code of ["FB478-U", "fb478u", "FB478 U"]) {
@@ -39,4 +39,17 @@ test("keeps alphabetic SKU lookups while limiting title fallback to code-shaped 
   assert.equal(catalogCodeTerms("Ab-C")?.compact, "abc");
   assert.ok(catalogCodeTerms("HBM301")?.titlePattern);
   assert.ok(catalogCodeTerms("HB M 301")?.titlePattern);
+});
+
+test("confirmed retired references remain discoverable without accepting sibling suffixes", () => {
+  const target = (q: string) => legacyCodeTarget.get(catalogCodeTerms(q)?.compact ?? "");
+  assert.ok(target("G315551374")?.endsWith("-dl0836"));
+  assert.ok(target("RR-R5300-2")?.endsWith("rr-b5300-2"));
+  assert.ok(target("HB M604G-1")?.includes("grupos-1-e-2"));
+  assert.ok(target("7898451960324")?.endsWith("-60324"));
+  assert.ok(target("7898451967699")?.endsWith("-67699"));
+  assert.ok(target("PK102")?.endsWith("-pk102"));
+  for (const query of ["G315551374-2", "RR-R5300-1", "HB M604G-3", "7898451960325"]) {
+    assert.equal(target(query), undefined);
+  }
 });

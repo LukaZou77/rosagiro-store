@@ -36,6 +36,20 @@ export function promotionVariantSlugs(query: string) {
   return ["01", "02", "06"].map((shade) => `base-liquida-matte-love-rain-cover-up-lr-f2016-cor-${shade}`);
 }
 
+// Exact legacy references resolve to their current listing. Do not invent a stored SKU.
+export const legacyCodeTarget = new Map<string, string>([
+  ["g315551374", "disquinhos-fofinhos-de-algodao-dalla-makeup-dl0836"],
+  ["rrr53002", "melu-body-splash-luluca-wild-cherry-rr-b5300-2"],
+  ["rrr5300", "melu-body-splash-luluca-wild-cherry-rr-b5300-2"],
+  ["hbm604", "ruby-rose-corretivo-liquido-so-real-hb-m604-grupos-1-e-2-c-bw10-a-c-bw60"],
+  ["hbm604g1", "ruby-rose-corretivo-liquido-so-real-hb-m604-grupos-1-e-2-c-bw10-a-c-bw60"],
+  ["hbm604g2", "ruby-rose-corretivo-liquido-so-real-hb-m604-grupos-1-e-2-c-bw10-a-c-bw60"],
+  ["7898451960324", "safira-safi-book-meu-diario-de-maquiagem-capa-gatinha-60324"],
+  ["7898451967699", "safira-serum-facial-3-em-1-67699"],
+  ["amkt004", "estojo-de-maquiagem-amor-anjo-am-kt004"],
+  ["pk102", "pink-21-bruma-facial-com-vitamina-c-pk102"]
+]);
+
 export async function findCatalogCodeMatches(
   db: Pick<Prisma.TransactionClient, "$queryRaw">,
   search: string
@@ -44,6 +58,13 @@ export async function findCatalogCodeMatches(
   const terms = catalogCodeTerms(search);
   if (!terms) return matches;
   const { query, skuPattern, titlePattern } = terms;
+  const replacement = legacyCodeTarget.get(terms.compact);
+  if (replacement) {
+    const aliases = await db.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "Product" WHERE active AND "deletedAt" IS NULL AND slug = ${replacement}
+    `;
+    for (const { id } of aliases) matches.set(id, { rank: 0, codes: [], storedCode: false });
+  }
 
   const rows = await db.$queryRaw<Array<{ productId: string; code: string; storedCode: boolean }>>`
     SELECT p.id AS "productId", p.mpn AS code, true AS "storedCode"

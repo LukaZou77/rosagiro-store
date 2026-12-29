@@ -3,7 +3,7 @@ import { MessageCircle } from "lucide-react";
 import { referenceInquiry } from "./ReferenceBoxes";
 import { boxParent, hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
 import { cartContentsLabel, isKitDisplay } from "@/lib/store-sales-lot";
-import { historicalPhotoNotice, requiresCatalogConfirmation } from "@/lib/catalog-review";
+import { verifiedInquiryPrice, historicalPhotoNotice, requiresCatalogConfirmation } from "@/lib/catalog-review";
 import { IntentLink } from "@/components/IntentLink";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
@@ -90,6 +90,7 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
   const href = "/produto/" + product.slug + (ref ? "#" + ref.id : "");
   const startingPrice = Math.min(...boxPrices);
   const quantity = productOrderQuantityLimit(product);
+  const inquiryPrice = verifiedInquiryPrice(product);
   const held = requiresCatalogConfirmation(product) || (family && !boxes);
   const consultationOnly = isProductStockConsultationRequired(product);
   const heroBadge = product.badges.map(customerDisplayText).find(isSpecialCardBadge) || "";
@@ -209,8 +210,9 @@ export function ProductCard({ product, whatsappPhone, cardLayout, selection = fa
         ) : held || family ? (
           <div className="product-card-bottom">
             <div className={buyingStyles.cardPrice}>
-              <strong>Preço e embalagem</strong>
-              <small>{historicalPhotoNotice(product.slug) ?? "Consulte nossa equipe antes de fazer o pedido."}</small>
+              <strong>{inquiryPrice ? money(inquiryPrice) + " por unidade" : "Preço e embalagem"}</strong>
+              <small>{inquiryPrice ? "Mínimo de 10 caixas. Confirme a quantidade por caixa." :
+                historicalPhotoNotice(product.slug) ?? "Consulte nossa equipe antes de fazer o pedido."}</small>
             </div>
             <WhatsAppLink inquiry={inquiry} href={whatsappHref} className={`button whatsapp ${buyingStyles.consultCard}`} ariaLabel={`Consultar estoque de ${product.name} no WhatsApp`}>
               Consultar no WhatsApp

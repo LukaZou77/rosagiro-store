@@ -4,6 +4,7 @@ import { INVENTORY_MANAGEMENT_ENABLED } from "./inventory-policy";
 import { isKitDisplay, isSingleFiveLot, referenceQuantityUnit, cartContentsLabel } from "./store-sales-lot";
 import { money } from "@/lib/money";
 import {
+  catalogUnitPrice,
   productWholesalePackagePieces,
   productWholesalePackagePriceCents,
   productWholesaleOrderQuantityLimit,
@@ -12,7 +13,6 @@ import {
 } from "@/lib/product-wholesale";
 import { siteConfig, siteUrl } from "@/lib/site-config";
 import { isProductStockConsultationRequired, isSourceCatalogConsultationProduct, sourceCatalogPriceLabel } from "@/lib/source-catalog-product";
-import { wholesaleReferenceUnitPriceCents } from "@/lib/wholesale-order";
 
 type ProductContact = {
   slug: string;
@@ -123,7 +123,7 @@ export function buildProductWhatsAppHref(product: ProductContact, phone?: string
     : stockQuantity;
   const priceLabel = isKitDisplay(product.slug, packagePieces) ? "Preço por kit" : isSourceCatalogConsultationProduct(product) ? sourceCatalogPriceLabel(product.wholesalePackage) : siteConfig.productConversion.priceLabel;
   const displayedUnitPrice = packagePieces && packagePriceCents
-    ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
+    ? catalogUnitPrice(product, packagePriceCents, packagePieces)
     : product.priceCents;
   const wholesaleLines = productWholesaleWhatsAppLines(packagePieces && packagePriceCents ? {
     ...product,

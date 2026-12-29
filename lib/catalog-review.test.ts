@@ -1,7 +1,7 @@
 import pending from "./pending-wholesale-references.json";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amoraShadeLink, catalogReviewSlugs, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
+import { verifiedInquiryPrice, amoraShadeLink, catalogReviewSlugs, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "./catalog-review";
 import { productShortStockLabel, productStockTone } from "./product-conversion";
 import { productCardPricing, productWholesaleLineTotalCents, productWholesaleOrderQuantityLimit } from "./product-wholesale";
 import { isProductStockConsultationRequired } from "./source-catalog-product";
@@ -43,15 +43,15 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
   const slugs = [
     "base-liquida-soft-matte-fenzza-fz35038", "base-liquida-soft-matte-fenzza-fz35038-a",
     "base-liquida-full-cover-febella-bb50410", "base-liquida-full-cover-febella-bb50410-01",
-    "base-em-bastao-matte-base-stick-belle-angel-rb018",
+
     "base-facial-soft-matte-pink21-cs5673",
     "base-facial-super-matte-pink21-cs6430",
     "base-matte-amora-pink21-cs6942",
     "ativador-facial-de-limpeza-hidratante-dermachem-7908346902039",
     "discoteen-batom-no-stress-hb86231",
     "alleva-primer-facial-matte-al7703",
-    // Supplier-unavailable serum and three disputed pack quotes. Keep their stored prices.
-    "serum-facial-safira-7898451967699",
+    // Three disputed pack quotes. Keep their stored prices.
+
     "corretivo-em-bastao-toque-special-ts02011",
     "gloss-labial-bobbi-rara-pompom-coracao-brb-406",
     "bruma-fixadora-bfr-00225",
@@ -114,7 +114,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "unhas-posticas-la-bella-lb08-09",
     "unhas-posticas-merrycolor-lb08-03-1",
     "unhas-posticas-merrycolor-lb08-03-2",
-    // Current supplier catalog has no matching item for these 38 listings.
+    // Current supplier catalog has no matching item for these 37 listings.
     "vivai-blush-luna-1227-1-1",
     "batom-liquido-matte-touch-pink21-cs6677",
     "po-compacto-amora-pink21-cs6948",
@@ -139,7 +139,7 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "sarah-s-beauty-paleta-de-maquiagem-com-blush-e-iluminador-s6822",
     "sarah-s-beauty-sombra-para-sobrancelha-s6827",
     "siyining-gloss-labial-com-chaveiro-de-laco-syp-lg181",
-    "yoyo-maquiamor-paleta-de-sombras-yy-bx012-b",
+
     "yoyo-maquiamor-corretivo-liquido-yyc-0125",
     "better-me-super-esfoliante-corporal-e-facial-com-colageno",
     "mascara-de-carvao-ativado-fecha-os-poros-matto-verde",
@@ -155,10 +155,21 @@ test("only the explicitly reviewed listings are held, regardless of inventory mo
     "perfume-lattafa-yara-rosa-30-ml",
     "agua-micelar-dermachem-acido-salicilico-7908346903548",
     "ardell-cola-para-cilios-individuais-lashtite-dark-adhesive-9cd94ee6",
-    "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478-u"
+    "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478-u",
+    "amor-anjo-estojo-de-maquiagem-7-em-1-am-kt004-rosa",
+    "disquinhos-fofinhos-de-algodao-dalla-makeup-g315551374",
+    "dermachem-sabonete-facial-de-rosa-mosqueta-para-pele-sensivel-e-extrasseca-666e9981",
+    "body-splash-desodorante-colonia-you-mist-you-luluca-by-melu-rr-r5300",
+    "corretivo-liquido-blow-so-real-ruby-rose-hb-m604",
+    "corretivo-liquido-blow-so-real-ruby-rose-hb-m604g",
+    "meu-diario-de-maquiagem-gato-safibook-7898451960324",
+    "serum-facial-safira-7898451967699",
+    "amor-anjo-estojo-de-maquiagem-7-em-1-am-kt004-azul",
+    "gel-esfoliante-facial-acido-salicilico-dermachem-100g",
+    "sabonete-liquido-facial-acido-salicilico-dermachem"
   ];
   assert.deepEqual(catalogReviewSlugs, slugs);
-  assert.equal(slugs.filter(historicalPhotoNotice).length, 61);
+  assert.equal(slugs.filter(historicalPhotoNotice).length, 60);
   assert.equal(historicalPhotoNotice("paleta-de-sombras-de-quatro-tons-amor-anjo-6-g-am-ms055"), "Confirme a disponibilidade e a embalagem pelo WhatsApp.");
   assert.equal(requiresCatalogConfirmation({ slug: "jummyju-lenco-facial-removedor-de-maquiagem-30-unidades" }), false);
   assert.equal(historicalPhotoNotice("discoteen-batom-no-stress-hb86231"), null);
@@ -321,8 +332,8 @@ test("only the unrelated fragrance sheet is excluded from the cherry offer", () 
 });
 
 test("scoped pack and missing-source holds keep confirmed matches out of the consultation list", () => {
-  assert.equal(pending.unconfirmedPacks.length, 47);
-  assert.equal(pending.missingReferences.length, 438);
+  assert.equal(pending.unconfirmedPacks.length, 2);
+  assert.equal(pending.missingReferences.length, 396);
   assert.equal(new Set(catalogReviewSlugs).size, catalogReviewSlugs.length);
   const original = "Esfoliante corporal em pote. Caixa master: 36 pecas; valor da caixa master: R$ 215,64.";
   const held = "wike-make-skin-douce-cream-esfoliante-corporal-cheesecake-de-framboesa-wm0055-a-ca1bcbd3";
@@ -368,7 +379,7 @@ test("identityReview protects only the newly reviewed references, keeping the co
 });
 
 test("minimumReview protects only the newly reviewed references, keeping the confirmed packs and promotions available", () => {
-  assert.equal(pending.minimumReview.length, 41);
+  assert.equal(pending.minimumReview.length, 37);
   assert.equal(requiresCatalogConfirmation({ slug: "sabonete-liquido-lovely-pitaya-rosa-mosqueta-face-beautiful-fb478" }), false);
   for (const slug of pending.minimumReview) {
     assert.equal(requiresCatalogConfirmation({ slug }), true);
@@ -405,7 +416,7 @@ test("minimumReview protects only the newly reviewed references, keeping the con
 
 test("long inquiry summaries retain their product references without quoting a price", () => {
   for (const [slug, name, ref] of [
-    ["amor-anjo-estojo-de-maquiagem-floral-am-kt003-rosa-variacoes-01-a-04", "Amor Anjo Estojo de maquiagem floral AM-KT003; rosa; variações 01 a 04", "AM-KT003"],
+    ["creme-demaquilante-phalle-magic-phallebeauty-30-g-ph0864", "Creme demaquilante Phálle Magic Phállebeauty 30 g PH0864", "PH0864"],
     ["esfoliante-corporal-e-facial-coconut-misscare-by-miss-rose-230-g-mr083-c", "Esfoliante Corporal e Facial Coconut Misscare by Miss Rôse 230 g MR083/C", "MR083/C"],
   ]) {
     const product = { ...fixture, name, slug, stockStatus: "Sob consulta", promotionEnabled: false, promotionPackagePriceCents: null } as unknown as Parameters<typeof productJsonLd>[0];
@@ -452,9 +463,9 @@ test("the three superseded displays cannot be quoted from stale product rows", (
 });
 
 test("quoted pack disputes stay inquiry-only without affecting siblings or owner promotions", () => {
-  assert.equal(new Set(pending.quoteReview).size, 63);
+  assert.equal(new Set(pending.quoteReview).size, 42);
   for (const slug of ["paleta-de-sombras-2-em-1-sombra-e-iluminador-amor-anjo-am-ms018",
-    "lapis-delineador-de-olhos-a-prova-d-agua-fenzza-fz14041", "mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704"]) {
+    "mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704"]) {
     assert.ok(pending.quoteReview.includes(slug));
   }
   for (const slug of ["base-liquida-matte-love-rain-cover-up-lr-f2016-cor-01", "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-02", "base-liquida-matte-love-rain-cover-up-lr-f2016-cor-06", "marca-nao-informada-escova-de-massagem-facial-e-corporal-curva-lb03-16", "alleva-serum-facial-anti-acne-13-em-1-al7004"]) {
@@ -463,7 +474,7 @@ test("quoted pack disputes stay inquiry-only without affecting siblings or owner
 });
 
 test("traced packaging and price conflicts stay isolated from matching sibling references", () => {
-  assert.equal(new Set(pending.traceReview).size, 15);
+  assert.equal(new Set(pending.traceReview).size, 14);
   for (const slug of pending.traceReview) {
     assert.ok(requiresCatalogConfirmation({ slug }));
     assert.ok(!pending.quoteReview.includes(slug));
@@ -493,4 +504,30 @@ test("inquiry-only supplier references do not replace later merchant copy", () =
   assert.equal(reviewedProductDetail("kit-de-duas-esponjas-para-maquiagem-la-bella", [], "Nova embalagem").description, "Nova embalagem");
   assert.equal(requiresCatalogConfirmation({ slug: "amor-anjo-po-de-banana-8aeeca01" }), true);
   assert.equal(reviewedProductDetail("amor-anjo-po-de-banana-8aeeca01", [], "Nova embalagem").description, "Nova embalagem");
+});
+
+test("confirmed catalog prices retain the printed total even when unit prices are rounded", () => {
+  for (const [slug, priceCents, baseBoxPieces, baseBoxPriceCents] of [
+    ["alleva-serum-facial-blend-de-vitaminas-10-em-1-al7006", 680, 24, 16300],
+    ["lapis-delineador-de-olhos-a-prova-d-agua-fenzza-fz14041", 660, 24, 15840],
+    ["amor-anjo-estojo-de-maquiagem-floral-am-kt003-rosa-variacoes-01-a-04", 3100, 6, 18600],
+    ["base-em-bastao-matte-base-stick-belle-angel-rb018", 828, 24, 19870],
+    ["yoyo-maquiamor-paleta-de-sombras-yy-bx012-b", 900, 24, 21600]
+  ] as const) {
+    const product = { ...fixture, slug, stockStatus: "Sob consulta", wholesalePackage: null, priceCents, baseBoxPieces, baseBoxPriceCents };
+    assert.equal(requiresCatalogConfirmation(product), false);
+    assert.equal(productCardPricing(product).displayPriceCents, priceCents);
+    assert.equal(productWholesaleLineTotalCents(product, baseBoxPieces), baseBoxPriceCents);
+    assert.equal(productWholesaleLineTotalCents(product, 1), 0);
+  }
+});
+
+test("the unit quote for YOYO-FIX does not create a ten-box offer with an unverified quantity", () => {
+  const product = { ...fixture, slug: "yoyo-maquiamor-fixador-de-maquiagem-yoyo-fix", priceCents: 850 };
+  assert.equal(verifiedInquiryPrice(product), 850);
+  assert.equal(verifiedInquiryPrice({ ...product, priceCents: 851 }), null);
+  assert.equal(verifiedInquiryPrice({ ...product, slug: "other" }), null);
+  assert.equal(productCardPricing(product).package, null);
+  assert.equal(productWholesaleOrderQuantityLimit(product), 0);
+  assert.equal(productWholesaleLineTotalCents(product, 120), 0);
 });

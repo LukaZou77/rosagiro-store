@@ -77,7 +77,9 @@ const singleKits = new Set([mermaidKit,
 ]);
 
 export function isKitDisplay(slug: string | undefined, packagePieces: number | null | undefined) {
-  return slug === "lip-balm-chaveiro-bobbi-rara-brb-127-138" && packagePieces === 12;
+  return (slug === "lip-balm-chaveiro-bobbi-rara-brb-127-138" && packagePieces === 12) ||
+    (packagePieces === 6 && !!slug && /^estojo-de-maquiagem-amor-anjo-am-kt004(?:#ref-am-kt004-0[14])?$/.test(slug)) ||
+    (packagePieces === 12 && !!slug && /^kit-de-maquiagem-amor-anjo-am-ms045(?:#ref-am-ms045-0[12])?$/.test(slug));
 }
 
 export function cartContentsLabel(slug: string | undefined, quantity: number, packagePieces?: number | null) {
@@ -141,7 +143,8 @@ export function hasStoreSalesLot(products: ReadonlyArray<{
 
 // Only the reviewed five-piece selectors use this namespace. Eusou is sold in pots.
 export function referenceQuantityUnit(key: string) {
-  return singleFiveLots.has(key) || /#ref-rg5-[0-9a-f]{8}$/.test(key) ? "unidades" : "potes";
+  return singleFiveLots.has(key) || /#ref-rg5-[0-9a-f]{8}$/.test(key) ||
+    /^serum-facial-melu-by-ruby-rose-rr-4000#ref-rr-4000-[123]$/.test(key) ? "unidades" : "potes";
 }
 
 export const salesLotNote = "Venda por lote completo, sem escolha de cores ou versões.";

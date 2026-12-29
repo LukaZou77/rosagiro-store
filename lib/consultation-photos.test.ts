@@ -7,19 +7,20 @@ import { storefrontGallery, storefrontPhoto } from "./consultation-photos";
 import { requiresCatalogConfirmation } from "./catalog-review";
 import { GET } from "../app/catalog/consulta/[asset]/route";
 
-test("reviewed artwork is bound to the exact held listing and immutable image revision", () => {
+test("reviewed artwork is bound to the exact reviewed listing and immutable image revision", () => {
   assert.equal(new Set(photos.flatMap(r => r.slugs)).size, 626);
   assert.equal(new Set(photos.map(r => r.src)).size, 508);
-  assert.equal(new Set(consultationListings).size, 36);
+  assert.equal(new Set(consultationListings).size, 28);
   assert.equal(requiresCatalogConfirmation({ slug: "unrelated", stockStatus: "Sob consulta" }), false);
   assert.equal(photos.filter(r => !r.key).length, 0);
+  const released = new Set<string>();
   for (const row of photos) {
     assert.ok(row.slugs.length);
     for (const slug of row.slugs) {
       const byStatus = consultationListings.includes(slug);
       const listing = byStatus ? { slug, stockStatus: "Sob consulta" } : { slug };
-      assert.equal(requiresCatalogConfirmation({ slug }), !byStatus);
-      assert.equal(requiresCatalogConfirmation(listing), true);
+      if (!requiresCatalogConfirmation(listing)) released.add(slug);
+      else assert.equal(requiresCatalogConfirmation({ slug }), !byStatus);
       if (byStatus) {
         assert.equal(requiresCatalogConfirmation({ slug, stockStatus: "Em estoque" }), false);
         assert.equal(requiresCatalogConfirmation({ ...listing, promotionEnabled: true }), false);
@@ -41,6 +42,7 @@ test("reviewed artwork is bound to the exact held listing and immutable image re
       assert.deepEqual(storefrontGallery(listing, [row.src, other]), [path, other]);
     }
   }
+  assert.equal(released.size, 92);
 });
 
 test("the storefront cannot be used to render an arbitrary URL or serve a changed supplier board", async () => {

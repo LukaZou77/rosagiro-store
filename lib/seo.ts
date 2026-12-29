@@ -8,13 +8,12 @@ import reviewedProductVolumes from "@/lib/reviewed-product-volumes.json";
 import type { CatalogPriceRange } from "@/lib/catalog-price-range";
 import { money } from "@/lib/money";
 import { productOrderQuantityLimit } from "@/lib/product-conversion";
-import { productEditorialDescription, productWholesalePackagePieces, productWholesalePackagePriceCents } from "@/lib/product-wholesale";
+import { catalogUnitPrice, productEditorialDescription, productWholesalePackagePieces, productWholesalePackagePriceCents } from "@/lib/product-wholesale";
 import { productDisplayName, shouldDisplayProductBrand } from "@/lib/display-text";
 import { isProductStockConsultationRequired, isSourceCatalogConsultationProduct, sourceCatalogPriceLabel } from "@/lib/source-catalog-product";
 import { pickupAddressLine, siteConfig, siteUrl } from "@/lib/site-config";
 import type { StoreProfileView } from "@/lib/store-profile-public";
 import { storeSocialLinks } from "@/lib/store-profile-public";
-import { wholesaleReferenceUnitPriceCents } from "@/lib/wholesale-order";
 
 type ReviewedProductVolume = {
   name: string;
@@ -461,7 +460,7 @@ export function productMetaDescription(product: CatalogProduct) {
   const available = productOrderQuantityLimit(product) >= packagePieces;
   const stock = available ? "disponível para pedido" : "indisponível para pedido";
   const price = `${money(packagePrice)} por embalagem`;
-  const reference = `aprox. ${money(wholesaleReferenceUnitPriceCents(packagePrice, packagePieces))}/un.`;
+  const reference = `aprox. ${money(catalogUnitPrice(product, packagePrice, packagePieces))}/un.`;
   const withReference = packagePieces > 1
     ? [`${opening} ${price} (${reference}), ${stock}. ${minimum}`]
     : [];

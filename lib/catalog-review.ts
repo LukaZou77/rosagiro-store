@@ -29,7 +29,7 @@ const historicalPhotoSlugs = [
   "unhas-posticas-la-bella-lb08-09",
   "unhas-posticas-merrycolor-lb08-03-1",
   "unhas-posticas-merrycolor-lb08-03-2",
-  // Current supplier catalog has no matching item for these 38 listings.
+  // Current supplier catalog has no matching item for these 37 listings.
   "vivai-blush-luna-1227-1-1",
   "batom-liquido-matte-touch-pink21-cs6677",
   "po-compacto-amora-pink21-cs6948",
@@ -54,7 +54,6 @@ const historicalPhotoSlugs = [
   "sarah-s-beauty-paleta-de-maquiagem-com-blush-e-iluminador-s6822",
   "sarah-s-beauty-sombra-para-sobrancelha-s6827",
   "siyining-gloss-labial-com-chaveiro-de-laco-syp-lg181",
-  "yoyo-maquiamor-paleta-de-sombras-yy-bx012-b",
   "yoyo-maquiamor-corretivo-liquido-yyc-0125",
   "better-me-super-esfoliante-corporal-e-facial-com-colageno",
   "mascara-de-carvao-ativado-fecha-os-poros-matto-verde",
@@ -86,7 +85,6 @@ export const catalogReviewSlugs = [
   "base-liquida-full-cover-febella-bb50410",
   "base-liquida-full-cover-febella-bb50410-01",
   // Pending an exact current catalog match or confirmation of the sales pack.
-  "base-em-bastao-matte-base-stick-belle-angel-rb018",
   "base-facial-soft-matte-pink21-cs5673",
   "base-facial-super-matte-pink21-cs6430",
   "base-matte-amora-pink21-cs6942",
@@ -95,8 +93,7 @@ export const catalogReviewSlugs = [
   // WhatsApp only until the HB86231 lot and AL7703 availability are confirmed.
   "discoteen-batom-no-stress-hb86231",
   "alleva-primer-facial-matte-al7703",
-  // Supplier-unavailable serum and three disputed pack quotes. Keep their stored prices.
-  "serum-facial-safira-7898451967699",
+  // Three disputed pack quotes. Keep their stored prices.
   "corretivo-em-bastao-toque-special-ts02011",
   "gloss-labial-bobbi-rara-pompom-coracao-brb-406",
   "bruma-fixadora-bfr-00225",
@@ -141,7 +138,7 @@ export const catalogReviewSlugs = [
 
 const heldSlugs = new Set(catalogReviewSlugs);
 
-// These 36 already-inquiry-only listings had supplier quotes in both copy and photos.
+// These inquiry-only listings had supplier quotes in both copy and photos.
 // Use the same scope for all public surfaces and release the mask when status changes.
 const quoteReviewSlugs = new Set(consultationListings);
 
@@ -304,4 +301,10 @@ export function reviewedWholesaleText(
     }
   }
   return product.wholesalePackage;
+}
+
+// The catalog quotes the unit price and minimum, but gives no count per box.
+export function verifiedInquiryPrice(product: { slug: string; priceCents: number }) {
+  return product.slug === "yoyo-maquiamor-fixador-de-maquiagem-yoyo-fix" &&
+    product.priceCents === 850 && requiresCatalogConfirmation(product) ? product.priceCents : null;
 }

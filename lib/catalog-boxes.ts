@@ -20,12 +20,89 @@ type Board = {
   id: string; price: number; pieces: number | null; description: string; packing: string;
   storeLot?: boolean; lotText?: string; options: Reference[];
   parentTotal?: number; parentImage?: string; status?: string; printedGroups?: boolean; sameOptionTerms?: string;
+  reviewedParent?: Pick<Source, "wholesalePackage" | "descriptionPt"> & { name?: string };
 };
 
 // Verified supplier boards, 2026-12-16. Prices are whole-box cents, never rounded unit prices × 12.
 // Owner-confirmed totals supersede conflicting printed terms for K026-4, LA3001-B and LB08-03-3.
 // Keep matching the original SKU image before using the storefront presentation.
 const boards: Record<string, Board> = {
+  // 2026-12-29. Preserve the printed groups and match individual options to their actual SKU photos.
+  "ruby-rose-corretivo-liquido-so-real-hb-m604-grupos-1-e-2-c-bw10-a-c-bw60": {
+    id: "rgdrive_dbacbe69063b456b06c3421f", price: 770, pieces: 36, parentTotal: 27720,
+    status: "Em estoque", printedGroups: true,
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/15AJwqn6p4Go7-McD25ierer5kH77b8aO/4936258df84a298f5154d7c0b3aff1d861ae65f30ccbf9844d2c16e6145e26c6.jpg",
+    reviewedParent: {
+      name: "Ruby Rose Corretivo líquido So Real HB M604; grupos 1 e 2; C-BW10 a C-BW60",
+      wholesalePackage: "Caixa: 36 unidades; preço da embalagem R$ 277,20.",
+      descriptionPt: ""
+    },
+    packing: "36 corretivos do grupo escolhido",
+    description: "Escolha o grupo de tons do corretivo líquido So Real Ruby Rose HB-M604. O grupo 1 reúne C-BW10, C-BW20 e C-BW30. O grupo 2 reúne C-BW40, C-BW50 e C-BW60.",
+    options: [
+      { code: "HB-M604G-1", label: "G-1 · C-BW10, C-BW20 e C-BW30", total: 27720,
+        id: null, image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/15AJwqn6p4Go7-McD25ierer5kH77b8aO/4936258df84a298f5154d7c0b3aff1d861ae65f30ccbf9844d2c16e6145e26c6.jpg" },
+      { code: "HB-M604G-2", label: "G-2 · C-BW40, C-BW50 e C-BW60", total: 27720,
+        id: null, image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/15AJwqn6p4Go7-McD25ierer5kH77b8aO/4936258df84a298f5154d7c0b3aff1d861ae65f30ccbf9844d2c16e6145e26c6.jpg" }
+    ]
+  },
+  "kit-de-maquiagem-amor-anjo-am-ms045": {
+    id: "cmqz998tc00dvucuqbgqx5bk4", price: 1690, pieces: 12, parentTotal: 20280,
+    status: "Em estoque",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/kit-de-maquiagem-amor-anjo-am-ms045/sku-01-am_ms045_01.jpg",
+    reviewedParent: {
+      name: "Kit de Maquiagem Amor Anjo AM-MS045",
+      wholesalePackage: "Caixa com 12 unidades: R$ 202,80.",
+      descriptionPt: "Este anúncio apresenta Kit de Maquiagem Amor Anjo AM-MS045 como um kit pensado para manter produtos complementares reunidos em uma única embalagem. A apresentação reúne mais de uma função, cor ou item, conforme mostrado nas fotos. Os itens podem ser combinados ou usados separadamente conforme a composição mostrada nas fotos. Há 2 opções vinculadas ao produto, identificadas pelas fotos e pelos códigos de variação."
+    },
+    packing: "12 kits da mesma cor",
+    description: "Escolha o estojo rosa claro ou rosa intenso do kit de maquiagem Amor Anjo AM-MS045. Cada caixa contém 12 kits da cor escolhida.",
+    options: [
+      { code: "AM-MS045-01", label: "Rosa claro", total: 20280,
+        id: "cmqz998uj00dyucuqypuirvtd", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/kit-de-maquiagem-amor-anjo-am-ms045/sku-01-am_ms045_01.jpg" },
+      { code: "AM-MS045-02", label: "Rosa intenso", total: 20280,
+        id: "cmqz998uu00dzucuqetu04fun", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/kit-de-maquiagem-amor-anjo-am-ms045/sku-02-am_ms045_02.jpg" }
+    ]
+  },
+  "estojo-de-maquiagem-amor-anjo-am-kt004": {
+    id: "cmqz9d3es00jzucuq57mstw0i", price: 4200, pieces: 6, parentTotal: 25200,
+    status: "Em estoque",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/estojo-de-maquiagem-amor-anjo-am-kt004/sku-01-am_kt004_01.jpg",
+    reviewedParent: {
+      name: "Estojo de Maquiagem Amor Anjo AM-KT004",
+      wholesalePackage: "Caixa com 6 unidades: R$ 252,00.",
+      descriptionPt: "Este anúncio apresenta Estojo de Maquiagem Amor Anjo AM-KT004 como um kit pensado para manter produtos complementares reunidos em uma única embalagem. A apresentação reúne mais de uma função, cor ou item, conforme mostrado nas fotos. Os itens podem ser combinados ou usados separadamente conforme a composição mostrada nas fotos. Há 2 opções vinculadas ao produto, identificadas pelas fotos e pelos códigos de variação."
+    },
+    packing: "6 kits da mesma cor",
+    description: "Escolha a cor do estojo de maquiagem Amor Anjo AM-KT004. Cada caixa contém 6 kits da cor escolhida.",
+    options: [
+      { code: "AM-KT004-01", label: "Rosa", total: 25200,
+        id: "cmqz9d3fs00k2ucuqhniubxsb", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/estojo-de-maquiagem-amor-anjo-am-kt004/sku-01-am_kt004_01.jpg" },
+      { code: "AM-KT004-04", label: "Azul", total: 25200,
+        id: "cmqz9d3g400k3ucuq1mcafxp4", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/estojo-de-maquiagem-amor-anjo-am-kt004/sku-02-am_kt004_04.jpg" }
+    ]
+  },
+  "serum-facial-melu-by-ruby-rose-rr-4000": {
+    id: "cmqz6lpq90066ssuqsiw9evvu", price: 940, pieces: 5, parentTotal: 4700,
+    status: "Em estoque", storeLot: true, sameOptionTerms: "Lote com 5 unidades da mesma opção: R$ 47,00.",
+    parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-melu-by-ruby-rose-rr-4000/sku-01-rr_4000_1.jpg",
+    reviewedParent: {
+      name: "Sérum Facial Melu By Ruby Rose RR-4000",
+      wholesalePackage: "Lote com 5 unidades da mesma opção: R$ 47,00.",
+      descriptionPt: "Sérum facial Melu by Ruby Rose em frasco com conta-gotas. Escolha entre Kiwi, Pêssego e Melancia. Cada lote contém 5 unidades da mesma versão."
+    },
+    packing: "5 unidades da mesma opção",
+    description: "Sérum facial Melu by Ruby Rose em frasco com conta-gotas. Escolha entre Kiwi, Pêssego e Melancia. Cada lote contém 5 unidades da mesma versão.",
+    lotText: "Lote com 5 unidades da mesma opção: R$ 47,00.",
+    options: [
+      { code: "RR-4000-1", label: "Kiwi", total: 4700,
+        id: "cmqz6lprf0069ssuq1qxi0vvw", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-melu-by-ruby-rose-rr-4000/sku-01-rr_4000_1.jpg" },
+      { code: "RR-4000-2", label: "Pêssego", total: 4700,
+        id: "cmqz6lpro006assuqf9m8gt1r", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-melu-by-ruby-rose-rr-4000/sku-02-rr_4000_2.jpg" },
+      { code: "RR-4000-3", label: "Melancia", total: 4700,
+        id: "cmqz6lprx006bssuq99cdzq9p", image: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/serum-facial-melu-by-ruby-rose-rr-4000/sku-03-rr_4000_3.jpg" }
+    ]
+  },
   // 2026-12-17. Bind existing priced products to their reviewed parent and individual packs.
   "duo-blush-e-iluminador-melu-rr-1002m": {
     id: "rgdrive_f4a3ea4d5dc732cc4e940527", price: 735, pieces: 12, parentTotal: 8820,
@@ -106,6 +183,10 @@ const boards: Record<string, Board> = {
   "batom-charm-lips-ruby-rose-hb-l6001": {
     id: "rgdrive_bdf53b6c11899141865cdcb5", price: 520, pieces: 72, parentTotal: 37440,
     status: "Em estoque", printedGroups: true,
+    reviewedParent: {
+      wholesalePackage: "Caixa com 72 unidades: R$ 374,40.",
+      descriptionPt: "Batom Charm Lips Ruby Rose HB-L6001. Disponibilidade sob consulta."
+    },
     parentImage: "https://jqphak399n3b6nli.public.blob.vercel-storage.com/products/boards/1tjR8ODF_iUUaDfsVvtflHaG5w1kNbyEV/23ae0c3b38d74bb317c23fe579cedfcc0240c2b3244ab283047bd829ba10bd3b.jpg",
     packing: "72 batons",
     description: "Escolha o grupo de cores do batom Charm Lips Ruby Rose HB-L6001. O G1 vai de CL01 a CL12 e o G2, de CL13 a CL24. A caixa tem 72 batons do grupo selecionado.",
@@ -242,10 +323,13 @@ export function referenceBoxes(p: Source) {
       p.promotionPackagePriceCents != null || p.compareAtPriceCents != null ||
       p.stockStatus !== (board.status ?? "Sob consulta") || p.baseBoxPriceCents !== (board.parentTotal ?? null) ||
       (board.parentImage !== undefined && board.parentImage !== p.image) ||
-      (board.sameOptionTerms && (p.skus.length !== 0 || p.wholesalePackage !== board.sameOptionTerms ||
+      (board.reviewedParent && ((board.reviewedParent.name && p.name !== board.reviewedParent.name) ||
+        p.wholesalePackage !== board.reviewedParent.wholesalePackage ||
+        p.descriptionPt !== board.reviewedParent.descriptionPt)) ||
+      ((board.reviewedParent || board.sameOptionTerms) &&
+        p.skus.length !== board.options.filter(r => r.id !== null).length) ||
+      (board.sameOptionTerms && (p.wholesalePackage !== board.sameOptionTerms ||
         p.descriptionPt !== board.description || board.pieces !== 5 || board.parentTotal !== 5 * board.price)) ||
-      (board.printedGroups && (p.skus.length !== 0 || p.wholesalePackage !== "Caixa com 72 unidades: R$ 374,40." ||
-        p.descriptionPt !== "Batom Charm Lips Ruby Rose HB-L6001. Disponibilidade sob consulta.")) ||
       p.baseBoxPieces !== board.pieces || p.priceCents !== board.price ||
       INVENTORY_MANAGEMENT_ENABLED || requiresCatalogConfirmation(p)) return null;
 
@@ -254,7 +338,8 @@ export function referenceBoxes(p: Source) {
     // Keep the exact group code/name on the order and leave the optional foreign key null.
     const sku = (board.printedGroups || board.sameOptionTerms) && r.id === null && r.image === p.image
       ? { id: null, code: r.code, name: r.label, image: r.image, active: true, priceCents: p.priceCents }
-      : p.skus.find(s => s.id === r.id && s.code === r.code && s.active);
+      : p.skus.find(s => s.id === r.id && s.code === r.code && s.active &&
+        (!board.reviewedParent || s.name === r.code));
     if (!sku) return [];
     const id = "ref-" + r.code.toLowerCase();
     const total = sku.priceCents === board.price && sku.image === r.image ? r.total : null;

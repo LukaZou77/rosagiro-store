@@ -25,7 +25,7 @@ import { StructuredData } from "@/components/StructuredData";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { getCartCompletionRecommendations } from "@/lib/cart-completion";
 import { getCategories, getProduct, getProductCanonicalSlug, getRecommendationProducts, getRelatedProducts } from "@/lib/catalog";
-import { needsMinimumReview, amoraShadeLink, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
+import { verifiedInquiryPrice, needsMinimumReview, amoraShadeLink, historicalPhotoNotice, requiresCatalogConfirmation, reviewedProductDetail, reviewedWholesaleText } from "@/lib/catalog-review";
 import { customerDisplayText } from "@/lib/display-text";
 import { money } from "@/lib/money";
 import { reviewedPackageLabel } from "@/lib/reviewed-package-label";
@@ -47,7 +47,7 @@ import { siteConfig } from "@/lib/site-config";
 import { isProductStockConsultationRequired, isSourceCatalogConsultationProduct, sourceCatalogPriceLabel } from "@/lib/source-catalog-product";
 import { getStoreProfile, storeTrustSignals } from "@/lib/store-profile";
 import { buildProductWhatsAppHref } from "@/lib/whatsapp";
-import { wholesaleReferenceUnitPriceCents } from "@/lib/wholesale-order";
+import { catalogUnitPrice } from "@/lib/product-wholesale";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -180,8 +180,9 @@ export default async function ProductPage({ params }: PageProps) {
   const storeLot = !family && !consultationOnly && isStoreSalesLot({ slug: product.slug, packagePieces, packagePriceCents });
   const purchaseNotice = productDetailPurchaseNotice({ consultationOnly, packagePieces, packagePriceCents });
   const packageOrderable = available;
+  const inquiryPrice = verifiedInquiryPrice(product);
   const displayPrice = !consultationOnly && packagePieces && packagePriceCents
-    ? wholesaleReferenceUnitPriceCents(packagePriceCents, packagePieces)
+    ? catalogUnitPrice(product, packagePriceCents, packagePieces)
     : product.priceCents;
   const showBrand = shouldDisplayProductBrand(product.brand.name);
   const priceLabel = isSourceCatalogConsultationProduct(product)
@@ -201,7 +202,7 @@ export default async function ProductPage({ params }: PageProps) {
       ...product, name: product.name + " · " + box.sku.code + " (" + box.label + ")",
       image: box.image, gallery: [box.image],
       skus: product.skus.filter(s => s.id === box.sku.id).map(s => ({ ...s, image: box.image })),
-      mpn: boxes.sameOption || /^(?:EUSOU-GEL-|MATTO-FPS30-)/.test(box.sku.code) ? null : box.sku.code, gtin: null,
+      mpn: !box.sku.id || boxes.sameOption || /^(?:EUSOU-GEL-|MATTO-FPS30-)/.test(box.sku.code) ? null : box.sku.code, gtin: null,
       descriptionPt: boxes.storeLot ? boxes.description : boxes.description + " Caixa com " + boxes.packing + ".",
       baseBoxPieces: boxes.units, baseBoxPriceCents: box.total
     }, canonicalSlug);
@@ -282,7 +283,9 @@ export default async function ProductPage({ params }: PageProps) {
               <ReferenceBoxPicker product={product} boxes={boxes} phone={storeProfile.whatsapp} limit={quantity} />
             ) : held ? (
               <>
-                <p>{historicalPhotoNotice(product.slug) ?? "Confirme o preço e a quantidade por embalagem com a nossa equipe."}</p>
+                {inquiryPrice ? (
+                  <p><strong>{money(inquiryPrice)} por unidade</strong> · Pedido mínimo de 10 caixas. Confirme a quantidade por caixa pelo WhatsApp.</p>
+                ) : <p>{historicalPhotoNotice(product.slug) ?? "Confirme o preço e a quantidade por embalagem com a nossa equipe."}</p>}
                 <WhatsAppLink inquiry={shoppingItem} href={whatsappHref} className={`button whatsapp ${buyingStyles.consultDetail}`}>
                   Consultar estoque no WhatsApp
                 </WhatsAppLink>
