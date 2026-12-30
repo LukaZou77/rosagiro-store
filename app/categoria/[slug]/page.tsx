@@ -325,6 +325,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     priceRange !== "all" ? { key: "price", label: catalogPriceRanges[priceRange].label, href: catalogHref(categorySlug, { ...currentFilters, price: undefined }) } : null
   ].filter((item): item is { key: string; label: string; href: string } => Boolean(item));
   const filterCount = activeFilters.length;
+  const rostoLanding = categorySlug === "rosto" && page === 1 && filterCount === 0 && sort === "featured";
   const productCountLabel = filterCount ? "Produtos encontrados" : "Produtos no catálogo";
 
   return (
@@ -340,12 +341,12 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           itemListJsonLd(products.map((product) => ({ name: product.name, path: `/produto/${product.slug}` })))
         ]}
       />
-      <section className="catalog-header">
+      <section className="catalog-header" data-rosto-landing={rostoLanding || undefined}>
         <p className="eyebrow">Catálogo</p>
         <h1>{categoryTitle}</h1>
         <p>
           {categoryIntro}
-          {categorySlug === "rosto" && page === 1 && filterCount === 0 && sort === "featured" ? (
+          {rostoLanding ? (
             <> Veja <IntentLink className="catalog-guide-link" href="/guias/como-montar-pedido-misto-atacado">
               como montar um pedido misto no atacado
             </IntentLink>.</>

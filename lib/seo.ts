@@ -20,6 +20,7 @@ type ReviewedProductVolume = {
   brandSlug: string;
   original: string;
   replacement: string | null;
+  additionalNames?: readonly string[];
   allowPromotion?: boolean;
   netContent?: boolean;
 };
@@ -367,7 +368,7 @@ export function productJsonLd(product: CatalogProduct, canonicalSlug = product.s
     ? reviewedVolumes[canonicalSlug]
     : undefined;
   const matchedVolume = volumeReview && volumeReview.original === product.volume
-    && volumeReview.name === name
+    && (volumeReview.name === name || volumeReview.additionalNames?.includes(name))
     && volumeReview.brandSlug === product.brand.slug
     && (!product.promotionEnabled || volumeReview.allowPromotion === true)
     ? volumeReview

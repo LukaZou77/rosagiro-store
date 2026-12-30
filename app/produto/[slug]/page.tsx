@@ -11,6 +11,7 @@ import { Suspense } from "react";
 import { ReferenceBoxPicker, referenceInquiry } from "@/components/ReferenceBoxes";
 import { hasReferenceBoxes, referenceBoxes } from "@/lib/catalog-boxes";
 import { AddToCartButton } from "@/components/AddToCartButton";
+import { ScrollPurchaseBar } from "@/components/ScrollPurchaseBar";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { ProductCard } from "@/components/ProductCard";
 import { shouldDisplayProductBrand } from "@/components/ProductBrandDisplay";
@@ -318,6 +319,9 @@ export default async function ProductPage({ params }: PageProps) {
     family
   };
   const productStructuredData = family ? null : productJsonLd(product, canonicalSlug);
+  const compactInquiry = held && product.slug === "isis-mousse-de-limpeza-facial-acido-hialuronico-is104";
+  const scrollPurchase = product.slug === "pink-21-bruma-facial-com-vitamina-c-pk102";
+  const PurchaseBar = scrollPurchase ? ScrollPurchaseBar : "div";
   const variants = boxes?.available.flatMap(box => {
     const data = productJsonLd({
       ...product, name: product.name + " · " + box.sku.code + " (" + box.label + ")",
@@ -353,7 +357,7 @@ export default async function ProductPage({ params }: PageProps) {
           ])
         ]}
       />
-      <section className="product-detail">
+      <section className="product-detail" data-mobile-layout={compactInquiry ? "inquiry" : scrollPurchase ? "purchase" : undefined}>
         <div className="product-media">
           <ProductGallery images={gallery} productName={product.name} />
           {galleryState.count > 0 ? (
@@ -434,7 +438,7 @@ export default async function ProductPage({ params }: PageProps) {
                       Estoque sob consulta
                     </span>
                   ) : packageOrderable && packagePieces && packagePriceCents ? (
-                    <div className={buyingStyles.mobilePurchaseBar}>
+                    <PurchaseBar className={buyingStyles.mobilePurchaseBar}>
                       <div className={buyingStyles.mobilePackagePrice}>
                         <strong>{money(packagePriceCents)}</strong>
                         <small>por embalagem</small>
@@ -454,7 +458,7 @@ export default async function ProductPage({ params }: PageProps) {
                         wide
                       />
                       <ProductCartProgressSlot />
-                    </div>
+                    </PurchaseBar>
                   ) : (
                     <span className="button primary wide disabled" aria-disabled="true">
                       {packagePieces && packagePriceCents ? "Sem embalagem completa" : "Embalagem sob consulta"}

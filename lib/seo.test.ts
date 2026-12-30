@@ -533,8 +533,8 @@ test("catalog introductions keep complete purchasing and delivery instructions f
 
 test("reviewed product volumes change only the matched Product JSON-LD property", () => {
   const entries = Object.entries(reviewedProductVolumes);
-  assert.equal(entries.length, 1336);
-  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 1053);
+  assert.equal(entries.length, 1393);
+  assert.equal(entries.filter(([, entry]) => entry.replacement === null).length, 1072);
 
   const volumeProperty = (data: ReturnType<typeof productJsonLd>) =>
     data?.additionalProperty.find((entry) => entry.name === "Volume");
@@ -571,6 +571,19 @@ test("reviewed product volumes change only the matched Product JSON-LD property"
 
     assert.equal(data.additionalProperty.filter((p) => ["Volume", "Conteúdo líquido"].includes(p.name)).length,
       entry.replacement === null ? 0 : 1, slug);
+    if ("additionalNames" in entry) {
+      for (const exactName of entry.additionalNames) {
+        const variant = { ...product, name: exactName };
+        const matched = productJsonLd(variant);
+        assert.ok(matched);
+        assert.equal(volumeProperty(matched), undefined);
+        assert.equal(matched.additionalProperty.find(p => p.name === "Conteúdo líquido")?.value,
+          entry.replacement ?? undefined);
+        assert.equal(volumeProperty(productJsonLd({ ...variant, promotionEnabled: true }))?.value, entry.original);
+        assert.equal(volumeProperty(productJsonLd({ ...variant, name: exactName + " (new)" }))?.value, entry.original);
+      }
+    }
+
     const baseline = productJsonLd({ ...product, volume: "unreviewed volume" });
     assert.ok(baseline, slug);
     const withoutVolume = (row: NonNullable<typeof data>) => ({

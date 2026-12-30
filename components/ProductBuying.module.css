@@ -81,6 +81,7 @@
   gap: 8px;
 }
 
+.purchaseSlot,
 .mobilePurchaseBar {
   display: contents;
 }
@@ -123,6 +124,24 @@
 
   .mobilePurchaseBar > :is([role="alert"], [role="status"]) {
     grid-column: 1 / -1;
+  }
+
+  .purchaseSlot {
+    display: block;
+    min-width: 0;
+  }
+
+  .purchaseSlot:not([data-docked]) .mobilePurchaseBar {
+    position: static;
+    z-index: auto;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .purchaseSlot:not([data-docked]) .mobilePackagePrice {
+    display: none;
   }
 
   .mobilePackagePrice {
@@ -181,6 +200,12 @@
 
   .purchaseActions :global(.button) {
     min-height: 50px;
+  }
+}
+
+@media (max-width: 679px) and (max-height: 759px) {
+  :global(.product-detail[data-mobile-layout="purchase"]) .packagePrice {
+    padding: 7px 8px;
   }
 }
 

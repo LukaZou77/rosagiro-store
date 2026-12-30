@@ -806,3 +806,110 @@ nav.mobile-tabs a[aria-current="page"]::before { display: none; }
   }
   .product-grid .product-card:is(:hover, :active) { transform: none; }
 }
+
+/* Keep the single source board intact and the original link on one row. */
+@media (max-width: 679px) {
+  .product-detail[data-mobile-layout] { row-gap: 4px; padding-top: 8px; }
+  .product-detail[data-mobile-layout] .single-image { padding-block: 4px; }
+  .product-detail[data-mobile-layout] .single-image .product-gallery-board-meta { grid-column: 1 / -1; }
+  .product-detail[data-mobile-layout] .single-image .source-board-main {
+    max-height: clamp(140px, 100svh - 616px - env(safe-area-inset-bottom, 0px), 300px);
+  }
+  .product-detail[data-mobile-layout] .product-info h1 {
+    font-size: clamp(1.375rem, 6.4vw, 1.72rem);
+    line-height: 1.12;
+  }
+  .product-detail[data-mobile-layout] .purchase-panel { margin-top: 8px; gap: 8px; }
+  .product-detail[data-mobile-layout="inquiry"] .purchase-panel-heading {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+  .product-detail[data-mobile-layout="inquiry"] .purchase-panel .button.whatsapp {
+    font-size: .9375rem;
+    scroll-margin-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* On short phones put the original-photo link beside the board, outside the image. */
+@media (max-width: 679px) and (max-height: 759px) {
+  .product-detail[data-mobile-layout] .single-image .board-viewer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .product-detail[data-mobile-layout] .single-image .source-board-main {
+    grid-area: 1 / 1;
+    aspect-ratio: 1;
+    max-height: clamp(100px, 100svh - 520px - env(safe-area-inset-bottom, 0px), 192px);
+  }
+  .product-detail[data-mobile-layout] .single-image .product-gallery-board-meta { grid-area: 1 / 2; }
+  .product-detail[data-mobile-layout] .purchase-panel { padding: 8px; gap: 6px; }
+  .product-detail[data-mobile-layout="purchase"] .purchase-panel-heading { flex-wrap: wrap; gap: 2px; }
+  .product-detail[data-mobile-layout="purchase"] .purchase-panel-heading > span { font-size: .6875rem; }
+  .product-detail[data-mobile-layout="purchase"] .purchase-panel-heading .stock-text { font-size: .875rem; }
+  .product-detail[data-mobile-layout="inquiry"] .purchase-panel p { font-size: .9375rem; line-height: 1.35; }
+}
+
+/* Leave the primary action above the bottom navigation on very short phones. */
+@media (max-width: 679px) and (max-height: 620px) {
+  .product-detail[data-mobile-layout] { padding-top: 3px; }
+  .product-detail[data-mobile-layout] .single-image .source-board-main {
+    max-height: clamp(78px, 100svh - 490px - env(safe-area-inset-bottom, 0px), 100px);
+  }
+  .product-detail[data-mobile-layout] .purchase-panel { margin-top: 4px; gap: 4px; }
+  .product-detail[data-mobile-layout="purchase"] .purchase-panel-heading > span { display: none; }
+}
+
+/* Desktop already has a single form combining search, filters and sort. */
+@media (min-width: 960px) {
+  .catalog-header[data-rosto-landing] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 34%);
+    column-gap: 36px;
+    align-items: center;
+    padding-block: 24px 8px;
+  }
+  .catalog-header[data-rosto-landing] :is(.catalog-quick-search, .catalog-summary-strip > span:last-child),
+  .catalog-header[data-rosto-landing] + .catalog-layout :is(.catalog-filter-topbar, .catalog-result-hint) {
+    display: none;
+  }
+  .catalog-header[data-rosto-landing] > :is(h1, p) { grid-column: 1; max-width: 76ch; }
+  .catalog-header[data-rosto-landing] h1 { font-size: clamp(2rem, 2.8vw, 2.75rem); }
+  .catalog-header[data-rosto-landing] .catalog-service-bar {
+    grid-area: 2 / 2 / 4;
+    margin: 0;
+    align-self: start;
+  }
+  .catalog-header[data-rosto-landing] .catalog-service-bar > span:first-child {
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: .875rem;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+  .catalog-header[data-rosto-landing] .catalog-summary-strip {
+    grid-area: 1 / 2;
+    margin: 0 0 8px;
+  }
+  .catalog-header[data-rosto-landing] .catalog-summary-strip span {
+    min-height: 0;
+    padding: 0 12px 0 0;
+    border: none;
+    background: none;
+  }
+  .catalog-header[data-rosto-landing] + .catalog-layout .catalog-results-bar {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .catalog-header[data-rosto-landing] + .catalog-layout .category-pills {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .catalog-header[data-rosto-landing] + .catalog-layout .category-pills a {
+    font-size: .875rem;
+    padding-inline: 10px;
+  }
+}
