@@ -481,6 +481,22 @@ model AdminNotification {
   @@index([notificationType, createdAt])
 }
 
+// A private, immutable quotation. No customer or checkout data belongs in the draft.
+model AssistedProposal {
+  token         String   @id
+  lines         Json
+  subtotalCents Int
+  pieces        Int
+  lineCount     Int
+  enabled       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  orderNumber   String?  @unique
+
+  @@index([createdAt])
+}
+
 model CheckoutAttempt {
   id          String   @id @db.VarChar(36)
   requestHash String   @db.VarChar(64)

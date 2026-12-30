@@ -1,6 +1,6 @@
 import type { Prisma } from "@/src/generated/prisma/client";
 import Link from "next/link";
-import { Download, Filter, Search } from "lucide-react";
+import { Download, Filter, Link2, Search } from "lucide-react";
 import { updateOrderStatusAction } from "@/app/admin/order-actions";
 import { AdminShell } from "@/components/AdminShell";
 import { AdminProductSubmitButton } from "@/components/AdminProductSubmitButton";
@@ -121,6 +121,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
         <h1>{t("Pedidos", "订单")}</h1>
         <p>{t("Busque clientes, confira pagamentos e atualize a etapa operacional sem alterar o estoque automaticamente.", "搜索客户、核对付款并更新订单状态；系统不会自动修改库存。")}</p>
         <div className="admin-actions">
+          <Link className="button primary" href="/admin/propostas" prefetch={false}><Link2 size={16} />{t("Montar pedido por link", "代客选品 · 专属链接")}</Link>
           {jtEnabled ? <Link className="button secondary" href="/admin/frete" prefetch={false}>{t("Fretes J&T", "J&T 运费统计")}</Link> : null}
           <Link className="button secondary" href="/admin/pedidos/exportar-conversoes" prefetch={false}><Download size={15} />{t("CSV Google Ads (histórico pago)", "Google Ads CSV（历史实收）")}</Link>
         </div>

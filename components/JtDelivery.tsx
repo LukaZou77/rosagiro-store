@@ -32,7 +32,7 @@ type QuoteState = { request: object; quote: ReviewedFreight | null; started: num
 // Only the CEP is remembered in this tab. The amount is always read from the
 // server for the current cart, and is checked again by the order transaction.
 export function useJtRate(enabled: boolean, cep: string, cart: Cart, subtotal: number,
-  firstQuoteRef?: RefObject<EarlyQuote | null>) {
+  firstQuoteRef?: RefObject<EarlyQuote | null>, proposalToken?: string) {
   const [reply, setReply] = useState<QuoteState | null>(null);
   const sentAttempt = useRef(0);
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +40,7 @@ export function useJtRate(enabled: boolean, cep: string, cart: Cart, subtotal: n
   const digits = cepDigits(cep);
   const items = JSON.stringify(cart);
   const request = useMemo(() => enabled && digits.length === 8 && subtotal > 0
-    ? { digits, items, subtotal, attempt } : null, [enabled, digits, items, subtotal, attempt]);
+    ? { digits, items, subtotal, attempt, proposalToken } : null, [enabled, digits, items, subtotal, attempt, proposalToken]);
   useEffect(() => {
     if (!request) return;
     const controller = new AbortController();
@@ -50,6 +50,7 @@ export function useJtRate(enabled: boolean, cep: string, cart: Cart, subtotal: n
     const force = request.attempt !== sentAttempt.current;
     sentAttempt.current = request.attempt;
     const body = { cep: digits, items: JSON.parse(items), reviewedSubtotalCents: subtotal,
+      ...(request.proposalToken ? { proposalToken: request.proposalToken } : {}),
       ...(force ? { forceRequote: true } : {}) };
     const take = force ? null : firstQuoteRef?.current;
     if (firstQuoteRef) firstQuoteRef.current = null;
@@ -82,7 +83,9 @@ export function useJtRate(enabled: boolean, cep: string, cart: Cart, subtotal: n
       if (!jtQuoteCurrent(started, Date.now())) return check();
       setReply({ request, quote, started });
     };
-    try { sessionStorage.setItem(cepKey, digits); } catch { /* Storage is optional. */ }
+    if (!request.proposalToken) {
+      try { sessionStorage.setItem(cepKey, digits); } catch { /* Storage is optional. */ }
+    }
     const response = early?.pending ??
       postStoreJson<unknown>("/api/shipping/quote", body, controller.signal);
     void response
@@ -105,10 +108,11 @@ export function useJtRate(enabled: boolean, cep: string, cart: Cart, subtotal: n
   return { quote, loading, manual: !!request && !loading && !quote, retry, digits, validForSubmission };
 }
 
-export function useDeliveryCep(onRestore?: (cep: string) => void) {
+export function useDeliveryCep(onRestore?: (cep: string) => void, remember = true) {
   const [cep, setCep] = useState("");
   const edited = useRef(false);
   useEffect(() => {
+    if (!remember) return;
     const restored = (event: PageTransitionEvent) => {
       if (!event.persisted || onRestore) return;
       setCep(savedDeliveryCep());
@@ -124,16 +128,17 @@ export function useDeliveryCep(onRestore?: (cep: string) => void) {
       clearTimeout(timer);
       window.removeEventListener("pageshow", restored);
     };
-  }, [onRestore]);
+  }, [onRestore, remember]);
   const update = useCallback((value: string) => {
     edited.current = true;
     setCep(formatCep(value));
+    if (!remember) return;
     const digits = cepDigits(value);
     try {
       if (digits.length === 8) sessionStorage.setItem(cepKey, digits);
       else sessionStorage.removeItem(cepKey);
     } catch { /* Optional. */ }
-  }, []);
+  }, [remember]);
   return { cep, update };
 }
 

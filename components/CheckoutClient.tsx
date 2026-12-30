@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { JtDelivery, JtDeliverySupport, savedDeliveryCep, useDeliveryCep, useJtRate } from "./JtDelivery";
 import { DeliveryChoice, useDeliveryMode, chooseDelivery, deliveryName, savedDeliveryMode } from "./DeliveryChoice";
 import { AssistedTransfer } from "@/components/AssistedTransfer";
-import { cartLineKey, readCart, recordPackages, useCart, writeCart } from "@/components/CartCount";
+import { cartLineKey, readCart, recordPackages, useCart, writeCart, type CartLine } from "@/components/CartCount";
 import { checking, useChecking } from "@/components/PendingAdditions";
 import { CartCompletionRecommendations } from "@/components/CartCompletionRecommendations";
 import { CopyOrderNumber } from "@/components/CopyOrderNumber";
@@ -21,25 +21,15 @@ import { postCartReview } from "@/lib/jt-client-summary";
 import type { EarlyQuote } from "@/lib/early-cart";
 import { isStoreSalesLot } from "@/lib/store-sales-lot";
 import {
-  cartAfterCheckout,
-  confirmCheckoutRecovery,
-  checkoutRecoveryRequest,
-  getCheckoutRecovery,
-  getServerCheckoutRecovery,
-  saveCheckoutRecovery,
-  clearCheckoutRecovery,
-  startSharedCheckoutAttempt,
-  submitCheckoutAttempt,
-  subscribeCheckoutRecovery,
-  withCheckoutRecoveryLock,
-  type CheckoutAttempt
+  cartAfterCheckout, cartRecoveryStore, getServerCheckoutRecovery, proposalRecoveryStore,
+  submitCheckoutAttempt, type CheckoutAttempt
 } from "@/lib/checkout-attempt-client";
 import { CheckoutInProgress } from "@/lib/checkout-browser-store";
 import { cepDigits, formatCep, lookupCep } from "@/lib/cep";
 import { cleanCustomerName, normalizeBrazilWhatsapp } from "@/lib/customer-session";
 import { money } from "@/lib/money";
 import { checkoutPaymentActionHeader, checkoutPaymentProviderHeader, checkoutPaymentStatusHeader, paymentMethodsForCheckout, type PaymentMethodValue } from "@/lib/payments";
-import { separateFreightNotice } from "@/lib/freight-policy";
+import { separateFreightNotice, type DeliveryMode } from "@/lib/freight-policy";
 import { orderTrackingPath, siteConfig } from "@/lib/site-config";
 import { buildCartWhatsAppHref, buildGeneralWhatsAppHref, buildWhatsAppBaseHref } from "@/lib/whatsapp";
 import { checkoutPriceChangedNotice } from "@/lib/wholesale-order";
@@ -129,24 +119,82 @@ function stepIndex(step: CheckoutStep) {
   return checkoutStepOrder.indexOf(step);
 }
 
-export function CheckoutClient({
-  trustSignals,
-  jtEnabled = false,
-  allowCreditCard = true
-}: {
+type CheckoutOptions = {
   trustSignals: string[];
   testPayments: boolean;
   jtEnabled?: boolean;
   previewOnly?: boolean;
   allowCreditCard?: boolean;
-}) {
-  const whatsappPhone = useWhatsAppPhone();
+};
+
+type Proposal = { token: string; summary: CartSummary; onBack: () => void };
+type RecoveryOnly = { token: string; fallback: ReactNode; summary?: never };
+
+export function CheckoutClient({ proposal, ...options }: CheckoutOptions & { proposal?: Proposal }) {
+  return proposal
+    ? <ProposalCheckout key={proposal.token} {...options} proposal={proposal} />
+    : <CartCheckout {...options} />;
+}
+
+function CartCheckout(options: CheckoutOptions) {
   const cart = useCart();
-  const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
   const checkingAdd = useChecking();
+  const mode = useDeliveryMode(!!options.jtEnabled);
+  return <CheckoutForm {...options} cart={cart} checkingAdd={checkingAdd} mode={mode}
+    chooseDelivery={chooseDelivery} recoveryStore={cartRecoveryStore} />;
+}
+
+// A consumed link may have lost its first response. Only the browser holding
+// the matching recovery record can verify that order, never start a new one.
+export function ProposalCheckoutRecovery({ token, fallback, ...options }: CheckoutOptions & RecoveryOnly) {
+  return <ProposalCheckout key={token} {...options} proposal={{ token, fallback }} />;
+}
+
+function ProposalCheckout({ proposal, ...options }: CheckoutOptions & { proposal: Proposal | RecoveryOnly }) {
+  const [store, setStore] = useState<typeof cartRecoveryStore | null>();
+  const [mode, setMode] = useState<DeliveryMode>("JT");
+  const cart = useMemo(() => proposal.summary?.lines.map(({ slug, quantity }) => ({ slug, quantity })) ?? [], [proposal.summary]);
+  useEffect(() => {
+    let active = true;
+    void proposalRecoveryStore(proposal.token).then(
+      next => { if (active) setStore(next); },
+      () => { if (active) setStore(null); }
+    );
+    return () => { active = false; };
+  }, [proposal.token]);
+  if (store === undefined) return <p role="status">Verificando seu pedido…</p>;
+  if (!store) return "fallback" in proposal ? proposal.fallback : (
+    <section className="checkout-shell empty-checkout-shell">
+      <div className="cart-panel empty-checkout-card">
+        <p role="alert">{recoveryUnavailableMessage}</p>
+        <button type="button" className="button secondary" onClick={proposal.onBack}>Voltar aos produtos</button>
+      </div>
+    </section>
+  );
+  return <CheckoutForm {...options} proposal={proposal} cart={cart} checkingAdd={false}
+    mode={mode} chooseDelivery={setMode} recoveryStore={store} />;
+}
+
+function CheckoutForm({
+  trustSignals, jtEnabled = false, allowCreditCard = true, previewOnly: proposalPreview,
+  cart, checkingAdd, mode, chooseDelivery, recoveryStore, proposal
+}: CheckoutOptions & {
+  cart: CartLine[];
+  checkingAdd: boolean;
+  mode: DeliveryMode;
+  chooseDelivery: (mode: DeliveryMode) => void;
+  recoveryStore: typeof cartRecoveryStore;
+  proposal?: Proposal | RecoveryOnly;
+}) {
+  const {
+    getCheckoutRecovery, subscribeCheckoutRecovery, saveCheckoutRecovery, clearCheckoutRecovery,
+    confirmCheckoutRecovery, startSharedCheckoutAttempt, withCheckoutRecoveryLock, checkoutRecoveryRequest
+  } = recoveryStore;
+  const whatsappPhone = useWhatsAppPhone();
+  const cartKey = useMemo(() => JSON.stringify(cart), [cart]);
   const { customer, requireCustomerSession } = useCustomerSession();
   const testPayments = false;
-  const previewOnly = false;
+  const previewOnly = Boolean(proposal && proposalPreview);
   const [contact, setContact] = useState(emptyContact);
   const [contactTouched, setContactTouched] = useState({ name: false, phone: false });
   const [activeStep, setActiveStep] = useState<CheckoutStep>("contact");
@@ -206,8 +254,8 @@ export function CheckoutClient({
       setCepMessage("Buscando CEP...");
     }
     setAddress(current => current.cep ? current : { ...current, cep });
-  }, [jtEnabled]);
-  const delivery = useDeliveryCep(restoreCep);
+  }, [jtEnabled, getCheckoutRecovery]);
+  const delivery = useDeliveryCep(restoreCep, !proposal);
   const addressAutocompleteController = useRef<AbortController | null>(null);
   const addressDetailsController = useRef<AbortController | null>(null);
   const selectedAddressSearch = useRef("");
@@ -286,7 +334,7 @@ export function CheckoutClient({
   }, [paymentHref, openingPayment]);
 
   useEffect(() => {
-    if (!cart.length) {
+    if (proposal || !cart.length) {
       return;
     }
 
@@ -309,15 +357,16 @@ export function CheckoutClient({
       });
 
     return () => controller.abort();
-  }, [cart, cartKey, summaryRetry, jtEnabled]);
+  }, [cart, cartKey, summaryRetry, jtEnabled, proposal, getCheckoutRecovery]);
 
   function refreshDelivery() {
+    if (proposal) return rate.retry();
     setSummaryState(null);
     setSummaryError(null);
     setSummaryRetry(current => current + 1);
   }
 
-  const summary = cart.length && summaryState?.key === cartKey ? summaryState.data : null;
+  const summary = proposal ? proposal.summary : cart.length && summaryState?.key === cartKey ? summaryState.data : null;
   const summaryLoadError = cart.length && summaryError?.key === cartKey ? summaryError.message : "";
   const summaryLoading = cart.length > 0 && !summary && !summaryLoadError;
   const items = useMemo(
@@ -333,12 +382,11 @@ export function CheckoutClient({
       .filter(method => !jtEnabled || !testPayments || method.value === "SIMULATED"),
     [testPayments, allowCreditCard, jtEnabled]
   );
-  const mode = useDeliveryMode(jtEnabled);
   const shipping = jtEnabled && mode === "JT";
   const collecting = jtEnabled && !shipping;
   const addressTitle = collecting ? "Endereço de cadastro" : siteConfig.checkout.steps.address.title;
   const totalLabel = collecting ? "Total dos produtos" : "Total com frete";
-  const rate = useJtRate(shipping && packageReady && !recovery, address.cep, cart, subtotal, summaryRate);
+  const rate = useJtRate(shipping && packageReady && !recovery, address.cep, cart, subtotal, summaryRate, proposal?.token);
   const [acceptedDelivery, setAcceptedDelivery] = useState<string | null>(null);
   const currentDelivery = shipping && rate.quote
     ? JSON.stringify([mode, rate.quote.cep, rate.quote.freteCentavos, rate.quote.prazoDias, subtotal, cart])
@@ -376,8 +424,8 @@ export function CheckoutClient({
     [items]
   );
   const checkoutWhatsAppHref = useMemo(
-    () => buildCartWhatsAppHref(checkoutWhatsAppItems, subtotal, whatsappPhone, summary?.lines),
-    [checkoutWhatsAppItems, subtotal, whatsappPhone, summary?.lines]
+    () => proposal ? recoveryWhatsAppHref : buildCartWhatsAppHref(checkoutWhatsAppItems, subtotal, whatsappPhone, summary?.lines),
+    [proposal, recoveryWhatsAppHref, checkoutWhatsAppItems, subtotal, whatsappPhone, summary?.lines]
   );
   const contactValue = useMemo(
     () => ({
@@ -438,7 +486,7 @@ export function CheckoutClient({
     unlocked: index === 0 || checkoutStepOrder.slice(0, index).every((previousStep) => stepComplete[previousStep])
   }));
   const paysOnline = !previewOnly && paymentAvailable && paymentMethod !== "SIMULATED" && allowCreditCard;
-  const submitLabel = paysOnline ? siteConfig.checkout.finalCta : "Criar pedido";
+  const submitLabel = previewOnly ? "Só conferência" : paysOnline ? siteConfig.checkout.finalCta : "Criar pedido";
   const mobileCheckoutActionLabel =
     activeStep === "payment" ? submitLabel : siteConfig.checkout.nextCta;
   const hideMobileCheckoutBar = mobileFieldFocused && mobileKeyboardOpen !== false;
@@ -468,9 +516,9 @@ export function CheckoutClient({
   }, []);
 
   useEffect(() => {
-    if (!recoveryReady || recovery || !items.length || !minimumReached || !packageReady || customer) return;
+    if (proposal || !recoveryReady || recovery || !items.length || !minimumReached || !packageReady || customer) return;
     requireCustomerSession({ intent: "checkout", onSuccess: prefillContactFromCustomer });
-  }, [customer, items.length, minimumReached, packageReady, prefillContactFromCustomer, recovery, recoveryReady, requireCustomerSession]);
+  }, [proposal, customer, items.length, minimumReached, packageReady, prefillContactFromCustomer, recovery, recoveryReady, requireCustomerSession]);
 
   function updateContact(field: ContactField, value: string) {
     setContact((current) => ({ ...current, [field]: value }));
@@ -693,7 +741,7 @@ export function CheckoutClient({
   }
 
   const syncRestoredCheckout = useEffectEvent(() => {
-    if (!jtEnabled || submittingRef.current || getCheckoutRecovery().recovery) return;
+    if (proposal || !jtEnabled || submittingRef.current || getCheckoutRecovery().recovery) return;
     const toDelivery = savedDeliveryMode() === "JT";
     const saved = savedDeliveryCep();
     const changedCep = toDelivery && (saved || currentCepDigits.current.length === 8) &&
@@ -1047,7 +1095,7 @@ export function CheckoutClient({
         // SIMULATED also represents assisted bank transfers in the live store.
         // On a retry, resolve shared attempts without creating a new payment.
         const verifyOnly = !payload && pending.status === "pending" &&
-          (localSimulation || (pending.shared && pending.attempt.paymentMethod === "SIMULATED"));
+          ((proposal && "fallback" in proposal) || localSimulation || (pending.shared && pending.attempt.paymentMethod === "SIMULATED"));
         const request = pending.status === "resume" ? {
           checkoutAttemptId: pending.reference.attemptId, checkoutRecoveryKey: pending.reference.checkoutRecoveryKey
         }
@@ -1056,7 +1104,9 @@ export function CheckoutClient({
           setError(recoveryVerificationUnavailableMessage);
           return;
         }
-        const result = await submitCheckoutAttempt(request);
+        // Attach the bearer only in transit. Keep it out of browser recovery records.
+        const result = await submitCheckoutAttempt(proposal && "items" in request
+          ? { ...request, proposalToken: proposal.token } : request);
 
         if (result.status === "unknown") return;
         if (result.status === "conflict") {
@@ -1112,13 +1162,15 @@ export function CheckoutClient({
         setFreightSeparateAccepted(false);
         setPaymentMethod("PIX");
         setActiveStep("contact");
-        try {
-          const currentCart = readCart();
-          const orderedItems = pending.status === "resume" ? pending.reference.items : pending.attempt.items;
-          const remainingCart = cartAfterCheckout(currentCart, orderedItems);
-          if (remainingCart.length < currentCart.length) writeCart(remainingCart);
-        } catch {
-          setCartCleanupFailed(true);
+        if (!proposal) {
+          try {
+            const currentCart = readCart();
+            const orderedItems = pending.status === "resume" ? pending.reference.items : pending.attempt.items;
+            const remainingCart = cartAfterCheckout(currentCart, orderedItems);
+            if (remainingCart.length < currentCart.length) writeCart(remainingCart);
+          } catch {
+            setCartCleanupFailed(true);
+          }
         }
         await confirmCheckoutRecovery(write, result.order, sharedAttemptId);
         // Only the tab submitting a new order navigates. Back, reload and retries stay on the receipt.
@@ -1145,7 +1197,7 @@ export function CheckoutClient({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (checking()) {
+    if (!proposal && checking()) {
       setError("Aguarde a confirmação dos itens no carrinho.");
       return;
     }
@@ -1168,7 +1220,7 @@ export function CheckoutClient({
       if (!validateCheckoutStep(step)) return;
     }
 
-    if (!customer) {
+    if (!proposal && !customer) {
       setError("Informe seu nome e número de WhatsApp para continuar a compra aqui no site.");
       requireCustomerSession({ intent: "checkout", onSuccess: prefillContactFromCustomer });
       return;
@@ -1261,7 +1313,7 @@ export function CheckoutClient({
                 <Link className={`button ${canVerifyMercadoPago || canContinueLocalPayment || assistedTransfer ? "secondary" : "primary"}`} href={orderHref} prefetch={false}>
                   Ver detalhes do pedido
                 </Link>
-                {cart.length ? (
+                {!proposal && cart.length ? (
                   <button type="button" className="button secondary" onClick={startAnotherCheckout}>
                     Iniciar outro pedido
                   </button>
@@ -1301,6 +1353,21 @@ export function CheckoutClient({
         <aside className="summary-panel">
           <StoreTrustSignals signals={trustSignals} compact />
         </aside>
+      </section>
+    );
+  }
+
+  if (proposal && "fallback" in proposal) {
+    return recoveryReady ? proposal.fallback : <p role="status">Verificando seu pedido…</p>;
+  }
+  if (proposal && (!packageReady || !minimumReached || !items.length || items.length !== cart.length)) {
+    return (
+      <section className="checkout-shell empty-checkout-shell">
+        <div className="cart-panel empty-checkout-card">
+          <h1>Revise os produtos do pedido.</h1>
+          <p role="alert">{summary?.orderLimitNotice || "Confira os itens com a nossa equipe antes de continuar."}</p>
+          <button className="button primary" type="button" onClick={proposal.onBack}>Voltar aos produtos</button>
+        </div>
       </section>
     );
   }
@@ -1476,13 +1543,17 @@ export function CheckoutClient({
         onCompositionEnd={() => { composingRef.current = false; }}
         noValidate
       >
-        <p className="eyebrow">Pedido de atacado RosaGiro</p>
+        {proposal ? (
+          <button type="button" className="button secondary" onClick={proposal.onBack} disabled={submitting}>
+            ← Voltar aos produtos
+          </button>
+        ) : <p className="eyebrow">Pedido de atacado RosaGiro</p>}
         <h1>Entrega e pagamento</h1>
         <p>{"A equipe da RosaGiro confirma a disponibilidade dos itens após o pedido."}</p>
         {jtEnabled && (
           <DeliveryChoice mode={mode} disabled={submitting} onChange={next => {
             if (next === mode || submitting) return;
-            if ((next === "JT") !== shipping) switchAddress(next === "JT", drafts.current.delivery?.cep ?? savedDeliveryCep());
+            if ((next === "JT") !== shipping) switchAddress(next === "JT", drafts.current.delivery?.cep ?? (proposal ? "" : savedDeliveryCep()));
             chooseDelivery(next);
             setError("");
             setStepError(null);
@@ -1725,6 +1796,7 @@ export function CheckoutClient({
                 <span>Concordo que o frete será pago à parte, após eu aprovar a cotação.</span>
               </label>
             </div>}
+            {previewOnly && <p role="status">Pagamento ainda não liberado. A conferência não cria um pedido.</p>}
             {!previewOnly && !paymentAvailable && (
               <p className="cep-status warning" role="alert">
                 {"Confirme uma forma de pagamento disponível para continuar."}
@@ -1770,7 +1842,12 @@ export function CheckoutClient({
       <aside className="summary-panel">
         <div className="summary-block">
           <h2>Resumo</h2>
-          {items.map((item) => (
+          {proposal ? (
+            <div style={{ alignItems: "center", flexWrap: "wrap" }}>
+              <span>{items.length} {items.length === 1 ? "produto" : "produtos"} · {items.reduce((sum, line) => sum + line.quantity, 0)} un.</span>
+              <button type="button" className="button secondary" disabled={submitting} onClick={proposal.onBack}>Conferir itens</button>
+            </div>
+          ) : items.map((item) => (
             <div key={cartLineKey({ slug: item.slug })}>
               <span>
                 {item.packageCount} {item.referenceUnit === "lote" ? (item.packageCount === 1 ? "lote" : "lotes") : item.packageCount === 1 ? "embalagem" : "embalagens"} · {item.quantity} un. · {item.name}
@@ -1796,7 +1873,7 @@ export function CheckoutClient({
         </div>
         <MinimumOrderNotice subtotalCents={subtotal} compact />
         <StoreTrustSignals signals={trustSignals} compact />
-        <CartCompletionRecommendations
+        {!proposal && <CartCompletionRecommendations
           compact
           recommendations={recommendations}
           title={
@@ -1809,10 +1886,10 @@ export function CheckoutClient({
               ? siteConfig.productConversion.completionReachedBody
               : siteConfig.productConversion.completionBody
           }
-        />
+        />}
         {rate.manual ? <JtDeliverySupport className="button secondary wide" cep={rate.digits} lines={items} /> :
         <WhatsAppLink href={checkoutWhatsAppHref} className="button secondary wide">
-          {siteConfig.whatsapp.cartCta}
+          {proposal ? "Falar com a equipe no WhatsApp" : siteConfig.whatsapp.cartCta}
         </WhatsAppLink>}
       </aside>
       <div className={hideMobileCheckoutBar ? "mobile-checkout-bar editing" : "mobile-checkout-bar"} aria-label="Resumo rápido do checkout">

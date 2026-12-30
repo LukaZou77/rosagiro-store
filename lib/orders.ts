@@ -1,3 +1,5 @@
+import { reviewProposal } from "@/lib/proposal-store";
+import { isProposalToken } from "@/lib/proposal-core";
 import { productDisplayName } from "@/lib/display-text";
 import "server-only";
 
@@ -57,6 +59,7 @@ export type CartInput = {
 };
 
 export type CheckoutInput = {
+  proposalToken?: string;
   items: CartInput[];
   reviewedSubtotalCents: number;
   customer: {
@@ -229,7 +232,8 @@ export function parseCheckoutPayload(payload: unknown): CheckoutInput {
       reviewedSubtotalCents <= 0 || reviewedSubtotalCents > MAX_WHOLESALE_ORDER_TOTAL_CENTS) {
     throw new OrderError("Atualize a página do checkout e confira o total antes de finalizar.");
   }
-  return { items, reviewedSubtotalCents, customer: { ...customer, cpf: document.number }, address, ...delivery, paymentMethod, attribution };
+  if ("proposalToken" in data && !isProposalToken(data.proposalToken)) throw new OrderError("Proposta inválida.", 400);
+  return { ...(data.proposalToken ? {proposalToken:data.proposalToken} : {}), items, reviewedSubtotalCents, customer: { ...customer, cpf: document.number }, address, ...delivery, paymentMethod, attribution };
 }
 
 function makeOrderNumber() {
@@ -238,14 +242,7 @@ function makeOrderNumber() {
   return `RG-${stamp}-${suffix}`;
 }
 
-export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt) {
-  // External/cache lookups must not hold a database transaction connection.
-  const addressMatch = await validateCheckoutAddress(input.address);
-  const gatewayPayment = isMercadoPagoMode(paymentModeForEnvironment()) &&
-    (input.paymentMethod === "PIX" || input.paymentMethod === "CREDIT_CARD");
-  const pixAccount = input.paymentMethod === "PIX" && !gatewayPayment ? getPublicPixPaymentAccount(await getStoreProfile()) : null;
-  const result = await runCheckoutCreation(attempt, async (tx) => {
-  const { deliveryMode, freight } = reviewedDelivery(input, input.address.cep, true);
+async function reviewCatalogLines(tx: Prisma.TransactionClient, input:CheckoutInput) {
   const slugs = [...new Set(input.items.map((item) => boxParent(item.slug)))];
   // Prisma reads sibling includes concurrently. Keep one include and await the
   // other batches separately on the checkout transaction's single pg connection.
@@ -312,6 +309,40 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     };
   });
 
+  return {
+    profiles: profilesFor(input.items, productBySlug),
+    orderLines: lines.map((line) => ({
+      productId: line.product.id,
+      productSkuId: line.sku?.id ?? null,
+      productSlug: line.product.slug,
+      productName: line.product.name,
+      productBrand: line.product.brand.name,
+      productImage: line.product.image,
+      productSkuName: line.sku?.name ?? null,
+      productSkuCode: line.sku?.code ?? null,
+      unitPriceCents: line.priceCents,
+      quantity: line.quantity,
+      packagePieces: line.packagePieces,
+      packageCount: line.packageCount,
+      packagePriceCents: line.packagePriceCents,
+      lineTotalCents: line.lineTotalCents
+    }))
+  };
+}
+
+export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt) {
+  // External/cache lookups must not hold a database transaction connection.
+  const addressMatch = await validateCheckoutAddress(input.address);
+  const gatewayPayment = isMercadoPagoMode(paymentModeForEnvironment()) &&
+    (input.paymentMethod === "PIX" || input.paymentMethod === "CREDIT_CARD");
+  const pixAccount = input.paymentMethod === "PIX" && !gatewayPayment ? getPublicPixPaymentAccount(await getStoreProfile()) : null;
+  const result = await runCheckoutCreation(attempt, async (tx) => {
+  const { deliveryMode, freight } = reviewedDelivery(input, input.address.cep, true);
+  const reviewed = input.proposalToken
+    ? await reviewProposal(input.proposalToken, input.items, input.reviewedSubtotalCents, tx)
+    : await reviewCatalogLines(tx, input);
+  if (!reviewed) throw new OrderError("Esta proposta não está disponível para pagamento. Solicite uma revisão ao atendimento.", 409);
+  const lines = reviewed.orderLines;
   const subtotal = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
   if (subtotal > MAX_WHOLESALE_ORDER_TOTAL_CENTS) throw new OrderError(wholesaleOrderTotalLimitNotice);
   if (subtotal !== input.reviewedSubtotalCents) throw new OrderError(checkoutPriceChangedNotice, 422);
@@ -325,7 +356,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
   // All keys (including #ref-* choices), pack sizes and quantities passed resolveBox above.
   // Only the winning attempt can reprice. Replays use the saved quote and payment.
   const shippingQuote = freight
-    ? await quoteReviewedFreight(freight, input.items, subtotal, profilesFor(input.items, productBySlug))
+    ? await quoteReviewedFreight(freight, input.items, subtotal, reviewed.profiles)
     : isCollectionStatus(deliveryMode) ? collectionForOrder(deliveryMode, subtotal) : separateFreightForOrder();
   const total = totalCents(subtotal, discount, shippingQuote.shippingCents);
   if (total > MAX_WHOLESALE_ORDER_TOTAL_CENTS) throw new OrderError(wholesaleOrderTotalLimitNotice);
@@ -383,22 +414,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
       utmTerm: input.attribution?.utmTerm || null,
       utmContent: input.attribution?.utmContent || null,
       items: {
-        create: lines.map((line) => ({
-          productId: line.product.id,
-          productSkuId: line.sku?.id ?? null,
-          productSlug: line.product.slug,
-          productName: line.product.name,
-          productBrand: line.product.brand.name,
-          productImage: line.product.image,
-          productSkuName: line.sku?.name ?? null,
-          productSkuCode: line.sku?.code ?? null,
-          unitPriceCents: line.priceCents,
-          quantity: line.quantity,
-          packagePieces: line.packagePieces,
-          packageCount: line.packageCount,
-          packagePriceCents: line.packagePriceCents,
-          lineTotalCents: line.lineTotalCents
-        }))
+        create: lines
       },
       payment: {
         create: {
@@ -413,6 +429,14 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     },
     select: checkoutOrderSelect
   });
+  if (input.proposalToken) {
+    // Roll back the entire transaction (including the newly created order) on a lost claim.
+    const claimed = await tx.assistedProposal.updateMany({
+      where:{token:input.proposalToken,enabled:true,revokedAt:null,orderNumber:null,expiresAt:{gt:new Date()}},
+      data:{orderNumber:order.orderNumber}
+    });
+    if (claimed.count !== 1) throw new Error("Proposal claim failed");
+  }
   return order;
   }, (error) => error instanceof OrderError ? { message: error.message, status: error.status } : null);
   if (result.created) {

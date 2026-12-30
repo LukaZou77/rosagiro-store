@@ -30,6 +30,18 @@ export async function POST(request: Request) {
     try {
       const input = await boundedJson(request);
       if (typeof input?.cep !== "string" || !/^\d{5}-?\d{3}$/.test(input.cep) || !validJtItems(input.items)) return review();
+      if ("proposalToken" in input) {
+        const { reviewProposal } = await import("@/lib/proposal-store");
+        const proposal = await reviewProposal(input.proposalToken, input.items, input.reviewedSubtotalCents);
+        if (!proposal) return review();
+        const { quoteJtFreight } = await import("@/lib/jt-freight");
+        const rate = await quoteJtFreight({
+          cep: input.cep.replace("-", ""), goodsCents: input.reviewedSubtotalCents,
+          items: proposal.orderLines.map(line => ({ slug:line.productSlug, quantity:line.quantity })),
+          profiles: proposal.profiles
+        });
+        return rate ? NextResponse.json(rate, { headers }) : review();
+      }
       const { reviewStoreCart } = await import("@/lib/cart-review-server");
       const cart = await reviewStoreCart({ items: input.items, summaryOnly: true }, "jt-quote");
       if (!cart.packageReady || cart.lines.length !== input.items.length ||

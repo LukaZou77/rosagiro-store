@@ -51,6 +51,7 @@ export function checkoutAttemptFromPayload(payload: unknown): CheckoutAttempt {
   }).sort((a, b) => a.slug.localeCompare(b.slug) || a.quantity - b.quantity) : [];
   const identity = {
     items,
+    ...("proposalToken" in data ? { proposalToken: text(data.proposalToken) } : {}),
     ...(typeof data.reviewedSubtotalCents === "number" ? { reviewedSubtotalCents: data.reviewedSubtotalCents } : {}),
     customer: {
       name: text(customer.name), email: text(customer.email).toLowerCase(),
