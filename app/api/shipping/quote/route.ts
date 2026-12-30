@@ -1,3 +1,4 @@
+import { rateForCep } from "@/lib/proposal-freight";
 import { reviewedDisplay } from "@/lib/jt-review-display";
 import { NextResponse } from "next/server";
 import { separateFreightNotice } from "@/lib/freight-policy";
@@ -34,6 +35,10 @@ export async function POST(request: Request) {
         const { reviewProposal } = await import("@/lib/proposal-store");
         const proposal = await reviewProposal(input.proposalToken, input.items, input.reviewedSubtotalCents);
         if (!proposal) return review();
+        if (proposal.manualFreight) {
+          const rate = rateForCep(proposal.manualFreight, input.cep);
+          return rate ? NextResponse.json(rate, { headers }) : review();
+        }
         const { quoteJtFreight } = await import("@/lib/jt-freight");
         const rate = await quoteJtFreight({
           cep: input.cep.replace("-", ""), goodsCents: input.reviewedSubtotalCents,

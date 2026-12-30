@@ -78,6 +78,23 @@
 .closed { color: var(--admin-muted); background: var(--admin-bg); }
 .preview { color: #883f14; background: var(--admin-orange-soft); }
 .enabled { color: #225b40; background: var(--admin-green-soft); }
+.freight { flex: 0 0 100%; min-width: 0; }
+.freight summary { cursor: pointer; padding: 8px 0; line-height: 1.6; color: var(--admin-primary); }
+.freight summary strong { margin-right: 10px; }
+.freight summary span { max-width: 100%; white-space: normal; }
+.freightForm { display: grid; gap: 14px; padding: 14px; border-radius: 5px; background: var(--admin-bg); }
+.freightForm p { color: var(--admin-text); }
+.freightInputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 10px; }
+.freightInputs label span { color: #883523; }
+@container (max-width: 560px) {
+  .freight summary { padding: 11px 0; }
+  .freight summary span { margin-top: 4px; }
+  .freightForm { padding: 10px; }
+  .freightInputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .freightInputs label:first-child { grid-column: 1 / -1; }
+  .freightForm .row, .freightForm .row button { width: 100%; }
+  .freightForm .row button { white-space: normal; text-align: center; }
+}
 @container (max-width: 780px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .results { max-height: 36vh; }

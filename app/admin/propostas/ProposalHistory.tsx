@@ -7,6 +7,7 @@ import { formatAdminDateTime } from "@/lib/date-format";
 import { money } from "@/lib/money";
 import type { listProposals } from "@/lib/proposal-store";
 import { updateProposalStatus } from "./actions";
+import { ProposalFreight } from "./ProposalFreight";
 import styles from "./proposals.module.css";
 
 export type HistoryProps = {
@@ -100,6 +101,7 @@ export function ProposalHistory({ proposals, initialTime, created }: HistoryProp
                 {t("Revogar", "撤销链接")}
               </button>
             </div>}
+            {!closed && <ProposalFreight row={row} now={Math.max(time, initialTime)} busy={!!busy} setBusy={setBusy} />}
           </article>
         );
       })}

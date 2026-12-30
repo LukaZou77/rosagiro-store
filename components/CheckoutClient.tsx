@@ -127,7 +127,7 @@ type CheckoutOptions = {
   allowCreditCard?: boolean;
 };
 
-type Proposal = { token: string; summary: CartSummary; onBack: () => void };
+type Proposal = { token: string; summary: CartSummary; onBack: () => void; freightConfirmed?: boolean; freightExpired?: boolean };
 type RecoveryOnly = { token: string; fallback: ReactNode; summary?: never };
 
 export function CheckoutClient({ proposal, ...options }: CheckoutOptions & { proposal?: Proposal }) {
@@ -382,11 +382,12 @@ function CheckoutForm({
       .filter(method => !jtEnabled || !testPayments || method.value === "SIMULATED"),
     [testPayments, allowCreditCard, jtEnabled]
   );
+  const assignedFreight = proposal && "summary" in proposal && proposal.summary && proposal.freightConfirmed;
   const shipping = jtEnabled && mode === "JT";
   const collecting = jtEnabled && !shipping;
   const addressTitle = collecting ? "Endereço de cadastro" : siteConfig.checkout.steps.address.title;
   const totalLabel = collecting ? "Total dos produtos" : "Total com frete";
-  const rate = useJtRate(shipping && packageReady && !recovery, address.cep, cart, subtotal, summaryRate, proposal?.token);
+  const rate = useJtRate(shipping && packageReady && !recovery && !(assignedFreight && proposal?.summary && proposal.freightExpired), address.cep, cart, subtotal, summaryRate, proposal?.token);
   const [acceptedDelivery, setAcceptedDelivery] = useState<string | null>(null);
   const currentDelivery = shipping && rate.quote
     ? JSON.stringify([mode, rate.quote.cep, rate.quote.freteCentavos, rate.quote.prazoDias, subtotal, cart])
@@ -1550,7 +1551,13 @@ function CheckoutForm({
         ) : <p className="eyebrow">Pedido de atacado RosaGiro</p>}
         <h1>Entrega e pagamento</h1>
         <p>{"A equipe da RosaGiro confirma a disponibilidade dos itens após o pedido."}</p>
-        {jtEnabled && (
+        {assignedFreight ? (
+          <p className="cep-status" role="status">
+            {proposal?.summary && proposal.freightExpired
+              ? "O frete venceu. Peça a atualização à equipe e recarregue a página."
+              : "Entrega por J&T Express. Informe o CEP combinado com a equipe para confirmar o frete."}
+          </p>
+        ) : jtEnabled && (
           <DeliveryChoice mode={mode} disabled={submitting} onChange={next => {
             if (next === mode || submitting) return;
             if ((next === "JT") !== shipping) switchAddress(next === "JT", drafts.current.delivery?.cep ?? (proposal ? "" : savedDeliveryCep()));

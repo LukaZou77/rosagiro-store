@@ -493,6 +493,11 @@ model AssistedProposal {
   expiresAt     DateTime
   revokedAt     DateTime?
   orderNumber   String?  @unique
+  freightCep        String?   @db.VarChar(8)
+  freightCents      Int?
+  freightDays       Int?
+  freightApprovedAt DateTime?
+  freightApprovedBy String?
 
   @@index([createdAt])
 }

@@ -19,7 +19,12 @@ export type ProposalLine = {
 type ProposalSummary = Omit<CartSummary, "lines"> & {
   lines: (CartSummary["lines"][number] & { packagePieces: number; packagePriceCents: number })[];
 };
-export type ProposalView = { enabled: boolean; expiresAt: string; summary: ProposalSummary };
+export type ProposalView = {
+  enabled: boolean;
+  expiresAt: string;
+  summary: ProposalSummary;
+  delivery: { freteCentavos: number; prazoDias: number; validUntil: string } | null;
+};
 
 export function isProposalToken(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);

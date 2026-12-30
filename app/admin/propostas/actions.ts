@@ -6,7 +6,8 @@ import { getProductPage, getSavedProducts, type CatalogCardProduct } from "@/lib
 import { prisma } from "@/lib/db";
 import { productWholesaleOrderQuantityLimit, productWholesalePackagePieces, productWholesalePackagePriceCents } from "@/lib/product-wholesale";
 import { isProposalToken, validateProposalLines, type ProposalLine } from "@/lib/proposal-core";
-import { changeProposal, createProposal } from "@/lib/proposal-store";
+import type { FreightInput } from "@/lib/proposal-freight";
+import { changeProposal, createProposal, saveManualFreight } from "@/lib/proposal-store";
 
 const route = "/admin/propostas";
 
@@ -103,4 +104,12 @@ export async function updateProposalStatus(token: string, action: "enable" | "re
   const changed = await changeProposal(token, action);
   revalidatePath(route);
   return changed;
+}
+
+export async function saveProposalFreight(token: string, input: FreightInput | null, confirmed: boolean): Promise<boolean> {
+  const admin = await requireAdmin(route);
+  if (confirmed !== true) return false;
+  const saved = await saveManualFreight(token, input, admin.id);
+  if (saved) revalidatePath(route);
+  return saved;
 }

@@ -1,4 +1,6 @@
 import "server-only";
+import { confirmedFreight, normalizeFreight, type FreightInput } from "./proposal-freight";
+import { MAX_WHOLESALE_ORDER_TOTAL_CENTS } from "./wholesale-order";
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { canUseProposal, isProposalToken, matchesProposal, proposalSummary, proposalTotal, validateProposalLines } from "./proposal-core";
@@ -30,11 +32,31 @@ export async function changeProposal(token: string, action: "enable" | "revoke")
   return count === 1;
 }
 
-export function listProposals() {
-  return prisma.assistedProposal.findMany({
-    orderBy: {createdAt:"desc"}, take:100,
-    select:{token:true, createdAt:true, expiresAt:true, enabled:true, revokedAt:true, orderNumber:true, subtotalCents:true, lineCount:true, pieces:true}
+export async function saveManualFreight(token: string, input: FreightInput | null, adminId: string) {
+  if (!isProposalToken(token) || !adminId?.trim()) return false;
+  const parsed = input === null ? null : normalizeFreight(input);
+  if (input !== null && !parsed) return false;
+  const now = new Date();
+  const { count } = await prisma.assistedProposal.updateMany({
+    where: {
+      token, orderNumber: null, revokedAt: null, expiresAt: { gt: now },
+      subtotalCents: { lte: MAX_WHOLESALE_ORDER_TOTAL_CENTS - (parsed?.freteCentavos ?? 0) }
+    },
+    data: {
+      freightCep: parsed?.cep ?? null, freightCents: parsed?.freteCentavos ?? null, freightDays: parsed?.prazoDias ?? null,
+      freightApprovedAt: parsed ? now : null, freightApprovedBy: parsed ? adminId : null
+    }
   });
+  return count === 1;
+}
+
+export async function listProposals() {
+  const rows = await prisma.assistedProposal.findMany({
+    orderBy: {createdAt:"desc"}, take:100,
+    select:{token:true, createdAt:true, expiresAt:true, enabled:true, revokedAt:true, orderNumber:true, subtotalCents:true, lineCount:true, pieces:true,
+      freightCep:true, freightCents:true, freightDays:true, freightApprovedAt:true}
+  });
+  return rows.map(row => ({ ...row, manualFreight: confirmedFreight(row) }));
 }
 
 export async function readProposal(token: string, db: Prisma.TransactionClient = prisma) {
@@ -45,7 +67,7 @@ export async function readProposal(token: string, db: Prisma.TransactionClient =
   const summary = proposalSummary(lines);
   if (row.subtotalCents !== summary.subtotalCents || row.lineCount !== lines.length ||
       row.pieces !== lines.reduce((sum,l) => sum+l.quantity,0)) return null;
-  return {row, lines, summary};
+  return {row, lines, summary, manualFreight: confirmedFreight(row)};
 }
 
 // Never accept prices, freight profiles or product descriptions from a public request.
@@ -83,5 +105,5 @@ export async function reviewProposal(token:string, items:{slug:string;quantity:n
       unitPriceCents:priceCents, packageCount, lineTotalCents
     };
   });
-  return {orderLines,profiles};
+  return {orderLines,profiles,manualFreight:result.manualFreight};
 }

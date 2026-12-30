@@ -1,3 +1,4 @@
+import { rateForCep, type ApprovedRate } from "@/lib/proposal-freight";
 import { reviewProposal } from "@/lib/proposal-store";
 import { isProposalToken } from "@/lib/proposal-core";
 import { productDisplayName } from "@/lib/display-text";
@@ -155,15 +156,19 @@ function reviewedDelivery(data: Partial<CheckoutInput>, cep: string, creating = 
   return { freightSeparateAccepted: true as const };
 }
 
-async function quoteReviewedFreight(reviewed: ReviewedFreight, items: CartInput[], goodsCents: number, profiles: Profiles | null | undefined) {
-  const quote = await quoteJtFreight({ cep: reviewed.cep, items, goodsCents, profiles }).catch(() => null);
+async function quoteReviewedFreight(reviewed: ReviewedFreight, items: CartInput[], goodsCents: number, profiles: Profiles | null | undefined, manual?: ApprovedRate | null) {
+  const quote = manual ? rateForCep(manual, reviewed.cep) : await quoteJtFreight({ cep: reviewed.cep, items, goodsCents, profiles }).catch(() => null);
   if (!quote) {
     throw new OrderError("Não foi possível confirmar o frete. Recalcule no carrinho ou fale com o atendimento.", 422);
   }
   if (quote.freteCentavos !== reviewed.freteCentavos || quote.prazoDias !== reviewed.prazoDias) {
     throw new OrderError(jtFreightReviewNotice, 422);
   }
-  return jtFreightForOrder(reviewed, goodsCents);
+  const result = jtFreightForOrder(reviewed, goodsCents);
+  return manual ? {
+    ...result, snapshot: { ...result.snapshot, source: "assisted_confirmation",
+      confirmedAt: manual.confirmedAt.toISOString(), validUntil: manual.validUntil.toISOString() }
+  } : result;
 }
 
 export function parseCheckoutPayload(payload: unknown): CheckoutInput {
@@ -310,6 +315,7 @@ async function reviewCatalogLines(tx: Prisma.TransactionClient, input:CheckoutIn
   });
 
   return {
+    manualFreight: null,
     profiles: profilesFor(input.items, productBySlug),
     orderLines: lines.map((line) => ({
       productId: line.product.id,
@@ -342,6 +348,9 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
     ? await reviewProposal(input.proposalToken, input.items, input.reviewedSubtotalCents, tx)
     : await reviewCatalogLines(tx, input);
   if (!reviewed) throw new OrderError("Esta proposta não está disponível para pagamento. Solicite uma revisão ao atendimento.", 409);
+  if (reviewed.manualFreight && !freight) {
+    throw new OrderError("Esta proposta inclui entrega no CEP combinado. Solicite uma revisão ao atendimento.", 422);
+  }
   const lines = reviewed.orderLines;
   const subtotal = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
   if (subtotal > MAX_WHOLESALE_ORDER_TOTAL_CENTS) throw new OrderError(wholesaleOrderTotalLimitNotice);
@@ -356,7 +365,7 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
   // All keys (including #ref-* choices), pack sizes and quantities passed resolveBox above.
   // Only the winning attempt can reprice. Replays use the saved quote and payment.
   const shippingQuote = freight
-    ? await quoteReviewedFreight(freight, input.items, subtotal, reviewed.profiles)
+    ? await quoteReviewedFreight(freight, input.items, subtotal, reviewed.profiles, reviewed.manualFreight)
     : isCollectionStatus(deliveryMode) ? collectionForOrder(deliveryMode, subtotal) : separateFreightForOrder();
   const total = totalCents(subtotal, discount, shippingQuote.shippingCents);
   if (total > MAX_WHOLESALE_ORDER_TOTAL_CENTS) throw new OrderError(wholesaleOrderTotalLimitNotice);
@@ -431,6 +440,10 @@ export async function createOrder(input: CheckoutInput, attempt: CheckoutAttempt
   });
   if (input.proposalToken) {
     // Roll back the entire transaction (including the newly created order) on a lost claim.
+    if (reviewed.manualFreight && reviewed.manualFreight.validUntil.getTime() <= Date.now()) {
+      // Throw through the transaction, rolling back order creation if the deadline passed during the write.
+      throw new Error("Freight approval expired during checkout");
+    }
     const claimed = await tx.assistedProposal.updateMany({
       where:{token:input.proposalToken,enabled:true,revokedAt:null,orderNumber:null,expiresAt:{gt:new Date()}},
       data:{orderNumber:order.orderNumber}

@@ -43,6 +43,9 @@
 .summary h2 { margin:0; font:normal 26px/1.2 Georgia,serif; letter-spacing:-.03em; }
 .total { margin:20px 0 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:15px; }
 .total strong { font-size:23px; color:#801135; letter-spacing:-.035em; }
+.freight { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:15px; border-bottom:1px solid #ede6e8; font-size:15px; }
+.summary:has(.freight) .total:first-of-type strong { color:inherit; font-size:15px; }
+.summary:has(.freight) .total { flex-wrap:wrap; }
 .shipping { display:flex; align-items:center; gap:9px; font-size:13px; color:#65535d; margin:0 0 20px; }
 .shipping svg { flex:none; }
 .action { display:flex; width:100%; align-items:center; justify-content:center; gap:9px; cursor:pointer; color:white; border:0; background:#851339; font:inherit; font-size:15px; font-weight:650; border-radius:10px; min-height:50px; padding:10px 14px; }

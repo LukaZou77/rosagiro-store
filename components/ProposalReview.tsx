@@ -35,6 +35,19 @@ function Review({ token, support, unavailable, ...options }: Options & { token: 
   const [view, setView] = useState<ProposalView | "missing" | "error" | null>(null);
   const [search, setSearch] = useState("");
   const [checkout, setCheckout] = useState(false);
+  const [expiredFreight, setExpiredFreight] = useState(false);
+  const deadline = typeof view === "object" && view ? view.delivery?.validUntil : null;
+  useEffect(() => {
+    if (!deadline) return;
+    const stop = Date.parse(deadline);
+    const timer = setTimeout(() => setExpiredFreight(true), Math.max(0, stop - Date.now()));
+    const check = () => { if (Date.now() >= stop) setExpiredFreight(true); };
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [deadline]);
   const valid = isProposalToken(token);
   useEffect(() => {
     if (!valid) return;
@@ -75,7 +88,9 @@ function Review({ token, support, unavailable, ...options }: Options & { token: 
       : fallback;
   }
   if (!view) return <p role="status" className={styles.notice}>Carregando sua seleção…</p>;
-  const { summary, enabled, expiresAt } = view;
+  const { summary, enabled, expiresAt, delivery } = view;
+  const freight = delivery && !expiredFreight ? delivery : null;
+  const blocked = unavailable || !!(delivery && (!options.jtEnabled || expiredFreight));
   const { lines, subtotalCents } = summary;
   const expires = new Date(expiresAt).toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short"
@@ -83,14 +98,14 @@ function Review({ token, support, unavailable, ...options }: Options & { token: 
   if (checkout && !unavailable) {
     return <>
       {!enabled && <div className={styles.banner}>Prévia para conferência · O pagamento ainda não foi liberado.</div>}
-      <CheckoutClient {...options} previewOnly={!enabled} testPayments={false} proposal={{ token, summary, onBack: toggleCheckout }} />
+      <CheckoutClient {...options} previewOnly={!enabled} testPayments={false} proposal={{ token, summary, onBack: toggleCheckout, freightConfirmed: !!delivery, freightExpired: expiredFreight }} />
     </>;
   }
   const term = normalize(search);
   const visible = term ? lines.filter(l => normalize([l.name, l.brandName, l.productCode].join(" ")).includes(term)) : lines;
   const quantity = lines.reduce((sum, line) => sum + line.quantity, 0);
   const action = (
-    <button className={styles.action} type="button" disabled={unavailable} onClick={toggleCheckout}>
+    <button className={styles.action} type="button" disabled={blocked} onClick={toggleCheckout}>
       {enabled ? "Continuar para entrega" : "Conferir entrega"} <ArrowRight size={18} />
     </button>
   );
@@ -104,6 +119,7 @@ function Review({ token, support, unavailable, ...options }: Options & { token: 
         </div>
         {!enabled && <span className={styles.badge}>Só conferência</span>}
       </div>
+      {expiredFreight && <p className={styles.banner} role="alert">Frete vencido. Fale com a equipe para atualizar a entrega.</p>}
       <div className={styles.grid}>
         <section aria-label="Produtos selecionados" className={styles.products}>
           {lines.length > 5 && <div className={styles.search}>
@@ -139,15 +155,21 @@ function Review({ token, support, unavailable, ...options }: Options & { token: 
         <aside className={styles.summary}>
           <h2>Resumo do pedido</h2>
           <div className={styles.total}><span>Produtos</span><strong>{money(subtotalCents)}</strong></div>
-          <div className={styles.shipping}><Truck size={19}/><span>{options.jtEnabled ? "Frete calculado na próxima etapa." : "O frete é combinado à parte."}</span></div>
-          {unavailable ? <p role="alert">Entrega indisponível no momento. Fale com a nossa equipe.</p> : action}
+          {freight ? <>
+            <div className={styles.freight}><span>Frete J&T Express</span><strong>{money(freight.freteCentavos)}</strong></div>
+            <div className={styles.total}><span>Total com frete</span><strong>{money(subtotalCents + freight.freteCentavos)}</strong></div>
+            <div className={styles.shipping}><Truck size={19}/><span>Previsão de {freight.prazoDias} {freight.prazoDias === 1 ? "dia" : "dias"} após o envio para o CEP combinado. Frete válido até {new Date(freight.validUntil).toLocaleString("pt-BR", {
+              timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short"
+            })} (Brasília).</span></div>
+          </> : !delivery && <div className={styles.shipping}><Truck size={19}/><span>{options.jtEnabled ? "Frete calculado na próxima etapa." : "O frete é combinado à parte."}</span></div>}
+          {blocked ? <p role="alert">{expiredFreight ? "O frete venceu. Peça uma nova confirmação à equipe." : "Entrega indisponível no momento. Fale com a nossa equipe."}</p> : action}
           {!enabled && <p>Você pode conferir os itens e a entrega. O pagamento ainda não foi liberado.</p>}
           <div className={styles.until}>Válido até {expires} (Brasília)</div>
           <a href={support} target="_blank" rel="noopener noreferrer">Pedir um ajuste pelo WhatsApp</a>
         </aside>
       </div>
-      {!unavailable && <div className={styles.mobile}>
-        <div><small>Produtos · sem frete</small><strong>{money(subtotalCents)}</strong></div>
+      {!blocked && <div className={styles.mobile}>
+        <div><small>{freight ? "Total com frete" : "Produtos · sem frete"}</small><strong>{money(subtotalCents + (freight?.freteCentavos ?? 0))}</strong></div>
         {action}
       </div>}
     </div>

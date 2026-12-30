@@ -13,7 +13,12 @@ export async function POST(request:Request) {
   if (!isProposalToken(token)) return missing();
   const proposal = await readProposal(token);
   if (!proposal) return missing();
+  const { manualFreight } = proposal;
   return Response.json({
+    delivery: manualFreight ? {
+      freteCentavos: manualFreight.freteCentavos, prazoDias: manualFreight.prazoDias,
+      validUntil: manualFreight.validUntil.toISOString()
+    } : null,
     enabled:proposal.row.enabled, expiresAt:proposal.row.expiresAt.toISOString(), summary:proposal.summary
   },{headers});
 }
