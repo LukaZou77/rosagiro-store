@@ -2,7 +2,7 @@
 
 import { combinedFreightCopy } from "@/lib/freight-copy";
 import Link from "next/link";
-import { ChevronLeft, CircleHelp, Info, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, CircleHelp, Info, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -192,7 +192,7 @@ export function QuickPurchaseDrawer() {
               </>
             }
             <div className={"delivery-note " + styles.help}>
-              <p><CircleHelp size={15} aria-hidden /> {combinedFreightCopy ? "No carrinho, calcule o frete pelo CEP ou escolha a retirada." : "Frete à parte, após sua aprovação."}</p>
+              <p><CircleHelp size={15} aria-hidden /> {combinedFreightCopy ? "No checkout, informe o CEP para calcular o frete ou escolha a retirada." : "Frete à parte, após sua aprovação."}</p>
               <Link href="/entrega" onClick={closeDrawer}>Entrega e retirada</Link>
               {" · "}<Link href="/informacoes-da-loja" onClick={closeDrawer}>Dados da loja e pagamento</Link>
             </div>
@@ -200,8 +200,10 @@ export function QuickPurchaseDrawer() {
 
           <footer className="quick-drawer-footer">
             <Link className={styles.total} href="/carrinho" onClick={closeDrawer}
-              aria-label="Ver pedido completo" aria-describedby="quick-order-total">
-              <span>{combinedFreightCopy ? "Total dos produtos" : "Total sem frete"} <Info size={16} aria-hidden /></span>
+              aria-label={combinedFreightCopy ? "Ver carrinho completo" : "Ver pedido completo"} aria-describedby="quick-order-total">
+              {combinedFreightCopy ? (
+                <span className={styles.totalLabel}>Total dos produtos<small>Ver carrinho completo</small></span>
+              ) : <span>Total sem frete <Info size={16} aria-hidden /></span>}
               <strong id="quick-order-total">{summary && !loading && !checkingAdd ? money(summary.totalCents) : cart.length ? "—" : money(0)}</strong>
             </Link>
             {issues.length ? (
@@ -212,25 +214,22 @@ export function QuickPurchaseDrawer() {
               }}>
                 {issues.length === 1 ? "Revisar 1 item" : `Revisar ${issues.length} itens`}
               </button>
-            ) : combinedFreightCopy && hasValidLines && summary?.packageReady && !checkingAdd && !loading && summary.minimumReached ? (
-              <Link className="button primary wide" href="/carrinho#rg-delivery-options" onClick={closeDrawer}>
-                Escolher entrega ou retirada
-              </Link>
             ) : plans.length > 0 ? (
               <button type="button" className="button primary wide" onClick={showSuggestions}>
                 Ver sugestões para completar
               </button>
-            ) : combinedFreightCopy && hasValidLines && summary?.packageReady && !checkingAdd && !loading ? (
-              <Link className="button primary wide" href="/carrinho#rg-delivery-options" onClick={closeDrawer}>
-                Consultar frete
-              </Link>
             ) : hasValidLines ? (
               <CustomerCheckoutButton
                 className="button primary wide"
-                disabled={checkingAdd || loading || !summary?.minimumReached || !summary?.packageReady}
+                disabled={checkingAdd || loading || !summary?.minimumReached || !summary?.packageReady || !!summary?.orderLimitNotice}
                 onProceed={closeDrawer}
               >
-                {checkingAdd || loading ? "Conferindo pedido..." : summary?.orderLimitNotice ? "Reduza a quantidade" : !summary?.packageReady ? "Ajuste o pedido" : summary.minimumReached ? "Continuar pedido" : "Complete o pedido mínimo"}
+                {checkingAdd || loading ? "Conferindo pedido..." :
+                  summary?.orderLimitNotice ? "Reduza a quantidade" :
+                  !summary?.packageReady ? "Ajuste o pedido" :
+                  !summary.minimumReached ? "Complete o pedido mínimo" :
+                  combinedFreightCopy ? <>Ir para o checkout <ArrowRight className={styles.checkoutArrow} size={18} aria-hidden /></> :
+                  "Continuar pedido"}
               </CustomerCheckoutButton>
             ) : (
               <span className="button primary wide disabled" aria-disabled="true">

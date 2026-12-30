@@ -570,6 +570,13 @@ function CheckoutForm({
 
   function captureCheckoutKeyDown(event: KeyboardEvent<HTMLFormElement>) {
     const composingEnter = event.key === "Enter" && (composingRef.current || event.nativeEvent.isComposing);
+    // The delivery preview is independent of contact validation.
+    if (event.key === "Enter" && !composingEnter && event.keyCode !== 229 &&
+        event.target instanceof HTMLInputElement && event.target.id === "rg-delivery-cep") {
+      event.preventDefault();
+      event.target.blur();
+      return;
+    }
     if (!composingEnter && event.keyCode !== 229) return;
     // Let the IME commit the text, but ignore an implicit submit from that key event.
     compositionEnterRef.current = true;
@@ -1566,6 +1573,14 @@ function CheckoutForm({
             setStepError(null);
             if (activeStep === "payment") setActiveStep("address");
           }} />
+        )}
+        {shipping && !proposal && !recovery && activeStep === "contact" && (
+          <JtDelivery
+            rate={rate}
+            input={{ cep: address.cep, update: value => updateAddress("cep", value) }}
+            lines={items}
+            onRetry={refreshDelivery}
+          />
         )}
         <ol className="checkout-stepper" aria-label={siteConfig.checkout.stepperLabel}>
           {checkoutStepCards.map((step) => (

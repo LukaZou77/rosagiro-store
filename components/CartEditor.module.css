@@ -78,6 +78,10 @@
   gap: 5px;
 }
 .total { min-height: 44px; font-size: 15px; font-weight: 700; flex-wrap: wrap; }
+.total > .totalLabel { flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.25; padding-block: 5px; }
+.totalLabel small { color: #842344; font-size: 0.8rem; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.total:hover > .totalLabel { text-decoration: none; }
+.checkoutArrow { margin-inline-start: 6px; }
 .total svg, .total strong { color: #8a2446; }
 .total strong { font-size: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .shopLinks > button {
