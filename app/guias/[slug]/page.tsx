@@ -2,7 +2,8 @@ import { combinedFreightCopy } from "@/lib/freight-copy";
 import { combinedShippingIntro, combinedMixedIntro, publicFreightGuide } from "@/lib/freight-public-content";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Fragment } from "react";
+import { IntentLink } from "@/components/IntentLink";
+import { cache, Fragment } from "react";
 import { notFound } from "next/navigation";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { PickupAddress } from "@/components/PickupLocation";
@@ -66,9 +67,11 @@ type PageProps = {
   params: Promise<{ slug: string }>;
 };
 
+const loadGuide = cache(getGuideArticleBySlug);
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await getGuideArticleBySlug(slug);
+  const article = await loadGuide(slug);
   if (!article) {
     return noIndexMetadata("Guia não encontrado", "Guia RosaGiro indisponível.");
   }
@@ -91,7 +94,7 @@ export default async function GuideArticlePage({ params }: PageProps) {
   const { slug } = await params;
   const [categories, storedArticle, storeProfile] = await Promise.all([
     getCategories(),
-    getGuideArticleBySlug(slug),
+    loadGuide(slug),
     getStoreProfile()
   ]);
 
@@ -119,9 +122,9 @@ export default async function GuideArticlePage({ params }: PageProps) {
           <h1>{article.title}</h1>
           <p>{article.excerpt}</p>
           <div className="hero-actions">
-            <Link className="button primary" href="/categoria/all">
+            <IntentLink className="button primary" href="/categoria/all">
               Ver catálogo
-            </Link>
+            </IntentLink>
             <WhatsAppLink className="button whatsapp" href={whatsappHref}>
               Tirar dúvida no WhatsApp
             </WhatsAppLink>
@@ -178,9 +181,9 @@ export default async function GuideArticlePage({ params }: PageProps) {
           <strong>Quer montar pedido com orientação?</strong>
           <p>Use o catálogo para combinar produtos e chame o atendimento para confirmar estoque, lote, validade e entrega.</p>
           <div className="hero-actions">
-            <Link className="button primary" href="/categoria/all">
+            <IntentLink className="button primary" href="/categoria/all">
               Comprar pelo catálogo
-            </Link>
+            </IntentLink>
             <WhatsAppLink className="button secondary" href={whatsappHref}>
               Falar com atendimento
             </WhatsAppLink>

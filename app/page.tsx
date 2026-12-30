@@ -8,7 +8,6 @@ import { ShoppingEntry } from "@/components/ShoppingLibrary";
 import { shouldDisplayProductBrand } from "@/lib/display-text";
 import { loadHomeRecent } from "./recent-products";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { IntentLink } from "@/components/IntentLink";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { ProductCard } from "@/components/ProductCard";
@@ -73,7 +72,7 @@ export default async function HomePage() {
         <div className="hero-shop-actions">
           <StoreSearch />
           <div className="rg-home-actions">
-            <Link href="/promocoes"><Tags size={16} aria-hidden /> Ver ofertas</Link>
+            <IntentLink href="/promocoes"><Tags size={16} aria-hidden /> Ver ofertas</IntentLink>
             <ShoppingEntry inline />
           </div>
           <div className="home-quick-links" aria-label="Atalhos para comprar por categoria">
@@ -83,7 +82,7 @@ export default async function HomePage() {
                 {category.label}
               </IntentLink>
             ))}
-            <Link href="/marcas">Marcas</Link>
+            <IntentLink href="/marcas">Marcas</IntentLink>
           </div>
         </div>
         <div className="hero-campaign-visual">
@@ -135,9 +134,9 @@ export default async function HomePage() {
             <p className="eyebrow">Compra rápida</p>
             <h2>Produtos em destaque</h2>
           </div>
-          <Link className="rg-all-link" href="/categoria/all">
+          <IntentLink className="rg-all-link" href="/categoria/all">
             Ver catálogo <ArrowRight size={18} aria-hidden />
-          </Link>
+          </IntentLink>
         </div>
         <div className="rg-home-shortcuts">
           {siteConfig.homePromotions.quickActions.map((action, index) => {
@@ -184,13 +183,13 @@ export default async function HomePage() {
               <p className="eyebrow">Guias</p>
               <h2>Conteudo rapido para comprar melhor</h2>
             </div>
-            <Link className="button secondary" href="/guias">
+            <IntentLink className="button secondary" href="/guias">
               Ver guias
-            </Link>
+            </IntentLink>
           </div>
           <div className="guide-card-grid compact">
             {guideArticles.map((article) => (
-              <Link className="guide-card" href={`/guias/${article.slug}`} key={article.slug}>
+              <IntentLink className="guide-card" href={`/guias/${article.slug}`} key={article.slug}>
                 <span className="guide-card-media">
                   {article.coverImage ? (
                     <OptimizedProductImage
@@ -206,7 +205,7 @@ export default async function HomePage() {
                 <span className="eyebrow">Guia de compra</span>
                 <strong>{article.title}</strong>
                 <small>{article.excerpt}</small>
-              </Link>
+              </IntentLink>
             ))}
           </div>
         </section>
@@ -233,9 +232,9 @@ export default async function HomePage() {
           <h2>{siteConfig.homePromotions.wholesaleBand.title}</h2>
           <p>{siteConfig.homePromotions.wholesaleBand.body}</p>
           <div className="hero-actions">
-            <Link className="button primary" href="/categoria/all">
+            <IntentLink className="button primary" href="/categoria/all">
               {siteConfig.homePromotions.wholesaleBand.primaryCta}
-            </Link>
+            </IntentLink>
             <WhatsAppLink className="button whatsapp" href={whatsappHref}>
               {siteConfig.homePromotions.wholesaleBand.secondaryCta}
             </WhatsAppLink>
@@ -255,9 +254,9 @@ export default async function HomePage() {
         <div>
           <p className="eyebrow">{siteConfig.homeSections.brandsEyebrow}</p>
           <h2>{siteConfig.homeSections.brandsTitle}</h2>
-          <Link className="brand-market-link" href="/marcas">
+          <IntentLink className="brand-market-link" href="/marcas">
             Ver todas as marcas
-          </Link>
+          </IntentLink>
         </div>
         <div className="brand-row">
           {brands.map((brand) => (

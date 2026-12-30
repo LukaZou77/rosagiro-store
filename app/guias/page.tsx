@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { cache } from "react";
+import { IntentLink } from "@/components/IntentLink";
 import { OptimizedProductImage } from "@/components/OptimizedProductImage";
 import { StoreShell } from "@/components/StoreShell";
 import { getCategories } from "@/lib/catalog";
 import { getPublishedGuideArticles } from "@/lib/guide-articles";
 import { storefrontMetadata } from "@/lib/seo";
 
+// Metadata and the list read the same public articles during one render.
+const loadGuides = cache(() => getPublishedGuideArticles());
+
 export async function generateMetadata(): Promise<Metadata> {
-  const articles = await getPublishedGuideArticles({ take: 1 });
+  const articles = await loadGuides();
   const metadata = storefrontMetadata({
     title: "Guias de compra para revenda",
     description: "Guias da RosaGiro para comprar cosméticos no atacado, montar pedidos de revenda e escolher categorias com mais segurança.",
@@ -25,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function GuidesPage() {
-  const [categories, articles] = await Promise.all([getCategories(), getPublishedGuideArticles()]);
+  const [categories, articles] = await Promise.all([getCategories(), loadGuides()]);
 
   return (
     <StoreShell categories={categories}>
@@ -41,7 +45,7 @@ export default async function GuidesPage() {
         {articles.length ? (
           <div className="guide-card-grid">
             {articles.map((article) => (
-              <Link className="guide-card" href={`/guias/${article.slug}`} key={article.slug}>
+              <IntentLink className="guide-card" href={`/guias/${article.slug}`} key={article.slug}>
                 <span className="guide-card-media">
                   {article.coverImage ? (
                     <OptimizedProductImage
@@ -57,16 +61,16 @@ export default async function GuidesPage() {
                 <span className="eyebrow">Guia de compra</span>
                 <strong>{article.title}</strong>
                 <small>{article.excerpt}</small>
-              </Link>
+              </IntentLink>
             ))}
           </div>
         ) : (
           <div className="empty-state">
             <h2>Guias em preparação</h2>
             <p>Em breve a RosaGiro vai publicar orientações de compra, revenda e categorias de cosméticos.</p>
-            <Link className="button primary" href="/categoria/all">
+            <IntentLink className="button primary" href="/categoria/all">
               Ver catálogo
-            </Link>
+            </IntentLink>
           </div>
         )}
       </section>

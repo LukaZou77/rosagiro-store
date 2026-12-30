@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import { IntentLink } from "./IntentLink";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock3, Search, X } from "lucide-react";
 import { useShopScope, readStore, saveStore } from "./ShopScope";
@@ -243,7 +243,7 @@ export function StoreSearch() {
       onCompositionStart={()=>{setComposing(true);mark(undefined);}} onCompositionEnd={()=>setComposing(false)}
       value={query} onFocus={()=>show(true)} onClick={()=>show(true)} onChange={e=>reset(e.target.value)}/>
     {query && <button type="button" aria-label="Limpar busca" className={styles.clear} onClick={()=>{reset("");input.current?.focus();}}><X size={16}/></button>}
-    {term?<button type="submit" className={styles.go}>Buscar</button>:<Link className={styles.go} href="/categoria/all">Ver catálogo <ArrowRight size={15}/></Link>}
+    {term?<button type="submit" className={styles.go}>Buscar</button>:<IntentLink className={styles.go} href="/categoria/all">Ver catálogo <ArrowRight size={15}/></IntentLink>}
     <div hidden={!visible} ref={panel} className={styles.options} onMouseDown={e=>e.preventDefault()}>
       {history.length>0 && <div className={styles.menuHeading}>Buscas recentes <button type="button" onClick={()=>forget()}>Limpar histórico</button></div>}
       {lookup && <div className={styles.menuHeading} role="status">{!current?"Buscando…":current.failed?"Busca indisponível":answer?.correction?"Você quis dizer…":answer?.products.length?"Produtos encontrados":"Nenhum produto encontrado. Tente outro nome ou código."}

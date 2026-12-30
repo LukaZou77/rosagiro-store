@@ -74,14 +74,14 @@ export async function StoreShell({
       <main id="conteudo-principal" tabIndex={-1}>{children}</main>
       <footer className="site-footer">
         <div>
-          <Link className="brand" href="/">
+          <IntentLink className="brand" href="/">
             <BrandLogo />
-          </Link>
+          </IntentLink>
           <p>{siteConfig.description}</p>
           <p className="store-trust">{siteConfig.wholesale.storeTrust}</p>
         </div>
         <nav aria-label="Links de suporte">
-          <Link href={orderTrackingPath}>Acompanhar pedido</Link>
+          <IntentLink href={orderTrackingPath}>Acompanhar pedido</IntentLink>
           {legalLinks.map((link) => (
             <IntentLink key={link.href} href={link.href}>
               {link.label}

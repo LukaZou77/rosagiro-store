@@ -4,6 +4,7 @@ import { verifiedOrderCopy } from "@/lib/verified-order-copy";
 import { reviewedSearchMetadata } from "@/lib/reviewed-search-metadata";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { IntentLink } from "@/components/IntentLink";
 import { ArrowRight } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -246,18 +247,18 @@ export default async function ProductPage({ params }: PageProps) {
           <div className="rg-detail-heading">
             <div className="rg-detail-trail">
               <ReturnToResults />
-              <Link className="back-link" href={`/categoria/${product.category.slug}`}>
+              <IntentLink className="back-link" href={`/categoria/${product.category.slug}`}>
                 Voltar para {product.category.label}
-              </Link>
+              </IntentLink>
             </div>
             <ShoppingTools {...shoppingItem} detail placement="heading" />
           </div>
           <p className="eyebrow">
             {showBrand ? (
               <>
-                <Link className="product-brand-link" href={`/marcas/${product.brand.slug}`}>
+                <IntentLink className="product-brand-link" href={`/marcas/${product.brand.slug}`}>
                   {product.brand.name}
-                </Link>{" "}
+                </IntentLink>{" "}
                 /{" "}
               </>
             ) : null}

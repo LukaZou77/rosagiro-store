@@ -147,6 +147,23 @@ const nextConfig: NextConfig = {
     return [
       // Only these verified content-addressed assets may keep an immutable URL.
       ...[
+        "/assets/rg-20261217/3134-1-1-9a0bfc46b45d.jpg",
+        "/assets/rg-20261217/4122-1-1-40254ecfa13b.jpg",
+        "/assets/rg-20261217/5081-1-1-3b14f08fd00b.jpg",
+        "/assets/rg-20261217/al7001-8fdf17febb42.jpg",
+        "/assets/rg-20261217/al7002-1f0370d2beff.jpg",
+        "/assets/rg-20261217/al7003-2535f0e64b3a.jpg",
+        "/assets/rg-20261217/al7004-78a7d64e2ead.jpg",
+        "/assets/rg-20261217/al7005-20116cbf809b.jpg",
+        "/assets/rg-20261217/brb-127-138-5314709924c3.jpg",
+        "/assets/rg-20261217/cs2160-737928d082ad.jpg",
+        "/assets/rg-20261217/cs6614-3d2186e0b2bc.jpg",
+        "/assets/rg-20261217/dp2291-010e0de8c394.jpg",
+        "/assets/rg-20261217/dp2343-a-fd7de60203fa.jpg",
+        "/assets/rg-20261217/dp2343-b-83b331010871.jpg",
+        "/assets/rg-20261217/pk1022-3d53d211fe4c.jpg",
+        "/assets/rg-20261217/ts5501003-5514e87c09af.jpg",
+        "/assets/rg-20261217/yyc-0065-0aab7c81a023.jpg",
         "/catalog/rg-20261216/fz50005-b661065118.jpg",
         "/catalog/rg-20261216/is104-9b18c93b49.png",
         "/catalog/rg-20261216/ln5502038-e8b51d114a.jpg",
