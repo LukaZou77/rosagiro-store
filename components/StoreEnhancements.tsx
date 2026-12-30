@@ -223,11 +223,27 @@ function BasketProgress({scope,detail,home}:{scope:string;detail:boolean;home:bo
   </>;
 }
 
+// Match the mobile tab bar. On desktop, brand pages keep the floating order button.
+const mobileBrandWidth = "(max-width: 959px)";
+function subscribeBrandWidth(notify: () => void) {
+  const query = window.matchMedia(mobileBrandWidth);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+const isMobileBrandWidth = () => window.matchMedia(mobileBrandWidth).matches;
+const noBrandDock = () => false;
+
 export function StoreEnhancements(){
   const scope=useShopScope();
   const path=usePathname();
   const detail=path.startsWith("/produto/");
-  const eligible=path==="/"||detail||path==="/promocoes"||path==="/minha-selecao"||path.startsWith("/categoria/");
+  const brand = path === "/marcas" || path.startsWith("/marcas/");
+  const brandDock = useSyncExternalStore(
+    brand ? subscribeBrandWidth : subscribeNone,
+    brand ? isMobileBrandWidth : noBrandDock,
+    noBrandDock
+  );
+  const eligible=brandDock||path==="/"||detail||path==="/promocoes"||path==="/minha-selecao"||path.startsWith("/categoria/");
   return <>
     <Suspense fallback={null}><Navigation/></Suspense>
     <AdditionStatus/>
