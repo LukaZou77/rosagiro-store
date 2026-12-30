@@ -157,7 +157,127 @@ export default async function ProductPage({ params }: PageProps) {
   );
   const gallery = storefrontGallery(product, sourceGallery);
   const galleryState = productDetailGalleryState(gallery);
-  const serviceCards = productDetailServiceCards();
+  const consultationDelivery = held && !family && !boxes && !product.promotionEnabled &&
+    product.promotionPackagePriceCents == null && product.compareAtPriceCents == null && [
+      "agua-micelar-ruby-rose-melu-rr-328",
+      "alleva-body-splash-fresh-sorbet-cereja-e-pessego-100-ml-al5092",
+      "alleva-body-splash-fresh-sorbet-melancia-e-nectarina-100-ml-al5091",
+      "alleva-body-splash-fresh-sorbet-melao-e-manga-100-ml-al5093",
+      "alleva-body-splash-fresh-sorbet-morango-e-ameixa-100-ml-al5090",
+      "alleva-bruma-facial-fix-all-al0236",
+      "alleva-bruma-facial-rosa-mosqueta-al0237",
+      "alleva-deo-colonia-coconut-candy-al5105",
+      "alleva-esfoliante-corpo-e-rosto-bloom-fantasy-250-g-al7404",
+      "alleva-esfoliante-corpo-e-rosto-coconut-candy-al7406",
+      "alleva-esfoliante-corpo-e-rosto-fresh-vanilla-al7401",
+      "alleva-esfoliante-corpo-e-rosto-intense-seduction-al7402",
+      "alleva-esfoliante-corpo-e-rosto-love-mist-al7407",
+      "alleva-esfoliante-corpo-e-rosto-lush-pistachio-250-g-al7405",
+      "alleva-esfoliante-corpo-e-rosto-rose-essence-al7403",
+      "alleva-geleia-hidratante-corporal-framboesa-al7506",
+      "alleva-geleia-hidratante-corporal-fresh-vanilla-al7501",
+      "alleva-geleia-hidratante-corporal-frutas-vermelhas-al7507",
+      "alleva-geleia-hidratante-corporal-intense-seduction-al7502",
+      "alleva-geleia-hidratante-corporal-limao-siciliano-al7508",
+      "alleva-geleia-hidratante-corporal-maca-verde-al7509",
+      "alleva-geleia-hidratante-corporal-manga-al7510",
+      "alleva-geleia-hidratante-corporal-rose-essence-al7503",
+      "alleva-geleia-hidratante-corporal-tangerina-al7511",
+      "alleva-geleia-iluminadora-corporal-shimmer-bloom-fantasy-al7553",
+      "alleva-geleia-iluminadora-corporal-shimmer-coconut-candy-al7555",
+      "alleva-geleia-iluminadora-corporal-shimmer-fresh-vanilla-al7550",
+      "alleva-geleia-iluminadora-corporal-shimmer-intense-seduction-al7551",
+      "alleva-geleia-iluminadora-corporal-shimmer-love-mist-al7556",
+      "alleva-geleia-iluminadora-corporal-shimmer-rose-essence-al7552",
+      "alleva-hidratante-corpo-e-rosto-coconut-candy-al7306",
+      "alleva-hidratante-corpo-e-rosto-fresh-vanilla-al7301",
+      "alleva-hidratante-corpo-e-rosto-love-mist-al7307",
+      "alleva-manteiga-hidratante-corporal-bloom-fantasy-al7604",
+      "alleva-manteiga-hidratante-corporal-fresh-vanilla-al7601",
+      "alleva-manteiga-hidratante-corporal-intense-seduction-al7602",
+      "alleva-manteiga-hidratante-corporal-rose-essence-al7603",
+      "alleva-mousse-de-limpeza-facial-acido-hialuronico-al0806",
+      "alleva-mousse-de-limpeza-facial-antiacne-al0815",
+      "alleva-mousse-de-limpeza-facial-blend-de-vitaminas-al0813",
+      "alleva-mousse-de-limpeza-facial-carvao-ativado-al0811",
+      "alleva-mousse-de-limpeza-facial-multifuncional-al0814",
+      "alleva-mousse-de-limpeza-facial-rosa-mosqueta-al0801",
+      "alleva-mousse-de-limpeza-facial-vitamina-c-al0802",
+      "alleva-sabonete-liquido-corpo-e-rosto-bloom-fantasy-al7204",
+      "alleva-sabonete-liquido-corpo-e-rosto-coconut-candy-al7206",
+      "alleva-sabonete-liquido-corpo-e-rosto-fresh-vanilla-al7201",
+      "alleva-sabonete-liquido-corpo-e-rosto-intense-seduction-al7202",
+      "alleva-sabonete-liquido-corpo-e-rosto-love-mist-al7207",
+      "alleva-sabonete-liquido-corpo-e-rosto-lush-pistachio-al7205",
+      "alleva-sabonete-liquido-corpo-e-rosto-rose-essence-al7203",
+      "amor-anjo-po-de-banana-8aeeca01",
+      "balm-creamy-mel-vivai-3359-1-1",
+      "balm-creamy-mel-vivai-335911",
+      "base-e-corretivo-liquido-amor-anjo-2-em-1-skin-evolution-am-mc015",
+      "base-facial-soft-matte-pink21-cs5673",
+      "base-facial-super-matte-pink21-cs6430",
+      "base-matte-amora-pink21-cs6942",
+      "batom-all-day-matte-vivai-324411-01",
+      "batom-chrome-rose-vivai-321011-01",
+      "batom-cremoso-stick-teen-unicornio-safira-7898451961437-01",
+      "batom-duo-glam-vivai-323811-01",
+      "batom-liquido-long-last-safira-7898679310468-01",
+      "batom-liquido-matte-hidra-vivai-3399-1-1",
+      "batom-liquido-matte-touch-pink21-cs6677",
+      "batom-matte-liquido-febella-bm4011",
+      "belle-angel-agua-micelar-bk1667",
+      "belle-angel-agua-micelar-colageno-bk1668",
+      "belle-angel-body-splash-doce-morango-bk1683",
+      "belle-angel-hair-body-mist-baunilha-cremosa-bk1655",
+      "belle-angel-hair-body-mist-doce-morango-bk1684",
+      "belle-angel-hair-body-mist-rosa-delicada-bk1656",
+      "belle-angel-sabonete-facial-doce-morango-bk1685",
+      "belle-angel-sabonete-facial-rosa-delicada-bk1660",
+      "blush-cremoso-stick-dreamy-cheeks-ruby-rose-hb-m01",
+      "bruma-stay-fix-efeito-glow-ruby-rose-hb341",
+      "caneta-delineadora-ruby-rose-game-on-hb-2201",
+      "corretivo-baby-em-bastao-vivai-124211-01",
+      "corretivo-facial-liquido-panda-vivai-200141-01",
+      "corretivo-liquido-match-vivai-125511-01",
+      "escova-de-cabelo-oval-aishu-2301",
+      "escova-de-cabelo-oval-com-laco-8951-55",
+      "escova-de-cabelo-oval-lovely-life-8951-48",
+      "escova-de-cabelo-retangular-8986-41",
+      "escova-de-cabelo-retangular-colorida-8986-34",
+      "esfoliante-corporal-rosa-mosqueta-poran-pr57",
+      "esponja-para-maquiagem-com-pote-decorado-lb02-42",
+      "gel-creme-facial-antioxidante-kiwi-melu-by-ruby-rose-rr-5600",
+      "gel-para-sobrancelha-melu-eyebrow-gel-rr-8422",
+      "griffity-sabonete-facial-mousse-micelar-3-em-1-mp60",
+      "griffity-sabonete-facial-mousse-micelar-tutti-frutti-mp100",
+      "iluminador-e-blush-2-em-1-bobbi-rara-bb-5199",
+      "isis-mousse-de-limpeza-facial-acido-hialuronico-is104",
+      "lenco-demaquilante-ruby-rose-vitamina-e-aloe-vera-hb-203",
+      "lip-tint-com-tampa-rosa-labranche-la8116",
+      "mascara-facial-de-tecido-ruby-skin-ruby-rose-hb-704",
+      "mascara-facial-peel-off-perola-azul-bobbi-rara-brm-0263",
+      "paleta-de-sombras-e-batom-little-girl-teen-fenzza-skv12011135",
+      "salon-pro-cola-capilar-30-sec-super-hair-bond-glue-1d400773",
+      "salon-pro-cola-capilar-hair-bonding-glue-super-bond-d5f5b59f",
+      "shampoo-a-seco-isis-makeup-is1093",
+      "sombra-stick-disney-princesas-fenzza-dis20"
+    ].includes(product.slug);
+  const deliverySummary = consultationDelivery
+    ? "Consulte a equipe pelo WhatsApp sobre a entrega deste produto."
+    : siteConfig.productConversion.freightText;
+  const deliveryNote = consultationDelivery
+    ? "Antes de fazer o pedido, confirme com a equipe a quantidade por embalagem, o preço e as opções de entrega."
+    : siteConfig.productConversion.deliveryBody;
+  const serviceCards = productDetailServiceCards().map(card => {
+    if (!consultationDelivery) return card;
+    if (card.label === "Frete por CEP") {
+      return { ...card, value: "Envie seu CEP pelo WhatsApp para consultar o frete e o prazo estimado." };
+    }
+    if (card.label === "Checkout") {
+      return { ...card, label: "Compra sob consulta", value: "Este produto não pode ser adicionado diretamente ao carrinho." };
+    }
+    return card;
+  });
   const packagePieces = productWholesalePackagePieces(product);
   const packagePriceCents = productWholesalePackagePriceCents(product);
   const promotion = held ? null : productPromotionPricing(product);
@@ -361,7 +481,7 @@ export default async function ProductPage({ params }: PageProps) {
               </div>
               <div>
                 <span>{siteConfig.productConversion.freightLabel}</span>
-                <strong>{siteConfig.productConversion.freightText}</strong>
+                <strong>{deliverySummary}</strong>
               </div>
             </div>
             {boxes?.storeLot ? (
@@ -428,7 +548,7 @@ export default async function ProductPage({ params }: PageProps) {
         <div className="section-heading">
           <p className="eyebrow">Suporte de compra</p>
           <h2>{siteConfig.productConversion.deliveryTitle}</h2>
-          <p>{siteConfig.productConversion.deliveryBody}</p>
+          <p>{deliveryNote}</p>
         </div>
         <div className="product-service-grid">
           {serviceCards.map((card) => (

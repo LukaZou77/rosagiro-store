@@ -194,12 +194,24 @@ export function CartClient({ trustSignals, jtEnabled = false }: { trustSignals: 
       </aside>
       {cart.length > 0 ? (
         <div className="mobile-checkout-bar cart-checkout-bar" role="region" aria-label="Continuar pedido de atacado">
-          <div>
-            <span>{needsCep || belowMinimum ? "Produtos" : totalLabel}</span>
-            <strong>{needsCep || belowMinimum ? money(subtotal) : total}</strong>
-            <small>{belowMinimum ? "Faltam " + money(minimum - subtotal) : mode !== "JT" ? deliveryName(mode) : jtEnabled ? rate.quote ? "Frete de " + money(rate.quote.freteCentavos) : rate.manual ? "Frete a confirmar" : verified ? "Frete pelo CEP" : "Conferindo pedido…" : "Frete pago separadamente"}</small>
-          </div>
-          {issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> : belowMinimum ? (
+          {error ? (
+            <div role="status">
+              <span>Resumo</span>
+              <strong>Indisponível</strong>
+              <small>Itens no carrinho</small>
+            </div>
+          ) : (
+            <div>
+              <span>{needsCep || belowMinimum ? "Produtos" : totalLabel}</span>
+              <strong>{needsCep || belowMinimum ? money(subtotal) : total}</strong>
+              <small>{belowMinimum ? "Faltam " + money(minimum - subtotal) : mode !== "JT" ? deliveryName(mode) : jtEnabled ? rate.quote ? "Frete de " + money(rate.quote.freteCentavos) : rate.manual ? "Frete a confirmar" : verified ? "Frete pelo CEP" : "Conferindo pedido…" : "Frete pago separadamente"}</small>
+            </div>
+          )}
+          {error ? (
+            <button type="button" className="button primary" onClick={refresh} disabled={checkingAdd}>
+              Tentar novamente
+            </button>
+          ) : issueCount ? <a className="button primary" href="#cart-issues">{reviewLabel}</a> : belowMinimum ? (
             <Link className="button primary" href="/categoria/all?sort=price-asc">Ver produtos</Link>
           ) : needsCep ? (
             <a className="button primary" href="#rg-delivery-options" onClick={event => {
